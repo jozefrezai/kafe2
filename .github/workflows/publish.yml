@@ -78,5 +78,5 @@ jobs:
             $seen = (Invoke-WebRequest -Uri "$publicRoot/kafe2-build.txt?v=$env:GITHUB_SHA" -TimeoutSec 30 -MaximumRedirection 0).Content.Trim()
           }
           if ($seen -ne $env:GITHUB_SHA) { throw 'Remote build marker did not match this commit' }
-          $home = Invoke-WebRequest -Uri "$publicRoot/" -TimeoutSec 30 -MaximumRedirection 0
-          if ($home.StatusCode -ne 200) { throw 'Remote home page did not return HTTP 200' }
+          $pageResponse = Invoke-WebRequest -Uri "$publicRoot/" -TimeoutSec 30 -MaximumRedirection 0
+          if ($pageResponse.StatusCode -ne 200) { throw 'Remote home page did not return HTTP 200' }
