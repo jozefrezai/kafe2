@@ -1,0 +1,72 @@
+name: Build and deploy KAFE2 to MonsterASP
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kafe2-monsterasp
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore Kafe2.sln
+      - name: Build
+        run: dotnet build Kafe2.sln -c Release --no-restore
+      - name: Publish web project only
+        shell: pwsh
+        run: |
+          dotnet publish src/Kafe2.Web/Kafe2.Web.csproj -c Release --no-build --no-restore -o "${{ runner.temp }}/kafe2-web"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $root = Join-Path $env:RUNNER_TEMP 'kafe2-web'
+          if (!(Test-Path -LiteralPath (Join-Path $root 'web.config'))) { throw 'IIS configuration missing' }
+          $devConfig = Join-Path $root 'appsettings.Development.json'
+          if (Test-Path -LiteralPath $devConfig) { Remove-Item -LiteralPath $devConfig }
+          $unexpected = Get-ChildItem -LiteralPath $root -Recurse -File | Where-Object {
+            $_.Name -match '(?i)(\.Development\.json$|\.publishsettings$|\.pubxml(?:\.user)?$|\.env(?:\.|$)|\.(bak|pfx|pem|key|mdf|ldf)$)'
+          }
+          if ($unexpected) { throw 'Publish contains a development configuration or sensitive file type' }
+          Set-Content -LiteralPath (Join-Path $root 'wwwroot/kafe2-build.txt') -Value $env:GITHUB_SHA -NoNewline
+      - name: Deploy only to the dedicated KAFE2 site
+        if: github.ref == 'refs/heads/main' && vars.KAFE2_MONSTER_DEPLOY_ENABLED == 'true'
+        shell: pwsh
+        env:
+          MONSTER_SERVER: ${{ vars.KAFE2_MONSTER_SERVER }}
+          MONSTER_SITE: ${{ vars.KAFE2_MONSTER_SITE }}
+          MONSTER_URL: ${{ vars.KAFE2_MONSTER_URL }}
+          MONSTER_USERNAME: ${{ secrets.KAFE2_MONSTER_USERNAME }}
+          MONSTER_PASSWORD: ${{ secrets.KAFE2_MONSTER_PASSWORD }}
+        run: |
+          if ($env:MONSTER_SERVER -notmatch '^https://site[0-9]+\.siteasp\.net:8172/?$' -or
+              $env:MONSTER_SITE -notmatch '^site[0-9]+$' -or
+              ([uri]$env:MONSTER_SERVER).Host -ne "$($env:MONSTER_SITE).siteasp.net" -or
+              $env:MONSTER_URL -notmatch '^https://kafe2(?:-preview)?\.(?:runasp|tryasp)\.net/?$' -or
+              $env:MONSTER_USERNAME -notmatch '^[a-zA-Z0-9._-]+$' -or
+              [string]::IsNullOrWhiteSpace($env:MONSTER_PASSWORD) -or $env:MONSTER_PASSWORD -match '[",\r\n]') {
+            throw 'Dedicated KAFE2 deployment settings are missing or invalid'
+          }
+          $exe = Join-Path $env:ProgramFiles 'IIS/Microsoft Web Deploy V3/msdeploy.exe'
+          if (!(Test-Path -LiteralPath $exe)) { throw 'Web Deploy missing from runner' }
+          $root = Join-Path $env:RUNNER_TEMP 'kafe2-web'
+          $target = "$($env:MONSTER_SERVER.TrimEnd('/'))/msdeploy.axd?site=$env:MONSTER_SITE"
+          $dest = "-dest:contentPath=$env:MONSTER_SITE,computerName=$target,username=$env:MONSTER_USERNAME,password=$env:MONSTER_PASSWORD,authType=Basic"
+          & $exe '-verb:sync' "-source:contentPath=$root" $dest '-enableRule:AppOffline' '-enableRule:DoNotDeleteRule'
+          if ($LASTEXITCODE) { throw 'Web Deploy failed' }
+          $health = "$($env:MONSTER_URL.TrimEnd('/'))/kafe2-build.txt?v=$env:GITHUB_SHA"
+          $seen = (Invoke-WebRequest -Uri $health -TimeoutSec 30 -MaximumRedirection 0).Content.Trim()
+          if ($seen -ne $env:GITHUB_SHA) { throw 'Remote build marker did not match this commit' }
+          $home = Invoke-WebRequest -Uri "$($env:MONSTER_URL.TrimEnd('/'))/" -TimeoutSec 30 -MaximumRedirection 0
+          if ($home.StatusCode -ne 200) { throw 'Remote home page did not return HTTP 200' }

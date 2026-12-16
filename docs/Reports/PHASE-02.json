@@ -1,0 +1,942 @@
+{
+  "phase": "02",
+  "version": "V1",
+  "source": "help/02-logic.md",
+  "sourceHash": "864E43B1519302FC8AF4A8A51FB4F30FE67DE128C33A21F021A815E2D1D50EEE",
+  "codeRevision": [
+    {
+      "path": "src/Kafe2.Application/Auth/CustomerCodeDelivery.cs",
+      "sha256": "8630AB5B581E8CAE4CF20215216EA3F3C445487A035EA10A2554AD410FE25A85"
+    },
+    {
+      "path": "src/Kafe2.Application/Class1.cs",
+      "sha256": "F07231AC97CAA60EEC5A1864CA22F1AC3D1873F0D2475D07E42038045AD30B25"
+    },
+    {
+      "path": "src/Kafe2.Application/Finance/GatewayAmount.cs",
+      "sha256": "B730A849A51C729E08BEFE6CFDED43927F75482948733320F0080FEA6B51BC72"
+    },
+    {
+      "path": "src/Kafe2.Application/Finance/PaymentVerificationPolicy.cs",
+      "sha256": "4985BA62CB71E6AD29F3D276A6D331937EFB437FB8C56A570E4D564AE0E1210A"
+    },
+    {
+      "path": "src/Kafe2.Application/Finance/PriceAndRefundPolicy.cs",
+      "sha256": "162171B720B849F37070B1890BBDB2A5577097F45D6830CF64E5EE4D5AA7CAA4"
+    },
+    {
+      "path": "src/Kafe2.Application/Fulfillment/VisitAndInvoiceTiming.cs",
+      "sha256": "212198109BB6DCFEF7E5BFD0577D69CA0C18D485BE8D604A3741B788E5041FF7"
+    },
+    {
+      "path": "src/Kafe2.Application/Kafe2.Application.csproj",
+      "sha256": "089D2BD7C5D431869F8144CEAD073D84A3D66975174567F59F81BC5ED300935D"
+    },
+    {
+      "path": "src/Kafe2.Domain/Class1.cs",
+      "sha256": "100556AE03E4EDB6436205F9DE9FA09CD320D0E1ED5439D9B854E3A569A418A1"
+    },
+    {
+      "path": "src/Kafe2.Domain/Kafe2.Domain.csproj",
+      "sha256": "61E3F2D043E37F0DB4BE1D8083DD31BEBBFBB8FDE2CF027327DB2556C16BC385"
+    },
+    {
+      "path": "src/Kafe2.Domain/Trading/AccessAndAvailability.cs",
+      "sha256": "1DF76C50EA5A65FBBC734A8A8F67CFA4F9C5D7CC65EBDAB89E12365A07C368AA"
+    },
+    {
+      "path": "src/Kafe2.Domain/Trading/Catalog.cs",
+      "sha256": "70523F14A7104EF5D94789F13B48F55B1D629774933668F4E560E204AB0F6780"
+    },
+    {
+      "path": "src/Kafe2.Domain/Trading/CommissionBook.cs",
+      "sha256": "5BFB6C868171C077D8F318C7FA41B4451F6CB846B10533EE2B30158B6B072030"
+    },
+    {
+      "path": "src/Kafe2.Domain/Trading/Operations.cs",
+      "sha256": "554741C578EEB7CCAD97F67921E75AAE1FFD289B68A4ED1478D7E2092AB330B8"
+    },
+    {
+      "path": "src/Kafe2.Domain/Trading/OrdersAndFinance.cs",
+      "sha256": "1A642B709CED83CDABF96757E7BD6B68FC66CE8BD49B8E4E4157B13579CE914A"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/AssemblyTestAccess.cs",
+      "sha256": "77694095B9A7DB24A3AB57326C5AD369C75AF97554EC76FECF07E6EBCAEA9EF8"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Class1.cs",
+      "sha256": "349ABDF1A9181696D3A938AEB3C3CCC1B5F52EB33542ECA574E6372F586CE7BA"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Kafe2.Infrastructure.csproj",
+      "sha256": "AB381641C816C563D4DB432EFEB9DFF6CF70AA65E45BCC60E9DA198111A3A6F1"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/AvailabilityGridReader.cs",
+      "sha256": "CD3DCC4F144725E8DC1B862D998DAD9F7970371C663B8D4DF32731A620E1ECF8"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/BookingExtensionWriter.cs",
+      "sha256": "232FAA4878610C3AE39A77BE8F674B81B26CE9D7336AB75C7640ADC740B04EBD"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/BookingRescheduleWriter.cs",
+      "sha256": "6774A73D30AF123AB7811AE3ECE68F6CE2ED56A5873A2CE3E99F392459B40822"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/BookingTransferWriter.cs",
+      "sha256": "CCFD538F7056D6F4C3BF1258D2BF1F48F62FCEE2284F80F3D9C0E71E9A55F6B1"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/BranchAccessReader.cs",
+      "sha256": "CA25A4BE993D5DB377675C5E826FCEDCEB0403A0845BE868EB0E79AC1715051B"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/BranchAdmission.cs",
+      "sha256": "8052AD315DB0251CF8F978764AE87DA8F1BACA23C4167CB82AE0E3EC077094AB"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/BranchEvidenceWriter.cs",
+      "sha256": "2F0D2AA702770BFBD10146B0E2200816FA432BB0960FF504DE948612FDC7CC1B"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/BranchRegistrationWriter.cs",
+      "sha256": "862C9ED0756A921790D968584CEB64AAE039CD139CFB6720469E538A828E81D9"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/BranchVerificationWriter.cs",
+      "sha256": "B2F4C14581EC6A2242136BA4406ABBD56A6D79EB054A3474900AB53787BC2FF9"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/CapacityAndWalletWriter.cs",
+      "sha256": "D17D7141F7FDDAE2ADA861DEB71DF5110B3F1B2146A1FF370AE3FC858089CDFC"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/CapacityCalendarWriter.cs",
+      "sha256": "8759DB356463107871C73936A092B0EA641BABCC05CA48C97B01A96B3ED71919"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/CatalogModel.cs",
+      "sha256": "3FCFD1FE8A2B12A210502FE4D18C20795C79DA97F352EDF832844E2DD13721B5"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/CheckoutReconciliationWriter.cs",
+      "sha256": "2F2188CAF88BA3F7ED4D9935FC97C5BB714BAA5D124E4977CFDED50833255E75"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/CheckoutSandboxFlow.cs",
+      "sha256": "8B9D61B929E8674EB93EC82E3217DCC0621DD8B7B128173575ED559E231E45BE"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/CheckoutStarter.cs",
+      "sha256": "927FFD69F3879F2A5125BD003FAFCA9581F16894A6DF13103B9C7A4F980D9D3E"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/CustomerEngagementWriter.cs",
+      "sha256": "0111114CBC621D29C98F4978715A59ACF9091E4814E386862A60C6A432AB10EB"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/CustomerOtpCodes.cs",
+      "sha256": "5FC91919C367EC9DF4201E78C372EB8251E540DA045C3FEF394F9E277FCE3E34"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/CustomerSessions.cs",
+      "sha256": "281459AB96B5A6E5EB91CDC8610C67FC1781F2FA63ECDEF8BA052FA99600993E"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/CustomerWalletReader.cs",
+      "sha256": "FC47387E1B05EF014AC71927BB2A1F5A59E4ABAFC462294DC1FFC62DC2E81374"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/GatewayReceiptWriter.cs",
+      "sha256": "AFA045A0D49D99024012F0BF4C3E3DEC3D10F1376EABB650F79090330875C5ED"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/GoogleRouteConnector.cs",
+      "sha256": "EA1BA5DFFA6606FC70AEA82BD840D9A27904956BD5A0C64458C49EC41CCE760F"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/HoldExpiryWriter.cs",
+      "sha256": "65C03604024C4ED6EE0292F6F5C29AA123C1421A6CACC4E36162EF6C949280EF"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/InitialGatewayReceiptPump.cs",
+      "sha256": "3ECA4FD4CA352148B5D2B64F3BD472A322A89415E74363ABF476835378BC80EC"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/IntegrationConfigurationWriter.cs",
+      "sha256": "3B8BA6FC88BDAB19553074015ED0B089E4A02F2CD0060B46DCEAB25758923911"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/InvoiceIssueWriter.cs",
+      "sha256": "AF35ED2271E76538923D1A39F162DD25D1E38DE1F7E90569D4F7D0CD1213395A"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/InvoiceJobWorker.cs",
+      "sha256": "3E2CFAE047CD05F77280A66BE0399CEA039D300ED0EF3229C3FBDB83AE8D8E67"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/InvoiceLifecycleWriter.cs",
+      "sha256": "77017A4C2A3460174488C2AD9E9A7D3E0515F2BCF53C98B6758A8CDD36FC72B6"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/JournalWriter.cs",
+      "sha256": "397971B18642923535F3E04836F1FD35139C97F358E92F6DC7E96A0CC38DC858"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/KafeDbContext.cs",
+      "sha256": "961F24FAF7D065AE67FB0386C88BD309A99013795065CB7F7A102916DA0C69F4"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/KafeDbContextFactory.cs",
+      "sha256": "B1A4D71940BC1499BA9BF99A80A7D8AF9B523F4ABE22C6E5A73D5D1DF0DEEF11"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/KavenegarCodeSender.cs",
+      "sha256": "FFC705B4346B1FCC89FC82355C0596CBAA06D117EF4A880AD9548DC7F4DA3199"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/LateTableReleaseWriter.cs",
+      "sha256": "2E5269EBDFC9F8DC90FF6E9F51AAEDFDEC17E172945A95CEBD2EB90472DA2D61"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/MenuPublicationWriter.cs",
+      "sha256": "CCFA063E7A9D68ADC7CDF99C932D83B4BEA26782C18D86BBCE3F540FF2978ACE"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214050607_InitialV1.cs",
+      "sha256": "3D256DB5DA7D19A2BA59159F9E7B0C468792FAE5E42BAFC2DF9FAC6AE59C0693"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214050607_InitialV1.Designer.cs",
+      "sha256": "AC8E384D07DBF39DACF2D8046F15070F2909002306227A67125483576E8316C8"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214051641_ProtectJournalHistory.cs",
+      "sha256": "14BA11E2BB132AD6F93E923B56CD9FBFAC35A3F7EDEAC2B38977DE1AE7695A92"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214051641_ProtectJournalHistory.Designer.cs",
+      "sha256": "F11CFA58CDF3C3DE353C087A3DD43E3EDC33FF708CB8F8C64B0F6116130D57FF"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214053251_AddCustomerOtpChallenges.cs",
+      "sha256": "9F6E9B0AD40598CF5A4D3B943005FAAD146580CE58ACD1E3BCE468B04E28FC6A"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214053251_AddCustomerOtpChallenges.Designer.cs",
+      "sha256": "82610C8F735ABDEDB80E5CBBB08F29D8C1F34D7EFC3E05D357251738BE227A13"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214053356_AddCustomerSessions.cs",
+      "sha256": "CC899D7352402916D83D8C2680ED468297BAC20190D1CCA9061775E7A6A762B7"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214053356_AddCustomerSessions.Designer.cs",
+      "sha256": "F0216610718292FC2E111633BD3E190CBF03D33DEFCE97D9542E3135A80EE2D7"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214055732_AddOrderPrepaymentClearing.cs",
+      "sha256": "A155466955678D5F05CA499F01C3E0E2AE3543BB405D310DEE3F816ED0300A04"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214055732_AddOrderPrepaymentClearing.Designer.cs",
+      "sha256": "B2FA15892A12D81CF49290598ADA8E218A2DA5BC7F8262992B89E0F9B50BB940"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214060114_AddWalletHoldRelease.cs",
+      "sha256": "C07B9B68A187D534E7586383FA1FEEF43464008593912D2B806D84D402C75365"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214060114_AddWalletHoldRelease.Designer.cs",
+      "sha256": "197D7AAAF757850EF7EF5FB41E55D53B57EEF69D1D05410C49B2E5A2234FC526"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214070000_AddRescheduleHolds.cs",
+      "sha256": "A538DD3242A4BE247BDD570565CD2391DC0F503DFD8E5110944CD2C09DEDAC30"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214073000_AddRescheduleFinancialQuotes.cs",
+      "sha256": "C6FF0EA75F17E270E51C4A72E2F32BFB0F92C26E1DE691AD8BDB26005E9FCCBC"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214080000_AddRescheduleApplied.cs",
+      "sha256": "5217B67608DAEB037FE22B67ECD2D2DDEE2670BD3C3E6EA7BBD1C695869AD271"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214081500_AddSimulatedRescheduleGateway.cs",
+      "sha256": "56739D0A180856182E1C8B78386232F678F22E39DB82D939B8B3EBB7AFA0EE51"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214082000_AddSettlementFundingEvidence.cs",
+      "sha256": "993D9299AF9EFFCDFFB8557C0DA2F6E1E9C964BFB03D84959488C828DFE5FA2F"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214082500_AddNoShowTerms.cs",
+      "sha256": "FB5EBD8D48E34CB350CF1EFF16BCBE384F703088FD2CC1E7DA0E8C6E99FCEDD1"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214082700_AddOrganizationMfa.cs",
+      "sha256": "524DAE2C3A01D5F7E011D619A0E2FB5251D87113C02C5C6D54F8E276DAB1BA50"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214083900_AddBranchEvidence.cs",
+      "sha256": "DDA2AC723CD48BC12536B717AFC95E269EBF47AF4371FE872EE7A20A78DF536C"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214084500_AddOrganizationEnrollment.cs",
+      "sha256": "C3A56C91996902EC8ACE53CE667D2F6699DBB51C16AEC25317A876D4868DFDFA"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214085200_AddPrivateEvidenceAssets.cs",
+      "sha256": "437BA4A403C284B463D9192F898F56DBD1B08458B304B422C5BE278B8E0A82D1"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214085400_AddLateTableRelease.cs",
+      "sha256": "FE1CC7DD97882C6C5E7537DE135F17F80BAE11FE4C50C524FD673A89AFC209FF"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/KafeDbContextModelSnapshot.cs",
+      "sha256": "9A41827982EDF50DAB912C303F449F19785944C2E6469564363A6EB50D292036"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/NoShowJobWorker.cs",
+      "sha256": "7D7C8C559D0DE8468ABBB2610D635D6A7BE28901E60D2E571A2FFB86B087687B"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/NoShowRefundWriter.cs",
+      "sha256": "22A8F2EFF66E0BEB9554910C68A761C63CB4ECF18BF82E6FDF1B4BF62D226F9A"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/OfferWorkflow.cs",
+      "sha256": "429263F97F6EE2029834A298C1347A37641679E97969733716EA9E2B8E492A4E"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/OnsiteIncreaseWriter.cs",
+      "sha256": "A743F8A08CDCE5E4F93C2C404E44E0DD5285EF04CF1D1599109DB8F4337C3114"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/OperationalNoticePump.cs",
+      "sha256": "730B119AE006470F259B9949F1C9DE7AB290B056C23CFA0E5482ACF66A7D9C43"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/OperationalNotices.cs",
+      "sha256": "104740AFF154EDC64E1732A27374724BED483860E84D6523A766BC23148BF2E0"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/OperationsModel.cs",
+      "sha256": "7B0274384CC260CE8F33169B5B576BC23137E587856F1BF572BD0EFD8CC4CE60"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/OrderFinalizationWriter.cs",
+      "sha256": "9C8F97EB04178FCF47D6EB9C31D48A46B6E002CC0A7C94E684E342095D012845"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/OrderFinanceModel.cs",
+      "sha256": "34B13BE718141F1C144D0764BCBBE964AD1B7A133665E5099E389FA11C2A5D7C"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/OrganizationEnrollmentWriter.cs",
+      "sha256": "ABE9FAA35B57D4B42EB06B531A4C3FCF248053DDE54ADEE8C942EF853FF7B296"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/OrganizationSessions.cs",
+      "sha256": "3D8802C48E7B772BC58C16ED9B1C68AE570BCE0E91B860D5F1DCDB127D5D29D2"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/PreorderRescheduleCheck.cs",
+      "sha256": "D2322F06DA92583BF8005C9CB1ED172FB66187ED0CDBB1F564A2E7C49F940A8F"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/PrivateBranchAssetStore.cs",
+      "sha256": "641C4139C2AA34DBA732BCCEB3F668BDD0CBC6731C96E563E63260B509C2D57A"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/PublicBranchReader.cs",
+      "sha256": "70C36768865B725E0F672F1EB9E978EE4610DF2ECDE5E0C42F97636959372C5A"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/PublicOfferSearch.cs",
+      "sha256": "C8F4360F82ABFA356579F679749936B5EE53AE593CAF3FD2C6A8AA65F29D9A15"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/RescheduleExpiryWorker.cs",
+      "sha256": "02F36A7A5D6BC00035B9B2F6B21648473F302ECE909D3BFCFB53642C45A7B8AD"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/RescheduleQuoteWriter.cs",
+      "sha256": "67B3C2A589098943630DF01AA0F926395EE441D1D92C192105DB477AD9104AD1"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/ReservationTerminalWriter.cs",
+      "sha256": "DD486408243FFFB2E883A1E32000568390B436EEA943F929320BA313D74A5EFD"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/SandboxScheduledJobSweep.cs",
+      "sha256": "F46E087FBC0D460AB8272ED7322816CD86377E6EC0C8DABF769E5DA6A6F69C94"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/SettlementQueueWriter.cs",
+      "sha256": "01B56A10FD0FA5D57106E535BA9EE7FAEEB1E82D44B6EB1E17ECBBA480E8D7CE"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/SimulatedRescheduleGatewayWriter.cs",
+      "sha256": "E4F6FFE74E57ED58E4DCD8C458BC785D255A37C34A63A9667D42A7678A73080E"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/SimulatedSettlementJobWorker.cs",
+      "sha256": "E3E515A9D880135C60FF1ACB71C43F8C472C99689CD53A5675FD9450343CB61C"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/SimulatedSettlementTransferWriter.cs",
+      "sha256": "6012B57A00C6FCA7F1BFAD7634F214D90BB63D94F8580A14035C95C70D5C35F2"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/VersionedMenuPrices.cs",
+      "sha256": "F857C73EDD0236D47A6D36B0ED53169DEE946A413FBC15C89F55E48734A70059"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/VisitCredentialIssueWriter.cs",
+      "sha256": "EB72C8262636EA6010373FF3B475A34567F484B9BD5402F632AA40D3CDFF3913"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/VisitEntryWriter.cs",
+      "sha256": "127F3EE4E96365966736E913785D5E112C2402296CB18E432DA20D7E038EC3F8"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/WeeklyHoursWriter.cs",
+      "sha256": "65ED99DA950FD7A7731233D595C65676A42E1E9E42F87F5F11A3D8BEF5189F9F"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/ZarinpalV4Connector.cs",
+      "sha256": "033BA28EE2F98DF179DD6D6777FCDC0965EDF4D4330A1A225201C70E7F093437"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/BookingExtensionLocalDbTests.cs",
+      "sha256": "CE381523E499C3F127A24BD716688E764CF8170728DC2D9193C79A1C0F812A5A"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/BookingRescheduleLocalDbTests.cs",
+      "sha256": "F88CF627CBA35216CD8E129AB11977F5C1C18E2106DF5A0C6EFC555591420BDA"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/BookingTransferLocalDbTests.cs",
+      "sha256": "5BC5611138B11F0929C00C09503443F5A76CCD8F340698F94E8FB3FC6D052A0F"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/BranchAdmissionLocalDbTests.cs",
+      "sha256": "221DE8149F0525B6D142CC40EC560EBE1C57C391F6BF069429FCC23BC0AF4890"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/BranchRegistrationLocalDbTests.cs",
+      "sha256": "ED161ABC1B419B4127191E91AEB43FA40FA18FA7F86E6B2BEB423D68EB333AC7"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/BranchVerificationProtectionTests.cs",
+      "sha256": "E8FE861B6E8E4B138AC786D98FBE89A873CFD916CD1F0CC04B66FAD3352F2FA7"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/CapacityCalendarLocalDbTests.cs",
+      "sha256": "F8F12F8203BF99600748B1EBE8997E8DC54C5BE9102C5E859EF010E0917C7411"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/CatalogModelTests.cs",
+      "sha256": "5F4C9DDB7A454476CB0B1F1DA4732C0E03F1E14466093B3A648C44A86B7DCA1B"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/CheckoutReconciliationLocalDbTests.cs",
+      "sha256": "DDFA69863C64F0993FD35DAD354BB0779C0FA76CC5C12FF913FC5213D53C660F"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/CheckoutStarterLocalDbTests.cs",
+      "sha256": "CEFC2A07A36F70133D2FC6B17BBD81B36ED696EE38735A43E13C02BD3984DCC5"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/CommissionBookTests.cs",
+      "sha256": "35EF4A5C8CA8252D133721734DADC03E9C8B340CA86FB9CF2307CCF59954652A"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/CustomerOtpLocalDbTests.cs",
+      "sha256": "B25F1B565EF91B64CC0E9E4ADB4657725BFCD73AF9FC975A8563514B0178E7CA"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/CustomerSessionLocalDbTests.cs",
+      "sha256": "9243621A025B6E842E23ED9D86B2C146F85DBC18518804C0C2EA5E708CA27324"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/FinanceModelTests.cs",
+      "sha256": "37C02D3E7D371EAB6E296B82FE2F1326D3D44A78D18FA5AAEBE13BDF4D5071B4"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/GatewayReceiptLocalDbTests.cs",
+      "sha256": "8567553512AD2CE71E4476FCB75698FD2A61A696DFFC15169CC7D6A6A980EA90"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/GoogleRouteConnectorTests.cs",
+      "sha256": "43828427F48D6C1B3D6A59F0B039114F9810D01E4877B49169C854C017FA10F4"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/HoldExpiryLocalDbTests.cs",
+      "sha256": "34A54C2B3C80DB4F5AB6B8C911F80E2D8C8ACF80FF950F662465A5CB17E227A9"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/IntegrationConfigurationLocalDbTests.cs",
+      "sha256": "D001640F6C919A39DEA59C2E3DA7C420F60D23EF98650155BC0513E370D13BA6"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/InvoiceIssueLocalDbTests.cs",
+      "sha256": "47CD93F504F6C4B85477CCCB8AED7B59233C567DBB56B83EEAD87E7DD2BCD59D"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/InvoiceLifecycleLocalDbTests.cs",
+      "sha256": "3795657B3F6D7EB8D72E45E1D32C0D73237E62AC6DC874FA2CD925E66B1E874E"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/JournalLocalDbTests.cs",
+      "sha256": "A3C1B104D2087548A85B037A50AA58C0CE0777A2DE5CBE42A8BF6AA2614F65D6"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/Kafe2.UnitTests.csproj",
+      "sha256": "12CEDDC69A97CE9FA70DD902CD4442C4AAF0716207199DB8473A4515637C1CB8"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/KavenegarCodeSenderTests.cs",
+      "sha256": "9CDC7C0CEA06EE33D9F3982598F751FFAEB1DD647B198DABCB6721001AFE6943"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/MenuPublicationLocalDbTests.cs",
+      "sha256": "5FB4A38FB66D0B3EF28F3F929F02D812221E937FB3C05BAFEDC74F3D78D59B40"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/OfferWorkflowLocalDbTests.cs",
+      "sha256": "C09F8B2EA8E81305A41C2B765FA5B1FDEEFDB7C86DF1C7C599A6D7B9F1B723D6"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/OperationsModelTests.cs",
+      "sha256": "C326D8112B8D58252A61095E925F0B89C353C437285E1FF51697B66AE1B1BB78"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/OrderFinalizationLocalDbTests.cs",
+      "sha256": "8E5C9CB97BE8492C26F64336EF7D5DBC005DE624369193A4B3FF0542D62B4431"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/OrganizationSessionsLocalDbTests.cs",
+      "sha256": "EFC7A026991299B14D2E879CBB50A3F69DAC16D69C9911A79B277C0A93FFAADC"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/PaymentVerificationPolicyTests.cs",
+      "sha256": "1EC64DDF5C2FA09DF78B5062322ABF538914DF6C5B26F0D5125C27E13350D499"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/Phase01LocalDbTests.cs",
+      "sha256": "B2F3B4474D9C5332190D754FAEAD565B6F3C91FBFDF17774A17727C831366F3A"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/Phase01ModelTests.cs",
+      "sha256": "CF56D363788C05645A1C5F5881D251A4F853950670ED0EAD2F8B2354439DAA38"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/PriceAndRefundPolicyTests.cs",
+      "sha256": "D082FE6CBC26CBE238237FAF8E23E64FE8B88EEE5A9D57272DBE0D5A339B9F2F"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/PublicOfferSearchLocalDbTests.cs",
+      "sha256": "7707FA74A9A94D75BFCAB01D93A3FE97053530C6670A9FC0FCE1242FA4708C38"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/SandboxScheduledJobSweepTests.cs",
+      "sha256": "58853638A785F2037C82B4808E50E5A144047B119948B209538E4431B81544AC"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/TimingAndGatewayTests.cs",
+      "sha256": "BFFDCF49FA94391D6CBB82C80704103C152AD9B9ABD3CA6CD7306AF38D3F6E83"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/VersionedMenuPricesLocalDbTests.cs",
+      "sha256": "89412EC3DCB09FF8DD5248BDDAC5A5E8DCE43A470620F9F59774873822DDB5EF"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/VisitEntryLocalDbTests.cs",
+      "sha256": "7143F271D0AAFAFF059211EBBE02DD93E9FE50202D73B0F9C3836E055F74943C"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/WalletReleaseLocalDbTests.cs",
+      "sha256": "DBD8C2A90617B7999D17237886B6A7E0591881C26339F9DDE66955EE581AEAD2"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/ZarinpalV4ConnectorTests.cs",
+      "sha256": "F52252C457EE866CF37F0B3E88BD4C8AE91F973790FB155C312FA8AE06CF6E61"
+    },
+    {
+      "path": "tools/Kafe2.Jobs/Kafe2.Jobs.csproj",
+      "sha256": "7E511B2A86E6C746145BCD02ECF84F3D2EB4C9F1AAE31DDB39552013DAE1D25F"
+    },
+    {
+      "path": "tools/Kafe2.Jobs/Program.cs",
+      "sha256": "475DE1BA8BF72B2DDE9CAD52829891F0196030AA5C656E7E9573819E29D6F8F4"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "full",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase02-gate-regression.txt",
+      "sha256": "7F8F93D84EA77993EE4131D8A0925B5DEA716EA1DEE30776BDFCFE3CE7A9ED7B"
+    },
+    {
+      "id": "build",
+      "kind": "build",
+      "path": "docs/Reports/Evidence/phase02-gate-regression.txt",
+      "sha256": "7F8F93D84EA77993EE4131D8A0925B5DEA716EA1DEE30776BDFCFE3CE7A9ED7B"
+    },
+    {
+      "id": "finance",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase02-four-financial-examples.txt",
+      "sha256": "4474A5740332531AA92390DB1871124E67CA5A8616DC4DD48FDBE049E9B24AA9"
+    },
+    {
+      "id": "resume",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase02-bank-receipt-restart-focused.txt",
+      "sha256": "7B8B1365E4ECCEB978EEAB7A693A9F12E99C44AAE34AECA8A634606A60F68669"
+    },
+    {
+      "id": "move",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase02-preorder-price-difference-focused.txt",
+      "sha256": "8A2AD3755A6E522BECC938601AF47C7431566D09817A73BE4F1C6F7EDB045DB2"
+    },
+    {
+      "id": "extension",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase02-reservation-scheduled-move-focused.txt",
+      "sha256": "0655FE6E6D611BCCB2920182EE79868F0ACD2CA439372B417F4798DF0547E43F"
+    },
+    {
+      "id": "host",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase02-sandbox-host-restart.txt",
+      "sha256": "3D4C72D60392F7297CB97E64219B60C7956CF738E9DBAA2ACD4F8236FD9FB1C8"
+    },
+    {
+      "id": "services",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase02-provider-configuration-focused.txt",
+      "sha256": "C1399A1C538C665A000637756BC5996A38D6C177CDC20F5E693B46F5FE032F33"
+    },
+    {
+      "id": "onsite",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase02-resume-onsite-corrected.txt",
+      "sha256": "AED67E7585F07A3129D2C5B7AF5F1926FCD728D93BBF6808401846EAC024A7DC"
+    },
+    {
+      "id": "matrix",
+      "kind": "document",
+      "path": "docs/Reports/PHASE-02-MATRIX.md",
+      "sha256": "79AA8AA30AE502BD989A3F346628B778DE7B70CB45D8264B3441FAB4A44C2DB8"
+    },
+    {
+      "id": "business",
+      "kind": "document",
+      "path": "docs/BUSINESS-RULES.md",
+      "sha256": "BC17F0F42D5D20EA155634CEF16F33609256FFB2ACEDD2BFF06281AC13373E82"
+    },
+    {
+      "id": "finance-doc",
+      "kind": "document",
+      "path": "docs/FINANCIAL-RULES.md",
+      "sha256": "C608F768A4150038CBCF5C6B4243F46EBA2B5D2747511D182DE86F03F2E7D70F"
+    },
+    {
+      "id": "api",
+      "kind": "document",
+      "path": "docs/Reports/Evidence/phase02-api-document-original.md",
+      "sha256": "68109D6876AA9CA10ADE19B50168AAFC584423D929AD81BB3601E69C742F7511"
+    },
+    {
+      "id": "priority-gate-source",
+      "path": "docs/Reports/Evidence/phase02-03-integration-priority-boundary.txt",
+      "kind": "test",
+      "sha256": "D3742E379057EA039A02FDC1643012C050D989B51FB45A74DE2C19DAC65A9BAE"
+    },
+    {
+      "id": "priority-gate-regression",
+      "path": "docs/Reports/Evidence/phase07-integration-priority-regression.txt",
+      "kind": "test",
+      "sha256": "A219B40E2C07FB7134E3426AB9EEAA0E301A513E9690FF4364658532B665F295"
+    }
+  ],
+  "checks": [
+    {
+      "id": "P02-01-A",
+      "parentId": "P02-01",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "services",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-01-B",
+      "parentId": "P02-01",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-02-A",
+      "parentId": "P02-02",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-02-B",
+      "parentId": "P02-02",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-03-A",
+      "parentId": "P02-03",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-03-B",
+      "parentId": "P02-03",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "move",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-04-A",
+      "parentId": "P02-04",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "resume",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-04-B",
+      "parentId": "P02-04",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "services",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-05-A",
+      "parentId": "P02-05",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "move",
+        "extension",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-05-B",
+      "parentId": "P02-05",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "onsite",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-06-A",
+      "parentId": "P02-06",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-06-B",
+      "parentId": "P02-06",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "finance",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-07-A",
+      "parentId": "P02-07",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "finance",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-07-B",
+      "parentId": "P02-07",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-08-A",
+      "parentId": "P02-08",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "matrix"
+      ]
+    },
+    {
+      "id": "P02-08-B",
+      "parentId": "P02-08",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "services",
+        "matrix",
+        "priority-gate-source",
+        "priority-gate-regression"
+      ]
+    },
+    {
+      "id": "P02-08-C",
+      "parentId": "P02-08",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "host",
+        "resume",
+        "onsite",
+        "matrix"
+      ]
+    },
+    {
+      "id": "T02-01-A",
+      "parentId": "T02-01",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "finance",
+        "full",
+        "matrix"
+      ]
+    },
+    {
+      "id": "T02-01-B",
+      "parentId": "T02-01",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "resume",
+        "full",
+        "matrix"
+      ]
+    },
+    {
+      "id": "T02-02-A",
+      "parentId": "T02-02",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "move",
+        "matrix"
+      ]
+    },
+    {
+      "id": "T02-02-B",
+      "parentId": "T02-02",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "extension",
+        "full",
+        "matrix"
+      ]
+    },
+    {
+      "id": "T02-03-A",
+      "parentId": "T02-03",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "extension",
+        "full",
+        "matrix"
+      ]
+    },
+    {
+      "id": "T02-03-B",
+      "parentId": "T02-03",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "full",
+        "matrix"
+      ]
+    },
+    {
+      "id": "BUILD-02",
+      "parentId": "BUILD",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "build",
+        "business",
+        "finance-doc",
+        "api"
+      ]
+    }
+  ],
+  "missingIds": [],
+  "failedIds": [],
+  "blockedIds": [],
+  "requiredCount": 24,
+  "verifiedCount": 24,
+  "gate": "PASS"
+}

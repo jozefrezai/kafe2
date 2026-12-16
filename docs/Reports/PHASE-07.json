@@ -1,0 +1,1118 @@
+{
+  "phase": "07",
+  "version": "V2",
+  "gate": "PASS",
+  "source": "help/V2/07-interface.md",
+  "sourceHash": "3c73504d1a5bcc0a1c791368b15870075c58f91f0f7fceb091aa8f6bf800fef4",
+  "requiredCount": 37,
+  "verifiedCount": 37,
+  "missingIds": [],
+  "failedIds": [],
+  "blockedIds": [],
+  "codeRevision": [
+    {
+      "path": "scripts/Test-Phase07AutomaticReportWorker.ps1",
+      "sha256": "2df6216a6b0ebc60b0a42d6ee1c5dc67b9882da3b305013c0108e9f85fafa3c9"
+    },
+    {
+      "path": "scripts/Test-Phase07DiscoveryAdvertising.ps1",
+      "sha256": "fd643603283c63e688bf050d8142f79a00e4b4a7220fe9bd5ab82ec9fa25a4b9"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261215052000_MarketerPayoutPreview.cs",
+      "sha256": "3f5e7a34ee49efa4cb58b48a39ecef9c5cf3ce339232834976869ffafe74eb4a"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261215062500_PreviewReportScheduleCities.cs",
+      "sha256": "950d14c0af61ea977a397bb07613f0e1042e32ca74c88d5879f85863cb7ea6c3"
+    },
+    {
+      "path": "src/Kafe2.Web/DiscoverySandboxFlow.cs",
+      "sha256": "1BDBBAA205D33100311A706D45AC3E97E5955067B383F0187621C8F94068B49F"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Ads.cs",
+      "sha256": "0b77b9469e4d192d6f9649615bade29b38ab0bd98a87821e5769094e9f620d54"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.AdTariff.cs",
+      "sha256": "cd5c323b01b0a322b30dd61983a5172da2c74f648e968300a54be55c7d3e9998"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.AdvertisingConsent.cs",
+      "sha256": "0f96a24c0e5daf7cff76a10842025bf3e58e5b122f78ddce4310de2dc6b2a9c4"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Assets.cs",
+      "sha256": "1531f94d188f82adff145c42ab516e59b082070b126ebe443c779fb8ba0055ba"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Backup.cs",
+      "sha256": "9e58ab760ef18443ac152571edb4c4fbbae360f4ec784192eeaf943968300d41"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.BackupPlan.cs",
+      "sha256": "ed8d4853b1dbc7a784aa3d6a5f6de12eddf131ee9835c19a1de631f0629a6457"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Birthday.cs",
+      "sha256": "c03b17f9605f892950550388191c275bbba00e1d6296e860af54a83033c14435"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Chat.cs",
+      "sha256": "f0ea7670e34a9c8d21ed89551df8226683681bfa548d7e141edfbc0dd39f9b7f"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.ChatFiles.cs",
+      "sha256": "1c9058ed573270599657a84d34d76801f86171431551f704ffe9134990fc5ac0"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.ClubProgress.cs",
+      "sha256": "25a3d157e5c16acb1f9e92765683d6696959910bc26766ffdd8d0ac57b5cb1e6"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Content.cs",
+      "sha256": "cde25e7a2af175d9d58bba9c6b34ea7e0119ef3427591e46ddbf7a0e7b3304de"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.cs",
+      "sha256": "90078c840dd229bb62fb6b4598ebb499de42d1932b9180c0a57378a9f6c0efb8"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.DiscoveryAdvertising.cs",
+      "sha256": "289da33898b6380e95c0fd78288dbbf59b05bc346fb830e4a1da4a56aee5f0c6"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Export.cs",
+      "sha256": "991205d7daab1cad0dae54af72bb094c2e8c7a60c27ad571ea6f5fc92aa3af60"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.IntegrationPriority.cs",
+      "sha256": "ac892fb22148c48bb24c4f91581cc7b8ed13978b87bf2203f218ddb507b81ece"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Invite.cs",
+      "sha256": "0d79866ecc7c3b6a142805ec07302d8b9f36f0c08e9fca3df630d464b1306c23"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.MarketerPayout.cs",
+      "sha256": "92c96b41b5f10b883237813f4fad66d8ea1fca87a782fbf09515cb4e8a433160"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Media.cs",
+      "sha256": "86632c3a68ba477eb8f501c98580dcca84e3c448dc314e4acdc61e81c85ae143"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Notice.cs",
+      "sha256": "3f65f5e89f39b077c36d620c0605d197559efb82bb4cb6057ecf964198a22873"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.NotifyTest.cs",
+      "sha256": "9251b2db033a45d8a585d9686917ede446c50c0dbde823bf6860bcb8e427aabb"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Owner.cs",
+      "sha256": "37494fb81fc675f3e534475fd8be272c0058add76f5bf84de8f93aa996240e54"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.OwnerServices.cs",
+      "sha256": "461cabd7dae13e29918464863abea57f5a39ec09da5c3913ea5376f2d7f84744"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Preferences.cs",
+      "sha256": "03c1ac9d7966dc6d3d075d06f957616bff24c77423b24084b29c3c350f1ec0c7"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Promo.cs",
+      "sha256": "8da61906017f00d025a5f5211f34ca2c27a41c1f3be01fdb397bc9e4d1505d37"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Quote.cs",
+      "sha256": "661327342552b7ff184d1ad7547c2024cb6a89915e7e57a9591c8495a486e6f3"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Region.cs",
+      "sha256": "92ed5f390928ac97c179da01377ce083ac6ca897be859c1ce760a22b304ddd59"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Reports.cs",
+      "sha256": "85b8344209df783eb34a0e182c5a9313271d73b31c9a2e0230fe020ee7e8ae78"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.ReportSchedule.cs",
+      "sha256": "b95aa44ef60a7045666dd36031ca05f22b3cf0224c184634cdacba5c99ec20cc"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.ReportWorker.cs",
+      "sha256": "7ca240c9e000672a49ac63951c4c2c4c285abe63cb04a7a161a330b7322bcd34"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Risk.cs",
+      "sha256": "4f53e0a4223434aedf237ef4db1a099c83d4630eca3ab4bc2d54faf9690bc192"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Sponsored.cs",
+      "sha256": "03c092a1528f5aa2c2122a42ec5909520f97045adae338fb07da1c98fb07d97f"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.SupportRouting.cs",
+      "sha256": "44d26dfbce05aec9772195cab0d8a2c286664a2ad2047d79b46949d46c2d977c"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Venue.cs",
+      "sha256": "01f1ea05a1c6683c30041d7930648db0e89d8613261a8c46233231aeed8e5c6c"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.VenueImage.cs",
+      "sha256": "c73288b302f7b495fbefd6078b0f805f363f63051495e9614a4eed39b07d9ab0"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.VenuePresentation.cs",
+      "sha256": "51980ab775a1b4081526a89e5b095b41843e5abd424ba5812a8c6cbc1b0ad6f5"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.VideoFixture.cs",
+      "sha256": "c9b832b9a0026b9c6a16f93fe1a126d90f55a177bfe88ea5ca0e9ec13d144694"
+    },
+    {
+      "path": "src/Kafe2.Web/OrganizationSandboxPortal.cs",
+      "sha256": "7f23f3edb04822bb4a6a619f17eb42d204dab56f8b6db7e676042ab346fe4e9f"
+    },
+    {
+      "path": "src/Kafe2.Web/PreviewAssets/growth-v2.css",
+      "sha256": "0C0EB6D970B5933803B0EDBDE30B29B68D9A25DEBB08838903CA22406BA03C97"
+    },
+    {
+      "path": "src/Kafe2.Web/PreviewAssets/growth-v2.html",
+      "sha256": "1981E07BAAC82B1BC5F0306122FB0079BC47B8B9B8F5D90101CD2A35FE9E093B"
+    },
+    {
+      "path": "src/Kafe2.Web/PreviewAssets/growth-v2.js",
+      "sha256": "6A1EAD9F5996E48DCB8B0EFEC6EBB4F876039C384D608EF1CC0566AB1D44623B"
+    },
+    {
+      "path": "src/Kafe2.Web/Program.cs",
+      "sha256": "F0525B3D2C58F54B56FE20C0027BB2079268A8FADF2F437D49BFBAEDD876C463"
+    },
+    {
+      "path": "src/Kafe2.Web/wwwroot/discovery.css",
+      "sha256": "85471DCA1FC99CBC373731CF388465216F754CF181C340C844B74013F58DFFC5"
+    },
+    {
+      "path": "src/Kafe2.Web/wwwroot/discovery.js",
+      "sha256": "FC1C577DC513C2AC66CB0ED7DE46D2CC57AC72061555F4C71DF4392CF8393A24"
+    },
+    {
+      "path": "src/Kafe2.Web/wwwroot/index.html",
+      "sha256": "79C31C08B516BD898DE3ACF9267853E1D543C9534F84C67C58B3BB6CA7DA923E"
+    },
+    {
+      "path": "src/Kafe2.Web/wwwroot/sw.js",
+      "sha256": "9ADD71105025D64CFBAEB61BC388AC98495AC2D06219DE2F52293919E702D203"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "phase07-club-mobile-browser",
+      "path": "docs/Reports/Evidence/phase07-club-mobile-browser.txt",
+      "sha256": "737df0c30f2ddb1482f062e02ab3d77c2591903e711f6ce3b52492eff3b29ad9",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-club-progress-http",
+      "path": "docs/Reports/Evidence/phase07-club-progress-http.txt",
+      "sha256": "45d37d54606de63ce46d069fe77624ae41def3f7c76b2bad542c6c6b075f8b8f",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-invite",
+      "path": "docs/Reports/Evidence/phase07-invite.txt",
+      "sha256": "8df57bd7708bf88e49a4303f830d3e29247eb8486191df58bd167269edcef03f",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-birthday",
+      "path": "docs/Reports/Evidence/phase07-birthday.txt",
+      "sha256": "9a23e3d1187534a3cbb5b9d130ee712a7d63c9de287cab3249c0edb9b39e2e79",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-post-favorites-auth",
+      "path": "docs/Reports/Evidence/phase07-post-favorites-auth.txt",
+      "sha256": "1d0abd855538dd4a185bc4dd9d52f87c6c11aa3c3cd1f47323ae38c5aa6c3549",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-preferences",
+      "path": "docs/Reports/Evidence/phase07-preferences.txt",
+      "sha256": "f8eb5a0a3684deb2c58901e0c0d3475c11a7afa7a159c4bd428ac8dc8ea5b62d",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-notice-consent",
+      "path": "docs/Reports/Evidence/phase07-notice-consent.txt",
+      "sha256": "77cf2697c0430fb3a63a0fbf9414b632a95f6dcb43432f0ad70870324f721e17",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-advertising-topic-browser-db",
+      "path": "docs/Reports/Evidence/phase07-advertising-topic-browser-db.txt",
+      "sha256": "87bbd4c67d99e261510ffd769189d3fc02c8f0bab3b7080bfa576da0b5b3ad3d",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-venue-image",
+      "path": "docs/Reports/Evidence/phase07-venue-image.txt",
+      "sha256": "a3c603cbc3bb9379c857eccedb718545c48aa8957e219d9401c7ad49181b17c7",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-video-browser",
+      "path": "docs/Reports/Evidence/phase07-video-browser.txt",
+      "sha256": "d61764519069d6080a51060489e1d5aab9d0289a755ca852a4434c1639dae373",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-published-cms-browser",
+      "path": "docs/Reports/Evidence/phase07-published-cms-browser.txt",
+      "sha256": "50fc6b79b547fda5d48f12b84c33784b461885a0219e33fdca941b157139e904",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-admin-workflow-browser",
+      "path": "docs/Reports/Evidence/phase07-admin-workflow-browser.txt",
+      "sha256": "f2eddb6698746aba799af6b03998ddb4eb5c59aa2decea82a79fe4a06d4b45ea",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-private-review-exports",
+      "path": "docs/Reports/Evidence/phase07-private-review-exports.txt",
+      "sha256": "98966831c56ee9f19da3068258ac3333810e88d6412029293620be36879c31b4",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-venue-hours-http",
+      "path": "docs/Reports/Evidence/phase07-venue-hours-http.txt",
+      "sha256": "a5dc98a66829141d93998c6db6ed689c83c84c0cf1e282ace5111a233c64e78a",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-venue-hours-browser",
+      "path": "docs/Reports/Evidence/phase07-venue-hours-browser.txt",
+      "sha256": "63f6998c5f1a5c8554b4cbb98bbad1157c5fba3400fde7f14f6a86df57f00ad7",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-combined-checkout-browser",
+      "path": "docs/Reports/Evidence/phase07-combined-checkout-browser.txt",
+      "sha256": "2005856bdf3ee2a68a80e78e9350dc3821a6bcad4cac9706d78904357cac497e",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-combined-checkout-http",
+      "path": "docs/Reports/Evidence/phase07-combined-checkout-http.txt",
+      "sha256": "a3258bc1cee98a4c93ef1315599d1fc67f56e11d5ffa645a06cf52b7c91cf346",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-owner-totals-browser",
+      "path": "docs/Reports/Evidence/phase07-owner-totals-browser.txt",
+      "sha256": "e6e12ed52a40d4456bf493ea0d95c208ce52fae519c5dc85bb72d346f253b541",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-owner-totals-cap",
+      "path": "docs/Reports/Evidence/phase07-owner-totals-cap.txt",
+      "sha256": "baa1000b4503253a42e92ba6969163a013381a4e585a1bafb8877fd1adaaf491",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-owner-seats",
+      "path": "docs/Reports/Evidence/phase07-owner-seats.txt",
+      "sha256": "ffe69fdc43db039041b5a3001a15d9559961b07142c96bd1c786418485ba5dec",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-owner-growth",
+      "path": "docs/Reports/Evidence/phase07-owner-growth.txt",
+      "sha256": "3e59e6d0d0c0c13d2029e25ec03e3456e1f2468092bfaa3f8c5a40e8fac396b0",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-owner-tools-browser",
+      "path": "docs/Reports/Evidence/phase07-owner-tools-browser.txt",
+      "sha256": "a273eab3f7f73bb0a7696f538a82e5f7ff3d9226820cdec90526dfdb76e6be9e",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-media-scope",
+      "path": "docs/Reports/Evidence/phase07-media-scope.txt",
+      "sha256": "e85f0f555df757fdb58e3bf57d93c1b9d65717b7b5416a005635de8066057ec8",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-ad-plan",
+      "path": "docs/Reports/Evidence/phase07-ad-plan.txt",
+      "sha256": "9a84ef3bcf4876ab0ce460febd0919c650660bc83fc174c61507ad851fa8c24e",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-ad-funnel-http",
+      "path": "docs/Reports/Evidence/phase07-ad-funnel-http.txt",
+      "sha256": "7733336cf09442d695e802e79dc51bbd04378335334606f093bfeee93f9296c0",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-ad-funnel-browser",
+      "path": "docs/Reports/Evidence/phase07-ad-funnel-browser.txt",
+      "sha256": "162a5dcbe361d5caf62f98db9d1edcb6bada0366910428fc36f26d0817914e00",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-discovery-ads-browser",
+      "path": "docs/Reports/Evidence/phase07-discovery-ads-browser.txt",
+      "sha256": "f03e0d3d599500d06b2a3967092cc3c41d6fe2062fdd799c7e55da5cf4c8790c",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-discovery-ads-placement-isolation",
+      "path": "docs/Reports/Evidence/phase07-discovery-ads-placement-isolation.txt",
+      "sha256": "40dafff6e78effe94730bdbb1557f678e6b079ae93c9f0d434cef08ddf8bedb4",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-marketer-role-http",
+      "path": "docs/Reports/Evidence/phase07-marketer-role-http.txt",
+      "sha256": "c7bfdb324307ac9fb39ef02eb24f0bee25359d3859f0aa494ef76d66a48ac369",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-marketer-payout-view-browser",
+      "path": "docs/Reports/Evidence/phase07-marketer-payout-view-browser.txt",
+      "sha256": "bb31a6efeff6a40e892e34cbeba6bda5fdf9033983f95cd027466bcc75f3bf34",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-marketer-lifecycle-browser",
+      "path": "docs/Reports/Evidence/phase07-marketer-lifecycle-browser.txt",
+      "sha256": "36c116a84683e163e49654d8328268bd4518abdc0c62ccb7be1406669e8287ba",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-marketer-lifecycle-http",
+      "path": "docs/Reports/Evidence/phase07-marketer-lifecycle-http.txt",
+      "sha256": "3f45b38c2e8e6c024231b07151f1b89f8c8e1a4f9cc61bac06ff5b7e769859c9",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-region",
+      "path": "docs/Reports/Evidence/phase07-region.txt",
+      "sha256": "edbacb07c8e19e47c20e9d2bbb26eac5ae0c9046344081d946695b1a7555a5c4",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-admin-workflow-http",
+      "path": "docs/Reports/Evidence/phase07-admin-workflow-http.txt",
+      "sha256": "e3d6e54cc2661293e49fcfbff5a65634a44fd0e3377fbf0b09219471fd645ea3",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-promo-admin",
+      "path": "docs/Reports/Evidence/phase07-promo-admin.txt",
+      "sha256": "e2dcf9ddfc3ae5f580ccd0014f7b54dfbdb8de2ca6cc9ca45780734c91fa1cca",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-ad-tariff",
+      "path": "docs/Reports/Evidence/phase07-ad-tariff.txt",
+      "sha256": "e81f7c17b2521ed5356063997a147eaeccb46203f0cbbd5f9be2a5fcd75db253",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-notice-template-http",
+      "path": "docs/Reports/Evidence/phase07-notice-template-http.txt",
+      "sha256": "2ca6f3e3dc7db8ccd88a2310fb4e5e630b589cc32c23a66cc1c5e4598db14a82",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-notice-template-browser",
+      "path": "docs/Reports/Evidence/phase07-notice-template-browser.txt",
+      "sha256": "120f4a84ac73f549b2341211e371d5827549a3a34be8c195ceb2b20783e84700",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-risk-review",
+      "path": "docs/Reports/Evidence/phase07-risk-review.txt",
+      "sha256": "3d016abb42227394e2b8a2ae3793729fa53ec719048622c4826ad605d5afdc92",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-venue-layout-http",
+      "path": "docs/Reports/Evidence/phase07-venue-layout-http.txt",
+      "sha256": "f311346978cd85fa3ad5ec9a2ae02222ad3852aa50a15ab6e51471dfcdd7a97b",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-content-rollback",
+      "path": "docs/Reports/Evidence/phase07-content-rollback.txt",
+      "sha256": "71bc9b04af4feb6b735e3ef29636e46a0d0d5554820e86dcdca59e4e19feeb15",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-venue-brand-http",
+      "path": "docs/Reports/Evidence/phase07-venue-brand-http.txt",
+      "sha256": "b9fb898c5994ff72651d00208aa0924ec158500aa0ec3f96c30b253110446f7a",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-venue-brand-browser",
+      "path": "docs/Reports/Evidence/phase07-venue-brand-browser.txt",
+      "sha256": "454a08ac1b9e7a0b2fd5210ed20776f266a8eccfd132c794180fbc9876f1f8bd",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-responsive-cms-browser",
+      "path": "docs/Reports/Evidence/phase07-responsive-cms-browser.txt",
+      "sha256": "640c3e83292e5f490c821178d025573e927512f257289c790177a1dba8363060",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-private-chat",
+      "path": "docs/Reports/Evidence/phase07-private-chat.txt",
+      "sha256": "03f358d912145e4e6e1f9ff16019552903935e1575bbbc438379489e47fe2d43",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-support-attachment",
+      "path": "docs/Reports/Evidence/phase07-support-attachment.txt",
+      "sha256": "cb7814467478077a7dc62025a94a28c00c2f1d6c12a5c0e7988ce7e10c52fb1a",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-support-phone-browser",
+      "path": "docs/Reports/Evidence/phase07-support-phone-browser.txt",
+      "sha256": "9195164060bf9f268ab994f3826dce65cf5f260ca8f1aed536309ac4f2f14d8d",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-support-routing-http",
+      "path": "docs/Reports/Evidence/phase07-support-routing-http.txt",
+      "sha256": "4fdd5f12916c9ff0d05365bdcb2beee3106b23fa2706e074692418fae167f9d8",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-regional-compare",
+      "path": "docs/Reports/Evidence/phase07-regional-compare.txt",
+      "sha256": "5c83b8932402b8dbff2cc7bcfcdebe6b5dbafbe822a168c3e4d909bba6821e36",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-regional-exports",
+      "path": "docs/Reports/Evidence/phase07-regional-exports.txt",
+      "sha256": "0929a6ec53330b32845936ca26ea04c427d1b0a3a1b0efc684e69d625ad41d12",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-scoped-download",
+      "path": "docs/Reports/Evidence/phase07-scoped-download.txt",
+      "sha256": "b335905388a7e65f77a146b50f34c048bdf084d174831834f7502c550c89a58e",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-city-bound-schedule-http",
+      "path": "docs/Reports/Evidence/phase07-city-bound-schedule-http.txt",
+      "sha256": "cf8041bf195c02c2041555477117022da7b93bd01cf416cbb9d78376790bae5f",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-auto-report-worker-http",
+      "path": "docs/Reports/Evidence/phase07-auto-report-worker-http.txt",
+      "sha256": "f0f5428db06163d383c07a1c2194924d4f1dc62d7f375de1f194e6c7931a0cfa",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-auto-report-worker-browser",
+      "path": "docs/Reports/Evidence/phase07-auto-report-worker-browser.txt",
+      "sha256": "fd50c50b3281bb599349b9296485442fb360aca6f298a7af7a2acc8c52291d64",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-auto-report-worker-boundary",
+      "path": "docs/Reports/Evidence/phase07-auto-report-worker-boundary.txt",
+      "sha256": "0eb6537b3d431f02990a15717c3f1d621c2aa1c8794ef447492f5d86514a5ede",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-integration-priority-http",
+      "path": "docs/Reports/Evidence/phase07-integration-priority-http.txt",
+      "sha256": "f15b02270f02f29e606556c182f2e98ba3739c0929d40470e7df0c2f36df68b2",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-integration-priority-browser",
+      "path": "docs/Reports/Evidence/phase07-integration-priority-browser.txt",
+      "sha256": "e4c29e23dfa116de2dfa1c3f536417220cad1139f38f06d4608430f3cca27415",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-connectors-mock",
+      "path": "docs/Reports/Evidence/phase07-connectors-mock.txt",
+      "sha256": "511b395a37376e829363d23d0fe3182c27a3c22fb93930658c521650af37e71e",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-backup-plan-http",
+      "path": "docs/Reports/Evidence/phase07-backup-plan-http.txt",
+      "sha256": "333365816624a9569f55b778dc71ba377ab6b4cca13495272ad9225b43ad0518",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-backup-lifecycle-http",
+      "path": "docs/Reports/Evidence/phase07-backup-lifecycle-http.txt",
+      "sha256": "2bfce1f3573fba92cc4f523a1d66233b73e7d6e4153635d9160077ef64e6a2f5",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-backup-lifecycle-browser",
+      "path": "docs/Reports/Evidence/phase07-backup-lifecycle-browser.txt",
+      "sha256": "fdfee23a19054b636dc2cf67871deb94040749d5f6c1800d5efd27ac79e295ad",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-backup-lifecycle-restore",
+      "path": "docs/Reports/Evidence/phase07-backup-lifecycle-restore.txt",
+      "sha256": "f75cfa6a9f8646324b257089aefc839654b024430785e8a91d689ad00b6cdafa",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-backup-lifecycle-failure",
+      "path": "docs/Reports/Evidence/phase07-backup-lifecycle-failure.txt",
+      "sha256": "ee5542045f90ae65dbda5b889ed54d709dcdc5e7c7a5991bd10d972d4fe7adcb",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-two-owners",
+      "path": "docs/Reports/Evidence/phase07-two-owners.txt",
+      "sha256": "a0585b85b20696ec9cc2fe5869953f823fe2cd629067fd4bfdb4924c2061f93a",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-final-negative-browser",
+      "path": "docs/Reports/Evidence/phase07-final-negative-browser.txt",
+      "sha256": "c0975fea442016bebd2049632060c9f8cee0267d06b97142a055e1b61e0551d2",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-final-negative-db",
+      "path": "docs/Reports/Evidence/phase07-final-negative-db.txt",
+      "sha256": "5f1f45adc1ab3c9c76f514050f7152afbd4e5b93f894487ee0c0b43b39942d1e",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-final-v1-browser",
+      "path": "docs/Reports/Evidence/phase07-final-v1-browser.txt",
+      "sha256": "aa7bcb165ef84734da2b73bff7c3afa72d3f5848fc9959454cf80472ab4ccef3",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-v1-browser-width-on",
+      "path": "docs/Reports/Evidence/phase07-v1-browser-width-on.md",
+      "sha256": "da4519180b573cfd1e1d63173d7e33ae7f17304591f8fef7675fe01f1e944bf8",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-v1-browser-width-off",
+      "path": "docs/Reports/Evidence/phase07-v1-browser-width-off.md",
+      "sha256": "d41f368d342f3d86e6dea5b0da462a23da0dfa1067becaef246ea29752e55ed9",
+      "kind": "test"
+    },
+    {
+      "id": "discovery-ads-final-widths",
+      "path": "docs/Reports/Evidence/discovery-ads-final-widths.txt",
+      "sha256": "98a15158c28408fe9b8f3f6f3a00925ff585a0a250e62bf0836621c8b66eaf13",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-discovery-ads-v1-continuity",
+      "path": "docs/Reports/Evidence/phase07-discovery-ads-v1-continuity.txt",
+      "sha256": "39ded3a8d0412b6a7dc3fbdad4c21cb27b87f041a023c95f1db3e73053d27f82",
+      "kind": "test"
+    },
+    {
+      "id": "phase07-ad-placement-final-regression",
+      "path": "docs/Reports/Evidence/phase07-ad-placement-final-regression.txt",
+      "sha256": "ec8002b1a3fd1c99163a74b487a440429adbe166d4d4b9ac90b0251d635f92e2",
+      "kind": "build"
+    },
+    {
+      "id": "phase07-discovery-ads-prior-gates",
+      "path": "docs/Reports/Evidence/phase07-discovery-ads-prior-gates.txt",
+      "sha256": "17440babad06cdae87747f738b265178a407eed7cb30da09f9df78fff6b36d8b",
+      "kind": "test"
+    },
+    {
+      "id": "UI-V2",
+      "path": "docs/UI-V2.md",
+      "sha256": "ba364577440aa96db45fca9915175695c432ecaffdbfafe4de0e9f7f849736ee",
+      "kind": "documentation"
+    },
+    {
+      "id": "customer-390",
+      "path": "docs/Screenshots/V2/customer-390.jpg",
+      "sha256": "5efa08c306d6877d95f1856a850c0f1140d5761f111f78a87a9c0ee3ae2a0995",
+      "kind": "documentation"
+    },
+    {
+      "id": "manager-1366",
+      "path": "docs/Screenshots/V2/manager-1366.jpg",
+      "sha256": "93d007afa6e723cddc72ae8ac70e332e148df3c1c8e8a7ffefa47b4f1a971b6d",
+      "kind": "documentation"
+    },
+    {
+      "id": "marketer-390",
+      "path": "docs/Screenshots/V2/marketer-390.jpg",
+      "sha256": "ec52e946cf05421e56b40cbeb77869876ba75f6a8fb4362e47b0011e6992b0f4",
+      "kind": "documentation"
+    },
+    {
+      "id": "owner-390",
+      "path": "docs/Screenshots/V2/owner-390.jpg",
+      "sha256": "5cefca2048be4be47b3b324120c0ad3f9f9b7266265b6cdacf725e406870d66c",
+      "kind": "documentation"
+    }
+  ],
+  "checks": [
+    {
+      "id": "P07-01-01",
+      "parentId": "P07-01",
+      "title": "پیشرفت سراسری و هدف واقعی شعبه، موبایل دو حساب",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-club-mobile-browser",
+        "phase07-club-progress-http"
+      ]
+    },
+    {
+      "id": "P07-01-02",
+      "parentId": "P07-01",
+      "title": "مانده، تاریخچه و هدیهٔ فعال و منقضی فقط برای صاحب حساب",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-club-mobile-browser"
+      ]
+    },
+    {
+      "id": "P07-01-03",
+      "parentId": "P07-01",
+      "title": "لینک و QR دعوت، جلوگیری از معرفی خود و ثبت دوباره",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-invite"
+      ]
+    },
+    {
+      "id": "P07-01-04",
+      "parentId": "P07-01",
+      "title": "تولد اختیاری و خصوصی، علاقه‌مندی، محدودهٔ دستی و ساعت سکوت",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-birthday",
+        "phase07-post-favorites-auth",
+        "phase07-preferences"
+      ]
+    },
+    {
+      "id": "P07-01-05",
+      "parentId": "P07-01",
+      "title": "رضایت مستقل کانال‌ها و لغو تبلیغات بدون لغو اعلان رزرو",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-notice-consent",
+        "phase07-advertising-topic-browser-db"
+      ]
+    },
+    {
+      "id": "P07-02-01",
+      "parentId": "P07-02",
+      "title": "گالری تأییدشده، پخش ویدئو، نمایش پانوراما و معرفی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-venue-image",
+        "phase07-video-browser",
+        "phase07-published-cms-browser"
+      ]
+    },
+    {
+      "id": "P07-02-02",
+      "parentId": "P07-02",
+      "title": "امتیاز تجمیعی و امکانات ترکیبی، پنهان‌بودن نظر خصوصی و امکان خاموش",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-admin-workflow-browser",
+        "phase07-private-review-exports"
+      ]
+    },
+    {
+      "id": "P07-02-03",
+      "parentId": "P07-02",
+      "title": "پیشنهاد جاری و آینده و ساعات/روز تعطیل",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-venue-hours-http",
+        "phase07-venue-hours-browser"
+      ]
+    },
+    {
+      "id": "P07-02-04",
+      "parentId": "P07-02",
+      "title": "عدم انتخاب اولیهٔ خدمت، رضایت، پیش‌فاکتور مبلغ و جزئیات کوپن قبل از تأیید",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-combined-checkout-browser",
+        "phase07-combined-checkout-http"
+      ]
+    },
+    {
+      "id": "P07-03-01",
+      "parentId": "P07-03",
+      "title": "انتخاب شعبه، جمع مجاز شعب، ظرفیت و میز",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-owner-totals-browser",
+        "phase07-owner-totals-cap",
+        "phase07-owner-seats"
+      ]
+    },
+    {
+      "id": "P07-03-02",
+      "parentId": "P07-03",
+      "title": "باشگاه، هدایا، خدمت، رسانهٔ بررسی‌شده و جشنوارهٔ مالک",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-owner-growth",
+        "phase07-owner-tools-browser",
+        "phase07-media-scope"
+      ]
+    },
+    {
+      "id": "P07-03-03",
+      "parentId": "P07-03",
+      "title": "طرح تبلیغ، سقف بودجه، پیش‌نمایش، گزارش نمایش/کلیک/خرید و تشخیص جداگانه",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-ad-plan",
+        "phase07-ad-funnel-http",
+        "phase07-ad-funnel-browser",
+        "phase07-owner-tools-browser"
+      ]
+    },
+    {
+      "id": "P07-03-04",
+      "parentId": "P07-03",
+      "title": "جایگاه مستقل جست‌وجو، نشان نقشه و پیشنهاد ویژه بدون جابه‌جایی نتایج طبیعی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-discovery-ads-browser",
+        "phase07-discovery-ads-placement-isolation"
+      ]
+    },
+    {
+      "id": "P07-04-01",
+      "parentId": "P07-04",
+      "title": "شعبه و مشتری معرفی‌شده، کانال، نرخ و مدت باقی‌ماندهٔ قرارداد",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-marketer-role-http",
+        "phase07-marketer-payout-view-browser"
+      ]
+    },
+    {
+      "id": "P07-04-02",
+      "parentId": "P07-04",
+      "title": "تفکیک پاداش ثابت، سهم مستمر و وضعیت پرداخت آزمایشی با مجوز درست",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-marketer-lifecycle-browser",
+        "phase07-marketer-lifecycle-http"
+      ]
+    },
+    {
+      "id": "P07-05-01",
+      "parentId": "P07-05",
+      "title": "تعریف شهر و محله روی نقشه و محدودیت مدیر منطقه‌ای",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-region",
+        "phase07-admin-workflow-browser"
+      ]
+    },
+    {
+      "id": "P07-05-02",
+      "parentId": "P07-05",
+      "title": "نقش، نرخ و حدود محلی؛ اعتبارسنجی، پیش‌نمایش مالی و ثبت",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-admin-workflow-browser",
+        "phase07-admin-workflow-http"
+      ]
+    },
+    {
+      "id": "P07-05-03",
+      "parentId": "P07-05",
+      "title": "کمپین، بودجه، کد، تعرفهٔ نسخه‌دار و پیش‌نمایش اثر",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-promo-admin",
+        "phase07-ad-tariff",
+        "phase07-owner-tools-browser"
+      ]
+    },
+    {
+      "id": "P07-05-04",
+      "parentId": "P07-05",
+      "title": "قالب نسخه‌دار اعلان و پروندهٔ مشکوک با بررسی دستی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-notice-template-http",
+        "phase07-notice-template-browser",
+        "phase07-risk-review"
+      ]
+    },
+    {
+      "id": "P07-06-01",
+      "parentId": "P07-06",
+      "title": "صفحه، بنر، مقاله، پیوندها، ترتیب و سئو در چیدمان منتشرشده",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-published-cms-browser",
+        "phase07-venue-layout-http",
+        "phase07-content-rollback"
+      ]
+    },
+    {
+      "id": "P07-06-02",
+      "parentId": "P07-06",
+      "title": "لوگو، رنگ، فونت، گوشه، شفافیت نقشه، حرکت محدود و تم مناسبتی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-venue-brand-http",
+        "phase07-venue-brand-browser",
+        "phase07-responsive-cms-browser"
+      ]
+    },
+    {
+      "id": "P07-06-03",
+      "parentId": "P07-06",
+      "title": "پیش‌نمایش، بازگشت نسخه، کنتراست، فوکوس و عرض‌های آزموده‌شده",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-admin-workflow-browser",
+        "phase07-responsive-cms-browser",
+        "phase07-content-rollback"
+      ]
+    },
+    {
+      "id": "P07-07-01",
+      "parentId": "P07-07",
+      "title": "صف خصوصی، چت، شمارهٔ پشتیبانی، پیوست رمز‌شده و ارجاع",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-private-chat",
+        "phase07-support-attachment",
+        "phase07-support-phone-browser",
+        "phase07-support-routing-http",
+        "phase07-admin-workflow-browser"
+      ]
+    },
+    {
+      "id": "P07-07-02",
+      "parentId": "P07-07",
+      "title": "گزارش مدیریتی با فیلتر تاریخ و محدوده، مقایسه و خروجی فارسی خصوصی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-regional-compare",
+        "phase07-regional-exports",
+        "phase07-scoped-download"
+      ]
+    },
+    {
+      "id": "P07-07-03",
+      "parentId": "P07-07",
+      "title": "تنظیم برنامه، توقف، اجرای خودکار کنترل‌شده و فایل خصوصی با اتصال دقیق شهر",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-city-bound-schedule-http",
+        "phase07-auto-report-worker-http",
+        "phase07-auto-report-worker-browser",
+        "phase07-auto-report-worker-boundary"
+      ]
+    },
+    {
+      "id": "P07-07-04",
+      "parentId": "P07-07",
+      "title": "اولویت و سنجش اتصال پیامک، پرداخت و نقشه با پروفایل ساختگی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-integration-priority-http",
+        "phase07-integration-priority-browser",
+        "phase07-connectors-mock"
+      ]
+    },
+    {
+      "id": "P07-08-01",
+      "parentId": "P07-08",
+      "title": "مجوز مدیر سراسری، برنامه، نگهداری و مقصد ثابت محافظت‌شده",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-backup-plan-http",
+        "phase07-backup-lifecycle-http",
+        "phase07-backup-lifecycle-browser"
+      ]
+    },
+    {
+      "id": "P07-08-02",
+      "parentId": "P07-08",
+      "title": "وضعیت سلامت، موفقیت و شکست مستقل و بازیابی آزمایشی در پایگاه دیگر",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-backup-lifecycle-restore",
+        "phase07-backup-lifecycle-failure",
+        "phase07-backup-lifecycle-browser"
+      ]
+    },
+    {
+      "id": "T07-01-01",
+      "parentId": "T07-01",
+      "title": "دو مالک و مدیر منطقه‌ای: رابط، درخواست مستقیم و صادرات جدا",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-two-owners",
+        "phase07-private-review-exports",
+        "phase07-regional-exports",
+        "phase07-admin-workflow-browser"
+      ]
+    },
+    {
+      "id": "T07-01-02",
+      "parentId": "T07-01",
+      "title": "نظر خصوصی صرفاً مدیر، نه مالک یا PDF/XLSX یا صفحهٔ عمومی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-private-review-exports",
+        "phase07-admin-workflow-browser"
+      ]
+    },
+    {
+      "id": "T07-02-01",
+      "parentId": "T07-02",
+      "title": "مرورگر: رد کد نامعتبر و بودجهٔ مصرف‌شده بدون خرید",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-final-negative-browser",
+        "phase07-final-negative-db"
+      ]
+    },
+    {
+      "id": "T07-02-02",
+      "parentId": "T07-02",
+      "title": "مرورگر: انصراف مستقل تبلیغاتی و شکست ارسال بدون هزینه",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-advertising-topic-browser-db",
+        "phase07-final-negative-browser"
+      ]
+    },
+    {
+      "id": "T07-02-03",
+      "parentId": "T07-02",
+      "title": "خروجی فارسی، نمودار کم‌داده و بازگرداندن قالب روی صفحه",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-regional-exports",
+        "phase07-admin-workflow-browser"
+      ]
+    },
+    {
+      "id": "T07-03-01",
+      "parentId": "T07-03",
+      "title": "مرورگری: گردش خرید V1 در هفت عرض در هر دو حالت",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-final-v1-browser",
+        "phase07-v1-browser-width-on",
+        "phase07-v1-browser-width-off",
+        "discovery-ads-final-widths"
+      ]
+    },
+    {
+      "id": "T07-03-02",
+      "parentId": "T07-03",
+      "title": "رگرسیون آخر: رزرو و فاکتور V1 با آگهی روشن/خاموش و بدون ترتیب تبلیغی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-discovery-ads-v1-continuity",
+        "phase07-discovery-ads-browser"
+      ]
+    },
+    {
+      "id": "BUILD-01",
+      "parentId": "BUILD",
+      "title": "ساخت Release و ۱۷۱ آزمون به‌همراه تداوم گیت قبلی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "phase07-ad-placement-final-regression",
+        "phase07-discovery-ads-prior-gates"
+      ]
+    },
+    {
+      "id": "P07-06-04",
+      "parentId": "P07-06",
+      "title": "راهنمای نقش‌ها و چهار تصویر مرورگر نسخهٔ دوم",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "UI-V2",
+        "customer-390",
+        "manager-1366",
+        "marketer-390",
+        "owner-390"
+      ]
+    }
+  ]
+}

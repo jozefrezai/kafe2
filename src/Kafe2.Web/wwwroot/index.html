@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark"><meta name="theme-color" content="#0b57d0">
+  <title>کافه‌یاب | کشف کافه‌های بوشهر</title><link rel="manifest" href="/manifest.webmanifest?v=blue-1"><link rel="icon" href="/cafe-icon.svg?v=blue-1"><link rel="apple-touch-icon" href="/cafe-192.png?v=blue-1">
+  <link rel="stylesheet" href="/discovery.css?v=my-bookings-1"><link rel="stylesheet" href="/vendor/maplibre-5.24.0/maplibre-gl.css"><script src="/vendor/maplibre-5.24.0/maplibre-gl-csp.js" defer></script><script src="/openfreemap.js?v=3" defer></script><script src="/street-map.js" defer></script><script src="/theme.js?v=1" defer></script><script src="/discovery.js?v=my-bookings-1" defer></script><script src="/app-install.js" defer></script>
+<script defer src="/form-feedback.js"></script></head>
+<body class="map-homepage">
+<a class="skip" href="#results">رفتن به فهرست کافه‌ها</a>
+<main id="main"><div class="layout">
+<nav class="map-rail" aria-label="منوی کافه‌یاب">
+  <a class="map-home" href="/" aria-label="صفحهٔ اول کافه‌یاب"><img src="/cafe-icon.svg?v=blue-1" alt="" width="34" height="34"></a>
+  <button type="button" id="browse-map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg><span>نقشه</span></button>
+  <button type="button" id="open-favorites" data-account-section="my-favorites" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg><span>ذخیره‌ها</span></button>
+  <button type="button" id="open-orders" data-account-section="my-orders" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6"/></svg><span>سفارش‌ها</span></button>
+  <a id="account-link" href="#account-access" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 20a7 7 0 0 1 14 0"/></svg><span>حساب من</span></a>
+  <div class="rail-bottom"><button type="button" id="theme" aria-label="تغییر روشنایی صفحه"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>ظاهر</span></button><button id="app-tools-open" type="button" aria-controls="app-tools" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 7v7m-2.5-2.5L12 14l2.5-2.5m-4.5 4h4"/></svg><span>نصب</span></button><a id="ops-link" href="/ops.html" hidden>پنل آزمایشی</a></div>
+ </nav>
+<section class="search" aria-label="جست‌وجو و فیلترهای کافه‌یاب">
+    <form id="filters" role="search">
+      <label class="sr" for="query">جست‌وجوی کافه، رستوران یا نشانی</label>
+      <input id="query" type="search" maxlength="120" placeholder="نام کافه، رستوران یا نشانی" />
+      <button type="button" class="clear-search" id="clear-search" aria-label="پاک کردن جست‌وجو" hidden>×</button>
+      <button type="submit" class="search-submit" aria-label="جست‌وجو"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg></button>
+    </form>
+  </section>
+    <details id="panel" open>
+      <summary><span>پیشنهادهای بوشهر</span><output id="count"></output></summary>
+      <div class="city-card"><span class="city-kicker">کافه‌یاب بوشهر</span><h1>بوشهر، از یک فنجان شروع می‌شود.</h1><p>کافه‌های نزدیک را روی نقشه پیدا کن و پیشنهاد امروز را قبل از رفتن ببین.</p></div>
+<p class="status" id="status" role="status">در حال گرفتن فهرست…</p>
+      <ol id="results" class="results" tabindex="-1"></ol>
+      <p id="route" class="route" hidden></p>
+      <section id="branch-details" class="branch-details" aria-live="polite" hidden>
+        <div class="detail-top"><h2 id="branch-title" tabindex="-1"></h2><button class="secondary" type="button" id="branch-back">بازگشت به نتایج</button></div><p id="branch-address"></p><p id="public-stars"></p>
+        <div class="party-box" role="group" aria-labelledby="party-label"><strong id="party-label">تعداد نفرات</strong><div class="stepper"><button id="party-minus" type="button" aria-label="کم کردن یک نفر">−</button><output id="party-count" aria-live="polite"></output><button id="party-plus" type="button" aria-label="اضافه کردن یک نفر">+</button></div></div><select id="party" hidden aria-label="تعداد نفرات"><option value="1">۱ نفر</option><option value="2" selected>۲ نفر</option><option value="3">۳ نفر</option><option value="4">۴ نفر</option></select>
+        <p id="branch-app"></p><h3 class="slots-heading">انتخاب سانس</h3><ul id="branch-slots" aria-label="سانس‌های قابل انتخاب"></ul><p id="slot-status" role="status"></p><ul id="branch-menu"></ul>
+        <section id="test-purchase" hidden>
+          <h3>رزرو آزمایشی</h3>
+          <label for="slot-select">زمان</label><select id="slot-select"></select>
+          <label for="order-mode">نوع خرید</label><select id="order-mode"></select>
+          <div id="wallet-use" hidden><label for="wallet-request">از کیف پول (تومان)</label>
+            <input id="wallet-request" type="number" min="0" step="1" value="0">
+            <small id="wallet-limit"></small></div>
+          <button type="button" class="secondary access-prompt" id="purchase-auth">ورود و ادامهٔ رزرو</button>
+<button type="button" id="start-purchase" hidden>ادامه خرید آزمایشی</button>
+          <div id="payment-options" hidden>
+            <p id="hold-timer" dir="rtl"></p>
+            <section id="test-purchase-terms" class="reservation-terms" aria-label="خلاصهٔ رزرو و شرایط لغو"></section>
+            <div id="simulation-options"><label for="simulation">پاسخ ساختگی درگاه</label><select id="simulation">
+              <option value="ok">پرداخت موفق</option><option value="unavailable">قطع درگاه آزمایشی</option><option value="pending">نتیجه نامعلوم</option><option value="decline">پرداخت ردشده</option>
+            </select>
+            </div>
+            <button type="button" id="confirm-payment">اجرای پرداخت ساختگی</button>
+          </div>
+
+          <button type="button" class="secondary" id="favorite-action" hidden>افزودن به علاقه‌مندی</button>
+
+          <p id="test-receipt" role="status"></p><button id="receipt-bookings" type="button" hidden>دیدن این رزرو در کارتابل</button>
+        </section>
+      </section>
+    </details>
+    <button class="panel-visibility" type="button" id="panel-visibility" aria-controls="panel" aria-expanded="true" aria-label="باز یا بسته کردن پنل نتایج">›</button>
+<section class="map" aria-labelledby="map-title">
+<div class="map-filters" aria-label="فیلترهای نقشه"><button id="my-bookings-open" type="button" aria-controls="account-access" hidden>رزروهای من</button>
+       <div class="map-chips"><button type="button" data-venue="" aria-pressed="true">همه</button><button type="button" data-venue="1" aria-pressed="false">کافه‌ها</button><button type="button" data-venue="2" aria-pressed="false">رستوران‌ها</button></div>
+       <div class="map-order"><label for="sort" class="sr">ترتیب پیشنهادها</label><select id="sort"><option value="discount">بیشترین تخفیف</option><option value="near">نزدیک‌ترین</option><option value="name">نام کافه</option></select>
+       <label for="area" class="sr">محلهٔ انتخابی</label><select id="area"><option value="center">مرکز بوشهر</option><option value="north">شمال بوشهر</option><option value="coast">ساحل بوشهر</option></select></div>
+      </div>
+<div class="map-controls" aria-label="کنترل‌های نقشه"><small id="map-key-hint" class="sr">با کلیدهای جهت جابه‌جا شوید و با علامت مثبت و منفی بزرگ یا کوچک کنید.</small>
+   <button id="locate" type="button" aria-label="موقعیت من" title="موقعیت من"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></button>
+   <button id="map-reset" type="button" aria-label="بازگشت به نمای بوشهر"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10 12 4l7 6v9a1 1 0 0 1-1 1h-4v-6h-4v6H6a1 1 0 0 1-1-1z"/></svg></button><div><button id="zoom-in" type="button" aria-label="بزرگ‌نمایی"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button><button id="zoom-out" type="button" aria-label="کوچک‌نمایی"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div>
+  </div>
+      <div class="map-title"><strong id="map-title">بوشهر روی نقشه</strong><small id="map-mode">نقشهٔ شماتیک آزمایشی</small><small id="open-map-mode" hidden>OpenFreeMap</small><a id="map-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" hidden>© مشارکت‌کنندگان اوپن‌استریت‌مپ</a><span class="badge" id="preview" hidden>پیش‌نمایش</span></div>
+      <div id="openfreemap" class="live-map" aria-label="نقشهٔ زندهٔ بوشهر"></div>
+      <svg id="map" tabindex="0" aria-describedby="map-key-hint" viewBox="0 0 760 590" role="group" aria-labelledby="map-title">
+ <defs>
+   <pattern id="water-texture" width="160" height="88" patternUnits="userSpaceOnUse"><path d="M8 21h56m52 29h32M40 77h48" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="1.2"/></pattern>
+   <path id="coast-shape" d="M291-300H1800V850H695L542 619l-13-31-30-13-16-30-40-21-19-24-32-37-15-40-28-29-2-40-23-40-17-40-14-35-9-33 5-33 19-28 4-24 19-27 4-37 14-50Z"/>
+   <clipPath id="city-clip"><use href="#coast-shape"/></clipPath>
+   <pattern id="streets" width="53" height="47" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)"><path d="M0 0h53v47H0zM0 16h27m-13-16v47m13-30h26M40 16v31M27 0v30M14 34h39" fill="none" stroke="#fff" stroke-opacity=".72" stroke-width="1.8"/></pattern>
+ </defs>
+ <rect x="-2500" y="-1200" width="5100" height="2500" class="water"/><rect x="-2500" y="-1200" width="5100" height="2500" fill="url(#water-texture)"/>
+ <use href="#coast-shape" class="land"/>
+ <g clip-path="url(#city-clip)">
+ 
+ <path class="parks" d="m322 105 24-18 17 20-21 22zm13 224 47-8 12 27-44 21zm161 164 30-45 65 21-24 58-43-11zm59-316 53 24 22 53-51-13zM393 97l22-21 21 41-33 13z"/>
+ <path class="city-blocks" d="m341 65 53-27 80 94 69 37-3 84 78 47-15 110 109 118-115 30-100-141-80-30-45-97-55-39-21-68z"/>
+ <path class="only-schematic" d="M286 38h443v545H286z" fill="url(#streets)" opacity=".72"/>
+<path class="map-bay" d="M488-14q-40 62 47 103t122 25q-54-43-20-128ZM760 61q-99 96-45 166l45 48Z"/>
+ <path class="artery-outline only-schematic" d="M345 20q-36 93-20 177t48 158q29 44 43 90t100 112M347 323q107-7 172 37t241 27M412 447q96-20 138-81t124-61l86-37"/>
+ <path class="artery only-schematic" d="M345 20q-36 93-20 177t48 158q29 44 43 90t100 112M347 323q107-7 172 37t241 27M412 447q96-20 138-81t124-61l86-37"/>
+ <path class="road only-schematic" d="M318 119q89-32 157 12m-152 149q97-32 190 6t247 13m-350 142q95 48 146 99M374 55q52 124 59 210t100 174m-170-245q94-8 168 19m89 65q-9 68 67 172"/>
+ </g>
+ <g class="map-labels" aria-hidden="true"><text x="175" y="350" class="sea-label">خلیج فارس</text><text x="415" y="205" class="city-label">بوشهر</text><text x="371" y="97">بافت قدیم</text><text x="391" y="315">باغ زهرا</text><text x="485" y="448">بهمنی</text><text x="629" y="313">تنگک</text></g>
+ <g id="map-road-layer" aria-hidden="true"></g><g id="map-route-layer" aria-hidden="true"></g><g id="markers"></g>
+ </svg>
+      <p class="map-tip">نشانِ کافه را انتخاب کنید تا کارت آن باز شود.</p>
+    </section>
+  </div>
+ <section id="account-access" hidden aria-labelledby="account-title"><div class="account-top"><h2 id="account-title" tabindex="-1">حساب من</h2><button type="button" class="secondary" id="account-close" aria-label="بستن حساب">×</button></div>
+  <label for="account-choice">حساب نمونه</label>
+  <select id="account-choice"><option value="1">مشتری نمونه ۱</option><option value="2">مشتری نمونه ۲</option></select>
+  <p class="status">برای پذیرش انتقال، از حساب فرستنده خارج شوید و با حساب مقصد وارد شوید.</p>
+  <label for="device-label">نام نمونهٔ این دستگاه</label><input id="device-label" maxlength="80" placeholder="مثلاً مرورگر ویندوز">
+          <p id="test-auth-status" role="status"></p>
+          <button type="button" class="secondary" id="start-auth">ورود آزمایشی</button>
+          <div id="test-code-group" hidden>
+            <label for="test-code">کد نمونه</label><input id="test-code" inputmode="numeric" maxlength="6" autocomplete="off">
+            <button type="button" id="verify-code">تأیید کد</button>
+          </div>
+          <button type="button" class="secondary" id="end-session" hidden>خروج</button>
+ <div id="accept-transfer" hidden>
+  <label for="transfer-code">شناسهٔ دعوت انتقال</label><input id="transfer-code" maxlength="36" autocomplete="off" dir="ltr">
+  <button type="button" id="accept-transfer-btn">پذیرش دعوت انتقال</button>
+ </div>
+          <details id="customer-panel" hidden>
+            <summary><span>پنل مشتری آزمایشی</span></summary>
+            <p id="customer-status" role="status"></p>
+<h4>مشخصات و نشست‌ها</h4>
+<label for="display-name">نام نمایشی نمونه</label><input id="display-name" maxlength="80">
+<button type="button" class="secondary" id="save-profile">ذخیرهٔ نام نمونه</button><ul id="my-devices"></ul>
+<section id="my-orders" aria-labelledby="bookings-title">
+<h4 id="bookings-title" tabindex="-1">رزروهای من</h4>
+<div class="booking-tabs" role="group" aria-label="نوع فهرست رزرو">
+<button id="booking-tab-current" type="button" aria-pressed="true" aria-controls="booking-list-current">رزروهای جاری</button>
+<button id="booking-tab-history" type="button" aria-pressed="false" aria-controls="booking-list-history">تاریخچهٔ رزروها</button>
+</div>
+<ul id="booking-list-current" aria-label="رزروهای جاری"></ul><ul id="booking-list-history" aria-label="تاریخچهٔ رزروها" hidden></ul>
+<p class="booking-hint">آخرین ۲۵ رزرو موجود در کارتابل</p>
+</section>
+            <h4>علاقه‌مندی‌ها</h4><ul id="my-favorites"></ul>
+            <h4>کیف پول</h4><p id="my-wallet"></p>
+            <h4>تیکت‌های من</h4><ul id="my-tickets"></ul>
+            <label for="ticket-subject">موضوع تیکت</label><input id="ticket-subject" maxlength="120">
+            <label for="ticket-message">متن نمونه؛ اطلاعات شخصی وارد نکنید</label><textarea id="ticket-message" maxlength="1800"></textarea>
+            <button type="button" id="send-ticket">ثبت تیکت نمونه</button>
+          </details>
+</section>
+<section id="app-tools" hidden aria-labelledby="app-tools-title">
+  <div class="account-top"><h2 id="app-tools-title" tabindex="-1">نصب کافه‌یاب</h2><button type="button" class="secondary" id="app-tools-close" aria-label="بستن راهنمای نصب">×</button></div>
+  <p id="app-install-note" role="status">اگر مرورگرت اجازهٔ نصب بدهد، می‌توانی کافه‌یاب را به صفحهٔ اصلی اضافه کنی.</p>
+  <button type="button" id="app-install" hidden>نصب برنامه</button>
+  <button type="button" class="secondary" id="app-update" hidden>بارگذاری نسخهٔ جدید</button>
+</section>
+</main>
+</body></html>

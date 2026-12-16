@@ -1,0 +1,1017 @@
+{
+  "phase": "06",
+  "version": "V2",
+  "source": "help/V2/06-logic.md",
+  "codeRevision": [
+    {
+      "sha256": "77F830C944E15ECE0DBEC550F32EF37554617675686E446CE33736DFF19E40D2",
+      "path": "src/Kafe2.Application/Growth/BranchMilestonePolicy.cs"
+    },
+    {
+      "sha256": "1D2E6E2F52D5F12CB5294C9900857C39E292A62CBA0196B0209CC1791924BEF7",
+      "path": "src/Kafe2.Application/Growth/GrowthAwardPolicy.cs"
+    },
+    {
+      "sha256": "87E1B18496A0BE49641880ED060418A631A51AB86FA4BB7B7DE4026D1102E7BF",
+      "path": "src/Kafe2.Application/Growth/GrowthBackupPolicy.cs"
+    },
+    {
+      "sha256": "8C5E5E164A7C64B448E15B5A142B37866F30BE4310740076D0863A51A4867408",
+      "path": "src/Kafe2.Application/Growth/GrowthDemandHeatmap.cs"
+    },
+    {
+      "sha256": "3E3473773BAC31AA41421EF02D03086AFF81633A28E2CDA5AF33F12545671389",
+      "path": "src/Kafe2.Application/Growth/GrowthPromotionPolicy.cs"
+    },
+    {
+      "sha256": "39490FEC899297744A70AB558A7FA00C55F3B064DF21FF148853ED8B60F46B7E",
+      "path": "src/Kafe2.Application/Growth/GrowthReportExport.cs"
+    },
+    {
+      "sha256": "DDE5858686EC1E8441A04E55E442EE3D72F0A3F6347BAF2BE05564B5739123B5",
+      "path": "src/Kafe2.Application/Growth/GrowthRiskPolicy.cs"
+    },
+    {
+      "sha256": "FB899D32A823B07AF94201F5B5235DD0E6C257D2987E6BAB503785B85BB0DE9D",
+      "path": "src/Kafe2.Application/Growth/MarketerRewardPolicy.cs"
+    },
+    {
+      "sha256": "CE1B3CC56D3C487D455C348890B2E9A6ED7E7806E83E1DE400B211FDE18A7F3F",
+      "path": "src/Kafe2.Application/Growth/NoticeRoutingPolicy.cs"
+    },
+    {
+      "sha256": "4DBCF1D7ECEC3F5DE0A5ED2277D11080908EDFD2B28C25F8ADA1300F78327D7B",
+      "path": "src/Kafe2.Infrastructure/Growth/GrowthAudienceReader.cs"
+    },
+    {
+      "sha256": "8F44D345BAA67D7AFD39B54AA9D1ECE2FAFCC08540DE47ACFE8BF3ED2875121A",
+      "path": "src/Kafe2.Infrastructure/Growth/GrowthDemandAnalysisReader.cs"
+    },
+    {
+      "sha256": "B102794A8A60E09E8C2DD6FCE057787D722F4930C28A7C435D95FC98CA78CA5F",
+      "path": "src/Kafe2.Infrastructure/Growth/GrowthLocalPdfRenderer.cs"
+    },
+    {
+      "sha256": "70CD5D36E4249A46421E4619699FA08611B0BBB9C20ECC128F0E93631651A03E",
+      "path": "src/Kafe2.Infrastructure/Growth/GrowthOperationsSchema.cs"
+    },
+    {
+      "sha256": "57E3EA33E987C3AE101AA3B7CC0E68D0107C2997287DAB4FE95FBFBC9FD40880",
+      "path": "src/Kafe2.Infrastructure/Growth/GrowthPublicPromotionReader.cs"
+    },
+    {
+      "sha256": "7DAC5A08EFFF6B965ADBA35A0BC5EA5E0B9F08E12FC01744118E6D3CE4722B64",
+      "path": "src/Kafe2.Infrastructure/Growth/GrowthPublishedContentReader.cs"
+    },
+    {
+      "sha256": "675BF6D5E5FF9817E597F8AEB1DA8E393B7C23F3B7CF8F8BA68EA140F5E09315",
+      "path": "src/Kafe2.Infrastructure/Growth/GrowthScopedReportReader.cs"
+    },
+    {
+      "sha256": "D7056EA8A0F90E1FACDCB78438C64261E3E9BF63B4D95D5856DECD354DE58B3F",
+      "path": "src/Kafe2.Infrastructure/Growth/GrowthVenueDiscoveryReader.cs"
+    },
+    {
+      "sha256": "74B59C61EEBA8B62046BB4AC2678C0C54E3C1511E208F60AB61DA8A3354CF00C",
+      "path": "src/Kafe2.Infrastructure/Growth/KafeGrowthDbContext.cs"
+    },
+    {
+      "sha256": "626708578F2655BFC92625E44309D3CFAF21C8FF19E03FD13BE426DC2C29B21D",
+      "path": "src/Kafe2.Infrastructure/Growth/PromotionSchema.cs"
+    },
+    {
+      "sha256": "AE11903B3BB69708C6BB873DFA551AEDB0957D069A3AF6D364FE2CE52704127F",
+      "path": "src/Kafe2.Infrastructure/Growth/ReferralSchema.cs"
+    },
+    {
+      "sha256": "920ECD115FDF5378DF37F37D19F1B1CF80FE82046028055365836633E4D274C6",
+      "path": "src/Kafe2.Infrastructure/Growth/RewardSchema.cs"
+    },
+    {
+      "sha256": "DBD09FC244B39449A9BEF6A7ABDF1E15CC28C35D385EF47511BECB1CD811330A",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticAdvertisingBillWriter.cs"
+    },
+    {
+      "sha256": "1E1E08A681D8B75479F08C45F40DE99BAEF9CC7829166E6C7DC9F17653957225",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticAttributedAdvertisingWriter.cs"
+    },
+    {
+      "sha256": "C88FFA08EDEBEB431807806AC1A218E936DF55937B35FE8B0D577CE80F00EC89",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticBirthdayGrantWriter.cs"
+    },
+    {
+      "sha256": "134472BC53BA79F8BA0B25C36012758C433EBB5E1B7CF635EC8F3C52F39C896A",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticBranchClubPlanWriter.cs"
+    },
+    {
+      "sha256": "AEBB50B2E8E8B67B182C0DB9B2E10D49F3869C1F1BC9A02892644E287D81C975",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticContentRevisionWriter.cs"
+    },
+    {
+      "sha256": "9AD326D2E068EFF9E9B45D22C296B3C3543C5B327987BDCB6761A5F22D01F7B4",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticCouponCaptureWriter.cs"
+    },
+    {
+      "sha256": "2258789D78C3045223650241053B43E52BF21FE6CEDADEECE981DC2BCCF39A4A",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticCouponHoldWriter.cs"
+    },
+    {
+      "sha256": "E144D805F4A407E8BA86663688D430AB33B8150DED4EECF3B4389F916D75C770",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticFestivalMembershipWriter.cs"
+    },
+    {
+      "sha256": "C8951010BC7AD52F22D1204F393C6F7E5956365E029B87F3255986F99A524369",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticGiftAwardCorrectionWriter.cs"
+    },
+    {
+      "sha256": "66FE5A8033562AB460091D9C25786179E0A5B72E9354EDAF0EEAC188336DE4D9",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticGiftExpiryWriter.cs"
+    },
+    {
+      "sha256": "A39D7D011049E7A651BD2CFB515BB29D38B21DD18D9EAD2494E786802E817410",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticGiftUseWriter.cs"
+    },
+    {
+      "sha256": "3A32C4A7FBE41FA6C6B8E934FCD3B6693688DD2215F405E2762A2862A0A20190",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticGlobalClubGrantWriter.cs"
+    },
+    {
+      "sha256": "FEF78C2C855904CB62B38CE50F4450C0134CED1965BDC7D484BB94FD693E5ACD",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticGrowthActivationWriter.cs"
+    },
+    {
+      "sha256": "26837477067D5EC8F6D1D6D7D104E5D57874164C4B76415663E46116E9AC70A4",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticMarketerAwardWriter.cs"
+    },
+    {
+      "sha256": "96038EB5B7911BD751B958F30C2AE8527A68B0B74FBC6EA5E2DD7393B464B319",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticNoticeQueueWriter.cs"
+    },
+    {
+      "sha256": "9DB03EFE8FC011EDF86A192EF8729F8BCC90078DF10C9C068C965CBEA85585C0",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticReferralAwardWriter.cs"
+    },
+    {
+      "sha256": "720F91001CA52F08B6FF4C8433B462A4E445B8AC395D6D2FC98C6EA3E6CE4835",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticRiskReviewWriter.cs"
+    },
+    {
+      "sha256": "D01BBE42A5E1C04145FF34D630E149C99EF6F4604010BAFEC93509A01FFDC720",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticScheduledReportRunner.cs"
+    },
+    {
+      "sha256": "F1047D5479ACA723B004A12AD2AF5209108A57FCD982906B6E62CE1B7CCEBF39",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticSupportWriter.cs"
+    },
+    {
+      "sha256": "3EA5775428647C07A733DB5DEEB7AC4597289374F9C1A00F604A60C8AB45F6E1",
+      "path": "src/Kafe2.Infrastructure/Growth/SyntheticVenueServiceWriter.cs"
+    },
+    {
+      "sha256": "80FA2A5D9524C2EEEAF25813803B127EDDFAA756F50F9C993D499E1BF083D46B",
+      "path": "src/Kafe2.Infrastructure/Growth/VenueExpansionSchema.cs"
+    },
+    {
+      "sha256": "379E2A95F7243DA05F0B081448C3CD92430735CC79A6BA28A75D0931FBDD456E",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214165741_InitialGrowthFlags.cs"
+    },
+    {
+      "sha256": "C79D2B2B724327D81E48CF3A10B8A9B4800E2181D48D3BC6F36205B641BCBD3B",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214165741_InitialGrowthFlags.Designer.cs"
+    },
+    {
+      "sha256": "60CFEA66B408CDA7F5FC1CDDF471411844E52E393E9B862F992A70B144752F19",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214165927_RewardCreditsAndPolicies.cs"
+    },
+    {
+      "sha256": "B43FED9A5B0DF85CAA0ED098AFCAC8B53220711F4F1A84A11FD230A78602F3C1",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214165927_RewardCreditsAndPolicies.Designer.cs"
+    },
+    {
+      "sha256": "A2CDC458B5C6BF912094CF3DB0B5111B44827B67B197BD682A56748B0D627FCD",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214165959_GuardRewardReferences.cs"
+    },
+    {
+      "sha256": "E21E1C8217B867D415328A06E11F2E7B8B33739F2B88D9E4C3BB740CE57B221F",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214165959_GuardRewardReferences.Designer.cs"
+    },
+    {
+      "sha256": "0575F3A690CC1CEA92908ADEEEAD3CA81E9BCBA6E359CDB6D952470EAE51A010",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170139_ReferralAndMarketerRewards.cs"
+    },
+    {
+      "sha256": "F4167A8234441194C679D8CE727A69062B3DF75C6284D4399FF32B7AFBB2F36A",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170139_ReferralAndMarketerRewards.Designer.cs"
+    },
+    {
+      "sha256": "553FCF2E7B612BC48804B42930B90DB8435903971217E83A0570BC0964C09C42",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170310_AdvertisingFestivalsAndCoupons.cs"
+    },
+    {
+      "sha256": "011DAB35897DB68E9B686808D8A84360CB9AD839F512EB45161BE3F4325F406A",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170310_AdvertisingFestivalsAndCoupons.Designer.cs"
+    },
+    {
+      "sha256": "AB80279B032484C377D634157A26B0F686799E0A3F57ABF80E3F90CAEA657480",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170431_RegionVenueMediaAndServices.cs"
+    },
+    {
+      "sha256": "E1270E8C5A5C9E88C29526F0D62F233F588EA295BF18553ABCA994740F099B00",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170431_RegionVenueMediaAndServices.Designer.cs"
+    },
+    {
+      "sha256": "919C9684927A853EA89D86444EA3F5A669A86C00F0819EC6BDB02D51FC819A5E",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170634_GrowthOperationsAndReporting.cs"
+    },
+    {
+      "sha256": "5145689A026EF44361F3D8BBB6C811A3CC9C57E95EFD052A10FA1AD7128CCF72",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170634_GrowthOperationsAndReporting.Designer.cs"
+    },
+    {
+      "sha256": "70669FAFC3C9F38DA47642AA918F1B58B589585F03B86A4875DA22CB4AF340DA",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170657_GrowthReportingViews.cs"
+    },
+    {
+      "sha256": "91C3D7B7E0ABB7F3A61DE29070F55DA80910A2B50DC6ED5B661BB87EC88C10CF",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170657_GrowthReportingViews.Designer.cs"
+    },
+    {
+      "sha256": "718EFC662C7B26836615447CADA26F629848F6910572EB28693C5B9676B3FF9F",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214174652_GiftAwardCorrections.cs"
+    },
+    {
+      "sha256": "9A5D9F3DBCB28CA97B2A6A1F2EC6C743ADB0C31BD07D0F42A743DEA51447A88A",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214174652_GiftAwardCorrections.Designer.cs"
+    },
+    {
+      "sha256": "C88B7611DED75465261F3DA54A1C9CC45C467867C27334F4EC67CF0558B1D88D",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214175301_BranchClubMilestoneSettings.cs"
+    },
+    {
+      "sha256": "540FC76035474909E389DCCC814F1B0D96A74A5C31F8D087A410950112B98246",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214175301_BranchClubMilestoneSettings.Designer.cs"
+    },
+    {
+      "sha256": "18EF074049F4C15D5BEC23E4591825B9DAE10A30AE54275E8D75E64B34712BEF",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214175426_DurableScheduledReportRuns.cs"
+    },
+    {
+      "sha256": "6434D6CCEE0F27C6245CB48EA7C920D5E7286CC3DC3F4E8BDD18EF900CD4A66F",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214175426_DurableScheduledReportRuns.Designer.cs"
+    },
+    {
+      "sha256": "9ABACEED0609EAA4887DF1B4601E5F7212D90354626118F875BA45474BBBCE67",
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/KafeGrowthDbContextModelSnapshot.cs"
+    },
+    {
+      "sha256": "F427FFACB9DBFDEEAED25B058239792C3AC7A650305B494318CE7C79A111E06D",
+      "path": "tools/Kafe2.GrowthProbe/AdvertisingProbe.cs"
+    },
+    {
+      "sha256": "B662A2E757BCA26F1A642AD51B562B727734562FB42DE8C144D7ECB1D35F3B60",
+      "path": "tools/Kafe2.GrowthProbe/AttributedAdsProbe.cs"
+    },
+    {
+      "sha256": "BB73BDA37DE96EED8D85B46C20F33DA895A98A404BE41BA75D6579CEA3238D3B",
+      "path": "tools/Kafe2.GrowthProbe/AudienceProbe.cs"
+    },
+    {
+      "sha256": "ABFB0B6DF3168CBB0AB32616BEF13E98A4EFC3C9B2D015B9C3ADFBC2F2627D38",
+      "path": "tools/Kafe2.GrowthProbe/BirthdayProbe.cs"
+    },
+    {
+      "sha256": "9A5313F528512D4ED957639D5BBCCB3EC971AEFDEE127750F188DFE695EC8468",
+      "path": "tools/Kafe2.GrowthProbe/BranchClubProbe.cs"
+    },
+    {
+      "sha256": "00426247CF12DDD85AAB898BB95C9076366CCD10DDD335AA9664979F2089176E",
+      "path": "tools/Kafe2.GrowthProbe/CityDiscoveryProbe.cs"
+    },
+    {
+      "sha256": "B29E90DB89FF7F3BCD59A2992C43D3DF0EC781BA5DA97BA236DE238A69F4DAE3",
+      "path": "tools/Kafe2.GrowthProbe/ContentProbe.cs"
+    },
+    {
+      "sha256": "3341553FE0654EF53EA96BCB9A391C6243E413AA962A897D15E6FE1EDA678D2B",
+      "path": "tools/Kafe2.GrowthProbe/CouponCaptureProbe.cs"
+    },
+    {
+      "sha256": "602575FA3D9C164BC0A73E8FBDA2E57E015C31843F136C8C2A487ED79AEAF552",
+      "path": "tools/Kafe2.GrowthProbe/CouponProbe.cs"
+    },
+    {
+      "sha256": "BF2145C7F2039BA50A734F98A6A8C0C57F64A030DAD2D52F0D3773118D398946",
+      "path": "tools/Kafe2.GrowthProbe/ExportProbe.cs"
+    },
+    {
+      "sha256": "1FB1C326A0858B0C40351D875D4267684F126F94C6FCF8643987D8234FF0F51F",
+      "path": "tools/Kafe2.GrowthProbe/FestivalProbe.cs"
+    },
+    {
+      "sha256": "B9199DAD2D69179F1EA1DD66D10B41D13E3566883B51C6810F0220265F179E2C",
+      "path": "tools/Kafe2.GrowthProbe/GiftCorrectionProbe.cs"
+    },
+    {
+      "sha256": "C20540A58CB0670E67FC070855CCBA0443B55890E875550A209200487CC1AC5A",
+      "path": "tools/Kafe2.GrowthProbe/GiftExpiryProbe.cs"
+    },
+    {
+      "sha256": "D951E27892F8BDCEA34BE4EDB40B624EED5CC195EA1DD1863A875882F59DD37C",
+      "path": "tools/Kafe2.GrowthProbe/GiftUseProbe.cs"
+    },
+    {
+      "sha256": "2AB4391EDE49F6A3190256606BDF1C938B8BB935C7EC76FC5ECA7C5163E95C38",
+      "path": "tools/Kafe2.GrowthProbe/Kafe2.GrowthProbe.csproj"
+    },
+    {
+      "sha256": "5D7933CD7E34CD22F60D72BECF3994C62736995C5B45E492EC0DB08A1E573532",
+      "path": "tools/Kafe2.GrowthProbe/MarketerProbe.cs"
+    },
+    {
+      "sha256": "1BA8167647B38E92DF71C9179DAD8B79F39749F07674AEBF5071B5F3FF8A3B24",
+      "path": "tools/Kafe2.GrowthProbe/MarketerRecruitProbe.cs"
+    },
+    {
+      "sha256": "DF9CD3C2D2A3C83E8B6599FB12813BB18CFF65AF002A71E47558E73341932C18",
+      "path": "tools/Kafe2.GrowthProbe/NoticeProbe.cs"
+    },
+    {
+      "sha256": "6FD398A1B85175F0D06C6C06182FED7C7A5C3C1781523E56A5035BE0426A5500",
+      "path": "tools/Kafe2.GrowthProbe/OwnerClubProbe.cs"
+    },
+    {
+      "sha256": "09CAF1A4136C3135644AD15DEB68843A327417FA4C6BCB39CFAA265721DDAB08",
+      "path": "tools/Kafe2.GrowthProbe/Program.cs"
+    },
+    {
+      "sha256": "0AA33EBC4874EFBE1BC5C8E846ECE66E05E155C40114C157FB49D52BB4AD58A3",
+      "path": "tools/Kafe2.GrowthProbe/PublishedHelpProbe.cs"
+    },
+    {
+      "sha256": "365007036A49AE18114B827D9B00D9AB651DB0C1A122BB2B2C97F15951942DB5",
+      "path": "tools/Kafe2.GrowthProbe/ReferralProbe.cs"
+    },
+    {
+      "sha256": "06F59846775BC68F4E044AE1BA57D1001C625F006D9157A3270CD47A51C1DE8E",
+      "path": "tools/Kafe2.GrowthProbe/ReportProbe.cs"
+    },
+    {
+      "sha256": "61857001045BCE026DCA44A5BBEB0E4D442A27E1D2C7521CC5B65B0779E31A45",
+      "path": "tools/Kafe2.GrowthProbe/RiskProbe.cs"
+    },
+    {
+      "sha256": "66A9E7342763F623744F831A162950DE6D9CBD593E82ADEA503DF7AABE8E66CD",
+      "path": "tools/Kafe2.GrowthProbe/ScheduledReportProbe.cs"
+    },
+    {
+      "sha256": "8FA740EC8097F3AED49849768DE8427FC97A6A31A623F58DD62FB37E8DB55AFB",
+      "path": "tools/Kafe2.GrowthProbe/SupportProbe.cs"
+    },
+    {
+      "sha256": "FED15C3449C6E86F2F19A50BC2E76E7DB572E835DE75AA80F80401A93498B716",
+      "path": "tools/Kafe2.GrowthProbe/VenueServiceProbe.cs"
+    },
+    {
+      "sha256": "926057F414B8EFE8871AE08E1E3D97809067DF2895453FDB2C2E5407C3A187EC",
+      "path": "tests/Kafe2.UnitTests/GrowthAwardPolicyTests.cs"
+    },
+    {
+      "sha256": "E802E1173D6B37D3227144FAA7226CF4B42217F720D1740B1B6A1A6766F2AEE8",
+      "path": "tests/Kafe2.UnitTests/GrowthBackupPolicyTests.cs"
+    },
+    {
+      "sha256": "F35615AD7F4BC5ACD6E917B9A93F54D6CA019AA2E82551B5DBC2DA34C5EC5356",
+      "path": "tests/Kafe2.UnitTests/GrowthBranchMilestoneTests.cs"
+    },
+    {
+      "sha256": "BD1DBA895FA5A36E08879E84FCA6E0BB239DB0D1560B8B4F1C3EE1A9A4DF9D59",
+      "path": "tests/Kafe2.UnitTests/GrowthDemandHeatmapTests.cs"
+    },
+    {
+      "sha256": "9E061A31CE0B09B324C36D452E526FAE2CE4ADB781589EA289FEF46ED202B860",
+      "path": "tests/Kafe2.UnitTests/GrowthMarketerPolicyTests.cs"
+    },
+    {
+      "sha256": "2729230B630522A07F1886769E36C9086F41B2F516A9714BE003F02B73B887D4",
+      "path": "tests/Kafe2.UnitTests/GrowthNoticeRoutingTests.cs"
+    },
+    {
+      "sha256": "E3839BF4B10677D4F9DB813217A188E2AC847B1D440E2177620BF4D8CFA1FD4E",
+      "path": "tests/Kafe2.UnitTests/GrowthPromotionPolicyTests.cs"
+    },
+    {
+      "sha256": "C292C57CFC77B3EF4F325F65CDDB784E86E1AF26DF3212B220A0A9B153B48DBA",
+      "path": "tests/Kafe2.UnitTests/GrowthReportExportTests.cs"
+    },
+    {
+      "sha256": "3FEBB6D52F18105CB3108ABA30BCF72E1E81853A187F3EA85214BBAC41AA75C6",
+      "path": "tests/Kafe2.UnitTests/GrowthRiskPolicyTests.cs"
+    },
+    {
+      "sha256": "773620AB8DD548B7EC0161D7C836AFA53EE44237B23E4941AFA1B2B8BA5B0E95",
+      "path": "scripts/Invoke-Phase06LocalBackupMaintenance.ps1"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "BUILD",
+      "kind": "build",
+      "path": "docs/Reports/Evidence/phase06-final-regression.txt",
+      "sha256": "90A5D4AC3F520866B9685F269A4C0F0276AFBC6BB7987502A60F8707E892C08D"
+    },
+    {
+      "id": "UPGRADE",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-final-upgrade.txt",
+      "sha256": "C6653DD92E4FB18D2C641FDFF431B861A94EFC177A355DF651FBAE1EC4D263F3"
+    },
+    {
+      "id": "BIRTHDAY",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-birthday.txt",
+      "sha256": "528D417D1AF33D2C8BD2181F369CC86FB2FB30088B45642F7035953AA9145507"
+    },
+    {
+      "id": "POLICY",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-award-policy.txt",
+      "sha256": "BE7FB7C2C30878FD6D13ABCD06CEDC35912B50D02F07FF41744FD83A5ABA0AC4"
+    },
+    {
+      "id": "GLOBAL",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-branch-and-global.txt",
+      "sha256": "84582658DC96F713211A605E7CFB224D5C30C64C4630D3636A40FD5B50A9476C"
+    },
+    {
+      "id": "REFERRAL",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-referral-confirmed.txt",
+      "sha256": "FDA6E27C331DC453133F02FB49B1F721A7D7D1DDAE049282BB1DD46C9B56F3A3"
+    },
+    {
+      "id": "OWNER",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-owner-club.txt",
+      "sha256": "179E1E63347336F06BEB1EAD67E76BE9C6B53C93226BAD099FA07058B8016CF9"
+    },
+    {
+      "id": "MILESTONE",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-branch-milestones.txt",
+      "sha256": "1AF0310779731AF65D7B522D4784B5A565DB6EBC6E6D5A9D348B58FFAE78C6AC"
+    },
+    {
+      "id": "GIFTUSE",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-gift-use-confirmed.txt",
+      "sha256": "60A1CF292BCDC5EBB62FC04D02368B1E03B852E9910F3C9FA10F4FE72F52E8F4"
+    },
+    {
+      "id": "EXPIRY",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-gift-expiry.txt",
+      "sha256": "1792C750919204CE52B8FE0EBB1E9DCE12D6C50DCC7299058D80351DB5856506"
+    },
+    {
+      "id": "CORRECTION",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-gift-correction.txt",
+      "sha256": "36B813FD059E233AF5CECA540E1172D77C913B1B25979DEF978514E64C77DF33"
+    },
+    {
+      "id": "MARKETER",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-marketer.txt",
+      "sha256": "DDD1C66F63AF5AD99451007C72D066AB9421388FC5969BBA8A240A7C4D82B02E"
+    },
+    {
+      "id": "MARKETERRULE",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-marketer-policy.txt",
+      "sha256": "459A58434FA17804B955FC8258C6F3A6131CD40B9A460B0A151732B9293BB221"
+    },
+    {
+      "id": "RECRUIT",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-marketer-recruit.txt",
+      "sha256": "723D0956A742BF79363C96CD54B7801B1DB289BDC7F87E2697B42FB0B1628F1F"
+    },
+    {
+      "id": "ADS",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-advertising.txt",
+      "sha256": "F997B3845960A6BB3FF59D532C85B7ADFE6E9F85431537F40ADE8DA3DD9300C9"
+    },
+    {
+      "id": "COMMERCE",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-promotion-policy.txt",
+      "sha256": "6BF3CF893B0296BEE8EC19D3D8F11FDE86CB47DE54B2B59B25D43D4F7CA98261"
+    },
+    {
+      "id": "CPA",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-attributed-ads.txt",
+      "sha256": "AD6DA2E08A82F867485BC1BBCCCF9D695E9063384CEAF5813594FDB6FE386F8A"
+    },
+    {
+      "id": "FESTIVAL",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-festival.txt",
+      "sha256": "E95A105184DF96C4A1F51665498AD59FAD3E5E071BC8265B44535FE8B60C4B07"
+    },
+    {
+      "id": "PAGE",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-public-promotion-confirmed.txt",
+      "sha256": "09983325FBAE0291058DF14E423E6F84E6F57A5FC9BC0D6EB30F3150DA91AA6E"
+    },
+    {
+      "id": "COUPON",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-coupon-held.txt",
+      "sha256": "551F2AE426D679E6269484ED05B0440B641E5B63906CA20037BD2D6878D7E0DD"
+    },
+    {
+      "id": "CAPTURE",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-coupon-capture.txt",
+      "sha256": "5F73307245855409D7B28744439422863C93CE17E1AB7460B3851D17907C5A9F"
+    },
+    {
+      "id": "SERVICE",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-service.txt",
+      "sha256": "86CDC1263E43D6A5328F3DD6786AF0EF82794E2B33FAC9B1467396DDB61BE917"
+    },
+    {
+      "id": "CITY",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-city-discovery.txt",
+      "sha256": "4CFF68C2AF51107A743F16EB860A20131D5C5DE903D734863B837C13021B98D9"
+    },
+    {
+      "id": "REGION",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-scoped-report-confirmed.txt",
+      "sha256": "DD79EE6AA72AE0F25EC6C4BBAF9498FFBCDA1D1AF0AB6CC26C6DD53C42352DCC"
+    },
+    {
+      "id": "HELP",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-help-media.txt",
+      "sha256": "03F0ABBF5EA519A52CD5B617FC8AC29567B0836C390ED880B11708198DCBD36A"
+    },
+    {
+      "id": "CONTENT",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-content.txt",
+      "sha256": "13619E29A0CE6499E5DCBF17C0340FD70954746A623370961AF0E15AD0041FB7"
+    },
+    {
+      "id": "NOTICES",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-notices.txt",
+      "sha256": "D56BDEF944C0E4E641622AFD03A03A48D8FCEAD2C658FE94178DF192EE1A3EBD"
+    },
+    {
+      "id": "NOTICEPOLICY",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-notice-routing.txt",
+      "sha256": "F3209A5E9D5F9F9291F0A953B1E945C337F6585EE7DD56F4DE48CD7C68709337"
+    },
+    {
+      "id": "AUDIENCE",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-audience.txt",
+      "sha256": "F29D203B1F015FE6C5057AFF5640E7335B38B8355AF8AFAF061794787EAE7E2A"
+    },
+    {
+      "id": "SUPPORT",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-support.txt",
+      "sha256": "4B64A0259F78DB088B29AEC8F880ED4753C6C5324B1151E44DE97637514987AD"
+    },
+    {
+      "id": "HEAT",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-demand-heatmap.txt",
+      "sha256": "3ADA545019240CF5F76D770849B12A953E9864635E928B1D5D392199E9007AE3"
+    },
+    {
+      "id": "REPORT",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-durable-report-confirmed.txt",
+      "sha256": "B491BA90760E4884EE530CD59470C4077A508A7678A06870704993C574358F6B"
+    },
+    {
+      "id": "EXPORT",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-report-exports-confirmed.txt",
+      "sha256": "EA3B9402130CFF3AD010993CE2B5616603B89EE3674B817754F5504D21CC59D6"
+    },
+    {
+      "id": "RISK",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-risk-review.txt",
+      "sha256": "6FB0FDA3501FB8A64767C5BBD82B933B432C1166FBF83013E960550DBDB60ED2"
+    },
+    {
+      "id": "BACKUP",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-synthetic-backup-maintenance.txt",
+      "sha256": "091EC7EBCCA39300D4A0EFC51375604C413680C869A81C702913B3A1D3FF09CD"
+    },
+    {
+      "id": "BACKUPPOLICY",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-backup-policy.txt",
+      "sha256": "B28116400323304914E5173A6562BACA982F3109E4DB2D35F2F5D513E180056D"
+    },
+    {
+      "id": "COUPON-ATOMIC-REGRESSION",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase07-sponsored-atomic-preparation.txt",
+      "sha256": "2020472E5642986836BE132755A7FBCB94BB3307CB393B50481C92006C2924EC"
+    },
+    {
+      "id": "SERVICE-LOCK-REGRESSION",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase07-sponsored-service-lock-regression.txt",
+      "sha256": "B2C3F94064F7A9D1B444FE28F9FB2C2B42D7700FBA73ABCA39B91D5BD1D64450"
+    },
+    {
+      "id": "SERVICE-LOCK-BOUNDARY",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase07-sponsored-service-lock-source-boundary.txt",
+      "sha256": "41AADD8E0F906C3303FFEB72AA4CA99EE1B63D64561D318A3E503154651FC8CA"
+    }
+  ],
+  "checks": [
+    {
+      "id": "BUILD-06",
+      "parentId": "BUILD",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "BUILD",
+        "UPGRADE"
+      ]
+    },
+    {
+      "id": "P06-01-ADMIN-AND-BIRTHDAY",
+      "parentId": "P06-01",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "BIRTHDAY",
+        "POLICY"
+      ]
+    },
+    {
+      "id": "P06-01-CLOSED-SALE",
+      "parentId": "P06-01",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "GLOBAL",
+        "POLICY"
+      ]
+    },
+    {
+      "id": "P06-01-REFERRAL-FIRST",
+      "parentId": "P06-01",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "REFERRAL"
+      ]
+    },
+    {
+      "id": "P06-02-OWNER-CLUB",
+      "parentId": "P06-02",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "OWNER",
+        "MILESTONE"
+      ]
+    },
+    {
+      "id": "P06-02-SEPARATE-GIFT-USE",
+      "parentId": "P06-02",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "GIFTUSE",
+        "EXPIRY"
+      ]
+    },
+    {
+      "id": "P06-02-COMPENSATION",
+      "parentId": "P06-02",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "CORRECTION",
+        "UPGRADE"
+      ]
+    },
+    {
+      "id": "P06-03-FIXED-CONTINUING",
+      "parentId": "P06-03",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "MARKETER",
+        "MARKETERRULE"
+      ]
+    },
+    {
+      "id": "P06-03-CODE-RECRUIT",
+      "parentId": "P06-03",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "RECRUIT",
+        "REFERRAL"
+      ]
+    },
+    {
+      "id": "P06-04-CLICK-CAP",
+      "parentId": "P06-04",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "ADS",
+        "COMMERCE"
+      ]
+    },
+    {
+      "id": "P06-04-IMPRESSION-AND-TARIFF",
+      "parentId": "P06-04",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "ADS",
+        "COMMERCE"
+      ]
+    },
+    {
+      "id": "P06-04-CPA-PROOF",
+      "parentId": "P06-04",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "CPA"
+      ]
+    },
+    {
+      "id": "P06-05-FESTIVAL-MEMBERSHIP",
+      "parentId": "P06-05",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "FESTIVAL",
+        "PAGE"
+      ]
+    },
+    {
+      "id": "P06-05-COUPON-RESERVATION",
+      "parentId": "P06-05",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "COUPON",
+        "CAPTURE",
+        "COUPON-ATOMIC-REGRESSION"
+      ]
+    },
+    {
+      "id": "P06-05-CODE-SCOPE-MONEY",
+      "parentId": "P06-05",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "COMMERCE",
+        "CAPTURE"
+      ]
+    },
+    {
+      "id": "P06-06-SERVICE-CONSENT",
+      "parentId": "P06-06",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "SERVICE",
+        "COMMERCE",
+        "SERVICE-LOCK-REGRESSION",
+        "SERVICE-LOCK-BOUNDARY"
+      ]
+    },
+    {
+      "id": "P06-06-FUNDING-CONSERVATION",
+      "parentId": "P06-06",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "CAPTURE",
+        "COMMERCE"
+      ]
+    },
+    {
+      "id": "P06-07-NEW-CITY-SCOPE",
+      "parentId": "P06-07",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "CITY",
+        "REGION"
+      ]
+    },
+    {
+      "id": "P06-07-MEDIA-FACILITIES",
+      "parentId": "P06-07",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "CITY",
+        "HELP"
+      ]
+    },
+    {
+      "id": "P06-07-CONTENT-ROLLBACK-SEO",
+      "parentId": "P06-07",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "CONTENT",
+        "PAGE"
+      ]
+    },
+    {
+      "id": "P06-08-CHANNEL-CONSENT",
+      "parentId": "P06-08",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "NOTICES",
+        "NOTICEPOLICY"
+      ]
+    },
+    {
+      "id": "P06-08-SAVED-AUDIENCE",
+      "parentId": "P06-08",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "AUDIENCE",
+        "NOTICEPOLICY"
+      ]
+    },
+    {
+      "id": "P06-08-HELP-CHAT-ATTACHMENT",
+      "parentId": "P06-08",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "SUPPORT",
+        "HELP"
+      ]
+    },
+    {
+      "id": "P06-09-DEMAND-FINANCIAL",
+      "parentId": "P06-09",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "HEAT",
+        "REGION",
+        "REPORT"
+      ]
+    },
+    {
+      "id": "P06-09-EXPORT-QUEUE",
+      "parentId": "P06-09",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "EXPORT",
+        "REPORT"
+      ]
+    },
+    {
+      "id": "P06-09-REVIEW-NOT-AUTO-BLOCK",
+      "parentId": "P06-09",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "RISK"
+      ]
+    },
+    {
+      "id": "P06-10-BACKUP-CADENCE",
+      "parentId": "P06-10",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "BACKUP",
+        "BACKUPPOLICY"
+      ]
+    },
+    {
+      "id": "P06-10-RECOVERY-AUTHORITY",
+      "parentId": "P06-10",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "BACKUP",
+        "BACKUPPOLICY",
+        "UPGRADE"
+      ]
+    },
+    {
+      "id": "T06-01-DUPLICATE-AND-PREACTIVATION",
+      "parentId": "T06-01",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "GLOBAL",
+        "REFERRAL",
+        "BIRTHDAY"
+      ]
+    },
+    {
+      "id": "T06-01-COMPENSATING-ONLY-ONCE",
+      "parentId": "T06-01",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "CORRECTION"
+      ]
+    },
+    {
+      "id": "T06-02-COUPON-BUDGET",
+      "parentId": "T06-02",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "COUPON",
+        "CAPTURE",
+        "COUPON-ATOMIC-REGRESSION",
+        "SERVICE-LOCK-REGRESSION",
+        "SERVICE-LOCK-BOUNDARY"
+      ]
+    },
+    {
+      "id": "T06-02-REVOKE-CONSENT",
+      "parentId": "T06-02",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "NOTICES",
+        "AUDIENCE"
+      ]
+    },
+    {
+      "id": "T06-02-INVALID-DUPLICATE-SCOPE",
+      "parentId": "T06-02",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "ADS",
+        "CPA",
+        "COMMERCE",
+        "CITY"
+      ]
+    },
+    {
+      "id": "T06-03-CITY-AND-ROLLBACK",
+      "parentId": "T06-03",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "CITY",
+        "PAGE"
+      ]
+    },
+    {
+      "id": "T06-03-AUTHORIZED-LEDGER-TOTAL",
+      "parentId": "T06-03",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "REGION",
+        "REPORT"
+      ]
+    }
+  ],
+  "missingIds": [],
+  "failedIds": [],
+  "blockedIds": [],
+  "requiredCount": 35,
+  "verifiedCount": 35,
+  "gate": "PASS",
+  "sourceHash": "775657CA0C30AC680ED926C08317EB57AB33973C34B1C53F7E8367C918975AFE"
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0842a0">
+  <title>کافه‌یاب | فضای رشد نسخهٔ دوم</title>
+  <link rel="stylesheet" href="/growth-v2.css?v=blue-1">
+  <script defer src="/growth-v2.js?v=1"></script>
+</head>
+<body>
+  <a class="skip" href="#workspace">رفتن به محتوای پنل</a>
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="/" aria-label="بازگشت به نقشهٔ کافه‌یاب">
+        <span class="brand-mark" aria-hidden="true">ک</span>
+        <span>کافه‌یاب <small>فضای رشد نسخهٔ دوم</small></span>
+      </a>
+      <span class="preview-badge" id="mode-label"><span aria-hidden="true"></span> پیش‌نمایش چیدمان</span>
+      <a class="map-link" href="/">نقشهٔ بوشهر <span aria-hidden="true">←</span></a>
+    </div>
+  </header>
+  <main id="workspace" tabindex="-1">
+    <div class="intro">
+      <div>
+        <p class="eyebrow"><span aria-hidden="true">✦</span> نسخهٔ دوم · بوشهر</p>
+        <h1>فضای رشد کافه‌یاب</h1>
+        <p>باشگاه‌ها، پیشنهادها و گزارش‌ها را در پنل مناسب دنبال کنید.</p>
+      </div>
+      <aside class="scope" aria-label="محدودهٔ پیش‌نمایش">
+        <strong>شهر نمونه: بوشهر</strong>
+        <span>این پیش‌نمایش فقط با دادهٔ ساختگی کار می‌کند؛ پرداخت و ارسال پیام واقعی ندارد.</span>
+      </aside>
+    </div>
+    <div class="tabs" role="tablist" aria-label="پیش‌نمایش پنل نقش‌ها">
+      <button id="role-customer" role="tab" aria-selected="true" aria-controls="role-workspace" data-role="customer">مشتری</button>
+      <button id="role-owner" role="tab" aria-selected="false" aria-controls="role-workspace" data-role="owner" tabindex="-1">کافه‌دار</button>
+      <button id="role-marketer" role="tab" aria-selected="false" aria-controls="role-workspace" data-role="marketer" tabindex="-1">بازاریاب</button>
+      <button id="role-manager" role="tab" aria-selected="false" aria-controls="role-workspace" data-role="manager" tabindex="-1">مدیر</button>
+    </div>
+    <section id="role-workspace" role="tabpanel" aria-labelledby="role-customer" tabindex="0">
+      <noscript>برای دیدن پیش‌نمایش نقش‌ها، جاوااسکریپت مرورگر را فعال کنید.</noscript>
+    </section>
+    <p id="workspace-status" class="sr-only" role="status" aria-live="polite"></p>
+    <footer><span>نسخهٔ محلی آزمایشی</span><a href="/">بازگشت به صفحهٔ اصلی</a></footer>
+  </main>
+</body>
+</html>
+

@@ -1,0 +1,667 @@
+{
+  "phase": "01",
+  "version": "V1",
+  "source": "help/01-database.md",
+  "sourceHash": "9D8F9C99D79E7C8CCA1535714AD49ACC36FB65895020B3361C8D69857467F09A",
+  "codeRevision": [
+    {
+      "path": "scripts/Confirm-PhaseGate.ps1",
+      "sha256": "8c6fb6de384ab219104e20c4e357123c2bf22abcee51ac345faf18e9d9f25815"
+    },
+    {
+      "path": "scripts/Test-Phase01LocalDb.ps1",
+      "sha256": "BCB891F7FF5A4114EC8B1AA0CA555A804FD46725A678D0CA3DA2E7F3D0940429"
+    },
+    {
+      "path": "src/Kafe2.Application/Class1.cs",
+      "sha256": "F07231AC97CAA60EEC5A1864CA22F1AC3D1873F0D2475D07E42038045AD30B25"
+    },
+    {
+      "path": "src/Kafe2.Application/Kafe2.Application.csproj",
+      "sha256": "089D2BD7C5D431869F8144CEAD073D84A3D66975174567F59F81BC5ED300935D"
+    },
+    {
+      "path": "src/Kafe2.Domain/Class1.cs",
+      "sha256": "100556AE03E4EDB6436205F9DE9FA09CD320D0E1ED5439D9B854E3A569A418A1"
+    },
+    {
+      "path": "src/Kafe2.Domain/Kafe2.Domain.csproj",
+      "sha256": "61E3F2D043E37F0DB4BE1D8083DD31BEBBFBB8FDE2CF027327DB2556C16BC385"
+    },
+    {
+      "path": "src/Kafe2.Domain/Trading/AccessAndAvailability.cs",
+      "sha256": "1DF76C50EA5A65FBBC734A8A8F67CFA4F9C5D7CC65EBDAB89E12365A07C368AA"
+    },
+    {
+      "path": "src/Kafe2.Domain/Trading/Catalog.cs",
+      "sha256": "70523F14A7104EF5D94789F13B48F55B1D629774933668F4E560E204AB0F6780"
+    },
+    {
+      "path": "src/Kafe2.Domain/Trading/CommissionBook.cs",
+      "sha256": "5BFB6C868171C077D8F318C7FA41B4451F6CB846B10533EE2B30158B6B072030"
+    },
+    {
+      "path": "src/Kafe2.Domain/Trading/Operations.cs",
+      "sha256": "554741C578EEB7CCAD97F67921E75AAE1FFD289B68A4ED1478D7E2092AB330B8"
+    },
+    {
+      "path": "src/Kafe2.Domain/Trading/OrdersAndFinance.cs",
+      "sha256": "1A642B709CED83CDABF96757E7BD6B68FC66CE8BD49B8E4E4157B13579CE914A"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Class1.cs",
+      "sha256": "349ABDF1A9181696D3A938AEB3C3CCC1B5F52EB33542ECA574E6372F586CE7BA"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Kafe2.Infrastructure.csproj",
+      "sha256": "AB381641C816C563D4DB432EFEB9DFF6CF70AA65E45BCC60E9DA198111A3A6F1"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/BranchAccessReader.cs",
+      "sha256": "CA25A4BE993D5DB377675C5E826FCEDCEB0403A0845BE868EB0E79AC1715051B"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/BranchVerificationWriter.cs",
+      "sha256": "B2F4C14581EC6A2242136BA4406ABBD56A6D79EB054A3474900AB53787BC2FF9"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/CapacityAndWalletWriter.cs",
+      "sha256": "D17D7141F7FDDAE2ADA861DEB71DF5110B3F1B2146A1FF370AE3FC858089CDFC"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/CatalogModel.cs",
+      "sha256": "3FCFD1FE8A2B12A210502FE4D18C20795C79DA97F352EDF832844E2DD13721B5"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/JournalWriter.cs",
+      "sha256": "397971B18642923535F3E04836F1FD35139C97F358E92F6DC7E96A0CC38DC858"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/KafeDbContext.cs",
+      "sha256": "961F24FAF7D065AE67FB0386C88BD309A99013795065CB7F7A102916DA0C69F4"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/KafeDbContextFactory.cs",
+      "sha256": "B1A4D71940BC1499BA9BF99A80A7D8AF9B523F4ABE22C6E5A73D5D1DF0DEEF11"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214050607_InitialV1.cs",
+      "sha256": "3D256DB5DA7D19A2BA59159F9E7B0C468792FAE5E42BAFC2DF9FAC6AE59C0693"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214050607_InitialV1.Designer.cs",
+      "sha256": "AC8E384D07DBF39DACF2D8046F15070F2909002306227A67125483576E8316C8"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214051641_ProtectJournalHistory.cs",
+      "sha256": "14BA11E2BB132AD6F93E923B56CD9FBFAC35A3F7EDEAC2B38977DE1AE7695A92"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214051641_ProtectJournalHistory.Designer.cs",
+      "sha256": "F11CFA58CDF3C3DE353C087A3DD43E3EDC33FF708CB8F8C64B0F6116130D57FF"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/KafeDbContextModelSnapshot.cs",
+      "sha256": "9A41827982EDF50DAB912C303F449F19785944C2E6469564363A6EB50D292036"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/OperationsModel.cs",
+      "sha256": "7B0274384CC260CE8F33169B5B576BC23137E587856F1BF572BD0EFD8CC4CE60"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/OrderFinanceModel.cs",
+      "sha256": "34B13BE718141F1C144D0764BCBBE964AD1B7A133665E5099E389FA11C2A5D7C"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Persistence/PublicBranchReader.cs",
+      "sha256": "70C36768865B725E0F672F1EB9E978EE4610DF2ECDE5E0C42F97636959372C5A"
+    },
+    {
+      "path": "src/Kafe2.Web/Kafe2.Web.csproj",
+      "sha256": "D6DDC2BF65E151B2003FF08A582E208E28DE222C7CBB745AFACF7FA75AE4BA23"
+    },
+    {
+      "path": "src/Kafe2.Web/Program.cs",
+      "sha256": "F0525B3D2C58F54B56FE20C0027BB2079268A8FADF2F437D49BFBAEDD876C463"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/BranchVerificationProtectionTests.cs",
+      "sha256": "E8FE861B6E8E4B138AC786D98FBE89A873CFD916CD1F0CC04B66FAD3352F2FA7"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/CatalogModelTests.cs",
+      "sha256": "5F4C9DDB7A454476CB0B1F1DA4732C0E03F1E14466093B3A648C44A86B7DCA1B"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/CommissionBookTests.cs",
+      "sha256": "35EF4A5C8CA8252D133721734DADC03E9C8B340CA86FB9CF2307CCF59954652A"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/FinanceModelTests.cs",
+      "sha256": "37C02D3E7D371EAB6E296B82FE2F1326D3D44A78D18FA5AAEBE13BDF4D5071B4"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/JournalLocalDbTests.cs",
+      "sha256": "A3C1B104D2087548A85B037A50AA58C0CE0777A2DE5CBE42A8BF6AA2614F65D6"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/Kafe2.UnitTests.csproj",
+      "sha256": "12CEDDC69A97CE9FA70DD902CD4442C4AAF0716207199DB8473A4515637C1CB8"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/OperationsModelTests.cs",
+      "sha256": "C326D8112B8D58252A61095E925F0B89C353C437285E1FF51697B66AE1B1BB78"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/Phase01LocalDbTests.cs",
+      "sha256": "B2F3B4474D9C5332190D754FAEAD565B6F3C91FBFDF17774A17727C831366F3A"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/Phase01ModelTests.cs",
+      "sha256": "CF56D363788C05645A1C5F5881D251A4F853950670ED0EAD2F8B2354439DAA38"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "solution",
+      "kind": "document",
+      "path": "Kafe2.sln",
+      "sha256": "AD7A9006BE9AD80A7D3145084CA964742E8B87DF1A67894B6B7B58986C78F871"
+    },
+    {
+      "id": "proof",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase01-localdb-aca7ecf2.txt",
+      "sha256": "200548AC60176C628C7F372D9698F4E8E808DC0565E5804302162038AA9FD771"
+    },
+    {
+      "id": "build",
+      "kind": "build",
+      "path": "docs/Reports/Evidence/phase01-localdb-aca7ecf2.txt",
+      "sha256": "200548AC60176C628C7F372D9698F4E8E808DC0565E5804302162038AA9FD771"
+    },
+    {
+      "id": "readme",
+      "kind": "document",
+      "path": "README.md",
+      "sha256": "447EDB053466B9E43D89FB1CC9A5F8ACC0823D3BE40440C80AD17D9BD5862B71"
+    },
+    {
+      "id": "config",
+      "kind": "document",
+      "path": "config/appsettings.Local.example.json",
+      "sha256": "EEDCFFD376A6823F324DB921E1BFA6CF279099E9484DC8EBFABD0A7F2159A6DF"
+    },
+    {
+      "id": "run",
+      "kind": "code",
+      "path": "scripts/Test-Phase01LocalDb.ps1",
+      "sha256": "BCB891F7FF5A4114EC8B1AA0CA555A804FD46725A678D0CA3DA2E7F3D0940429"
+    },
+    {
+      "id": "migrate",
+      "kind": "code",
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/KafeDbContextModelSnapshot.cs",
+      "sha256": "9A41827982EDF50DAB912C303F449F19785944C2E6469564363A6EB50D292036"
+    },
+    {
+      "id": "db",
+      "kind": "code",
+      "path": "src/Kafe2.Infrastructure/Persistence/KafeDbContext.cs",
+      "sha256": "961F24FAF7D065AE67FB0386C88BD309A99013795065CB7F7A102916DA0C69F4"
+    },
+    {
+      "id": "access",
+      "kind": "code",
+      "path": "src/Kafe2.Infrastructure/Persistence/BranchAccessReader.cs",
+      "sha256": "CA25A4BE993D5DB377675C5E826FCEDCEB0403A0845BE868EB0E79AC1715051B"
+    },
+    {
+      "id": "it",
+      "kind": "code",
+      "path": "tests/Kafe2.UnitTests/Phase01LocalDbTests.cs",
+      "sha256": "B2F3B4474D9C5332190D754FAEAD565B6F3C91FBFDF17774A17727C831366F3A"
+    },
+    {
+      "id": "domain",
+      "kind": "code",
+      "path": "src/Kafe2.Domain/Trading/AccessAndAvailability.cs",
+      "sha256": "1DF76C50EA5A65FBBC734A8A8F67CFA4F9C5D7CC65EBDAB89E12365A07C368AA"
+    },
+    {
+      "id": "public",
+      "kind": "code",
+      "path": "src/Kafe2.Infrastructure/Persistence/PublicBranchReader.cs",
+      "sha256": "70C36768865B725E0F672F1EB9E978EE4610DF2ECDE5E0C42F97636959372C5A"
+    },
+    {
+      "id": "privacy",
+      "kind": "code",
+      "path": "src/Kafe2.Infrastructure/Persistence/BranchVerificationWriter.cs",
+      "sha256": "B2F4C14581EC6A2242136BA4406ABBD56A6D79EB054A3474900AB53787BC2FF9"
+    },
+    {
+      "id": "columns",
+      "kind": "document",
+      "path": "docs/Database/SCHEMA-COLUMNS.tsv",
+      "sha256": "89F2C49064E75EAFEDFF47BE5B7C84487FFFC1E2A6A16BF3B6E1CD581F21C806"
+    },
+    {
+      "id": "constraints",
+      "kind": "document",
+      "path": "docs/Database/SCHEMA-CHECKS.tsv",
+      "sha256": "9512A072C3EAB2A65135A4D822C322EB00F08E5593E7B136AA96FDD7728225A2"
+    },
+    {
+      "id": "lock",
+      "kind": "code",
+      "path": "src/Kafe2.Infrastructure/Persistence/CapacityAndWalletWriter.cs",
+      "sha256": "D17D7141F7FDDAE2ADA861DEB71DF5110B3F1B2146A1FF370AE3FC858089CDFC"
+    },
+    {
+      "id": "indexes",
+      "kind": "document",
+      "path": "docs/Database/SCHEMA-INDEXES.tsv",
+      "sha256": "1F918208594D81D278F27AF6A2D7645A42C9981DB4907A95E09B5F2D0E68E529"
+    },
+    {
+      "id": "catalog",
+      "kind": "code",
+      "path": "src/Kafe2.Infrastructure/Persistence/CatalogModel.cs",
+      "sha256": "3FCFD1FE8A2B12A210502FE4D18C20795C79DA97F352EDF832844E2DD13721B5"
+    },
+    {
+      "id": "commission",
+      "kind": "code",
+      "path": "src/Kafe2.Domain/Trading/CommissionBook.cs",
+      "sha256": "5BFB6C868171C077D8F318C7FA41B4451F6CB846B10533EE2B30158B6B072030"
+    },
+    {
+      "id": "orders",
+      "kind": "code",
+      "path": "src/Kafe2.Infrastructure/Persistence/OrderFinanceModel.cs",
+      "sha256": "34B13BE718141F1C144D0764BCBBE964AD1B7A133665E5099E389FA11C2A5D7C"
+    },
+    {
+      "id": "journal",
+      "kind": "code",
+      "path": "src/Kafe2.Infrastructure/Persistence/JournalWriter.cs",
+      "sha256": "397971B18642923535F3E04836F1FD35139C97F358E92F6DC7E96A0CC38DC858"
+    },
+    {
+      "id": "protect",
+      "kind": "code",
+      "path": "src/Kafe2.Infrastructure/Persistence/Migrations/20261214051641_ProtectJournalHistory.cs",
+      "sha256": "14BA11E2BB132AD6F93E923B56CD9FBFAC35A3F7EDEAC2B38977DE1AE7695A92"
+    },
+    {
+      "id": "journaltest",
+      "kind": "code",
+      "path": "tests/Kafe2.UnitTests/JournalLocalDbTests.cs",
+      "sha256": "A3C1B104D2087548A85B037A50AA58C0CE0777A2DE5CBE42A8BF6AA2614F65D6"
+    },
+    {
+      "id": "keys",
+      "kind": "document",
+      "path": "docs/Database/SCHEMA-KEYS.tsv",
+      "sha256": "D48C067D2A85CC7205E25B33245027641AA15AD4842B48830F5B5CA20621D9D8"
+    },
+    {
+      "id": "ops",
+      "kind": "code",
+      "path": "src/Kafe2.Infrastructure/Persistence/OperationsModel.cs",
+      "sha256": "7B0274384CC260CE8F33169B5B576BC23137E587856F1BF572BD0EFD8CC4CE60"
+    },
+    {
+      "path": "docs/Reports/Evidence/phase02-checkout-rollback-retest.txt",
+      "id": "regression-02-checkout",
+      "sha256": "2F5EC0AB030091D51F7A3B083FED12AF99876300C9A50236E89C00C4915A2BDB",
+      "kind": "test"
+    },
+    {
+      "path": "docs/Reports/Evidence/phase02-checkout-rollback-retest.txt",
+      "id": "regression-02-build",
+      "sha256": "2F5EC0AB030091D51F7A3B083FED12AF99876300C9A50236E89C00C4915A2BDB",
+      "kind": "build"
+    },
+    {
+      "id": "V1-RELEASE-PORT-RECHECK-BUILD",
+      "kind": "build",
+      "path": "docs/Reports/Evidence/phase04-final-regression.txt",
+      "sha256": "A9BA870E35DC7F92AD9C3D6C30C8EA6D92F8D79413B926EFFDACAC2386ED50EA"
+    },
+    {
+      "id": "V1-RELEASE-PORT-RECHECK-HTTP",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase04-published-scope.txt",
+      "sha256": "44E4B2A36F2B61EAA4EDFED8119A47C5660C41D1495DAB5C56C7B98395D35C4C"
+    },
+    {
+      "id": "V1-RELEASE-PORT-RECHECK-NONSANDBOX",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase04-final-release-smoke.txt",
+      "sha256": "13F5EAEF8EC44DC006F1F4F54C6F7D4858CF9F6E47379CC8799680EBA83880E8"
+    }
+  ],
+  "checks": [
+    {
+      "id": "P01-01-SOLUTION",
+      "parentId": "P01-01",
+      "title": "ساختار Solution و پروژه آزمون",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "solution",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-01-LOCAL",
+      "parentId": "P01-01",
+      "title": "مستند راه‌اندازی و تنظیم نمونهٔ بدون راز",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "readme",
+        "config",
+        "run",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-01-MIGRATION",
+      "parentId": "P01-01",
+      "title": "مهاجرت و اسنپ‌شات قابل ساخت روی SQL Server",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "migrate",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-02-ACCESS",
+      "parentId": "P01-02",
+      "title": "نقش تعریف‌پذیر، مجوز عملیات و محدوده",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "db",
+        "access",
+        "it",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-02-ACTORS",
+      "parentId": "P01-02",
+      "title": "تفکیک بازیگران، مالک، بازاریاب، شهر و کسب‌وکار",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "domain",
+        "it",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-02-REVIEW",
+      "parentId": "P01-02",
+      "title": "سه تأیید مستقل، حذف مدرک خصوصی از نمای عمومی و رمزگذاری شناسه",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "public",
+        "privacy",
+        "it",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-03-RESOURCE",
+      "parentId": "P01-03",
+      "title": "ظرفیت، حداقل خرید، تقویم، تعطیلی و اشغال حضوری",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "domain",
+        "db",
+        "columns",
+        "constraints",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-03-RESERVATION",
+      "parentId": "P01-03",
+      "title": "نگه‌داشت، رزرو، تمدید، انتقال و QR یا کد",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "domain",
+        "db",
+        "columns",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-03-CONCURRENCY",
+      "parentId": "P01-03",
+      "title": "ایندکس بازه و قفل آخرین ظرفیت",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "lock",
+        "indexes",
+        "it",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-04-MENU",
+      "parentId": "P01-04",
+      "title": "دسته، قلم، سایز، افزودنی، ترکیبات، تصویر، بسته، موجودی و زمان عرضه",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "catalog",
+        "columns",
+        "constraints",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-04-OFFER",
+      "parentId": "P01-04",
+      "title": "پیشنهاد سراسری شعبه و تأیید مالک و مدیر",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "catalog",
+        "constraints",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-04-PRICES",
+      "parentId": "P01-04",
+      "title": "نسخه قیمت و شرایط سفارش و پلهٔ پورسانت",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "catalog",
+        "commission",
+        "orders",
+        "columns",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-05-PAYMENT",
+      "parentId": "P01-05",
+      "title": "اقلام، افزایش، سهم کیف پول/درگاه و نتیجه بانکی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "orders",
+        "columns",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-05-FOLLOWUP",
+      "parentId": "P01-05",
+      "title": "حضور، فاکتور نسخه‌دار، اعتراض، لغو، برگشت و امتیاز خصوصی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "orders",
+        "columns",
+        "it",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-06-LEDGER",
+      "parentId": "P01-06",
+      "title": "ثبت سند ترازدار، جبران مرجع‌دار و رد تغییر و حذف",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "journal",
+        "protect",
+        "journaltest",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-06-IDEMPOTENCY",
+      "parentId": "P01-06",
+      "title": "یکتایی رویداد و محدودیت حذف آبشاری",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "keys",
+        "indexes",
+        "journaltest",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-06-FINANCE",
+      "parentId": "P01-06",
+      "title": "مسدودی، تعهد، وصول، پورسانت، برگشت و تسویه به صورت ساختار داده",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "orders",
+        "lock",
+        "columns",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-07-OPS",
+      "parentId": "P01-07",
+      "title": "علاقه‌مندی، تیکت، اعلان، تنظیمات نسخه‌دار، ممیزی و صف‌ها",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "ops",
+        "columns",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "P01-07-DATA",
+      "parentId": "P01-07",
+      "title": "داده مصنوعی دو مالک، دو شعبه برای یک مالک، دو مشتری، بازاریاب و مدیر محدود",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "it",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "T01-01-RESET",
+      "parentId": "T01-01",
+      "title": "ساخت تازه، ارتقا، اجرای مجدد و بازگشت روی پایگاه مصنوعی و تراز محفوظ",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "run",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "T01-02-CONSTRAINTS",
+      "parentId": "T01-02",
+      "title": "رد دوباره‌کاری پرداخت، حضور و امتیاز و رد ظرفیت منفی، نرخ بد و رکورد یتیم",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "it",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "T01-03-RACES",
+      "parentId": "T01-03",
+      "title": "دو نشست واقعی برای آخرین میز و مانده کیف پول",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "it",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "T01-03-SCOPE",
+      "parentId": "T01-03",
+      "title": "رد دسترسی مالک دوم و کنترل مدیر/بازاریاب محدود",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "it",
+        "proof",
+        "regression-02-checkout"
+      ]
+    },
+    {
+      "id": "BUILD-RELEASE",
+      "parentId": "BUILD",
+      "title": "بیلد Release بدون خطا یا هشدار",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "build",
+        "regression-02-build",
+        "V1-RELEASE-PORT-RECHECK-BUILD",
+        "V1-RELEASE-PORT-RECHECK-HTTP",
+        "V1-RELEASE-PORT-RECHECK-NONSANDBOX"
+      ]
+    }
+  ],
+  "missingIds": [],
+  "failedIds": [],
+  "blockedIds": [],
+  "requiredCount": 24,
+  "verifiedCount": 24,
+  "gate": "PASS",
+  "scope": "local phase 01; not production or finished application"
+}

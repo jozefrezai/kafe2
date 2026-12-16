@@ -1,0 +1,491 @@
+{
+  "phase": "08",
+  "version": "V2",
+  "gate": "PASS",
+  "source": "help/V2/08-tests.md",
+  "sourceHash": "ff20afef1693827f1e99e19cd85a806ea77b7a4b8d81b60fd2272293f155325b",
+  "requiredCount": 22,
+  "verifiedCount": 22,
+  "missingIds": [],
+  "failedIds": [],
+  "blockedIds": [],
+  "codeRevision": [
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Sponsored.cs",
+      "sha256": "03c092a1528f5aa2c2122a42ec5909520f97045adae338fb07da1c98fb07d97f"
+    },
+    {
+      "path": "src/Kafe2.Web/GrowthSandboxUi.Backup.cs",
+      "sha256": "9e58ab760ef18443ac152571edb4c4fbbae360f4ec784192eeaf943968300d41"
+    },
+    {
+      "path": "src/Kafe2.Web/Program.cs",
+      "sha256": "F0525B3D2C58F54B56FE20C0027BB2079268A8FADF2F437D49BFBAEDD876C463"
+    },
+    {
+      "path": "tests/Kafe2.UnitTests/Phase08AcceptanceAmountsTests.cs",
+      "sha256": "530fa52adc05d624e8bc5c2aa6905473a1c4e3bd14268d691283cbd3bc4b004c"
+    },
+    {
+      "path": "scripts/Test-Phase08TwoCityBundle.ps1",
+      "sha256": "ac093a6783ae5b20d28b051f9fca25f0d7d4e001422b29b7a85b387023dd28cd"
+    },
+    {
+      "path": "scripts/Test-Phase08LastCoupon.ps1",
+      "sha256": "27a8bb75b318456cc617050c381207374ba3cff6e4d538cbb5c238da9de41617"
+    },
+    {
+      "path": "scripts/Test-Phase08RewardInvoices.ps1",
+      "sha256": "521f54a7bbea0250c5869467a74fad3c52bfc8f59b2b0c9d6d7179060f0d1a06"
+    },
+    {
+      "path": "scripts/Test-Phase08ReadLoad.ps1",
+      "sha256": "f695f24b4ba802e56d69aaec6e0b8833fe2fa03c48d3d883d7fa97535c2ef4c2"
+    },
+    {
+      "path": "scripts/Test-Phase08NotifyExistingSession.ps1",
+      "sha256": "115375a09996369f7c803dc1bb4a81762c1fdace9a06b0a2413c9c3ea949518a"
+    },
+    {
+      "path": "scripts/Test-Phase08StagedFlags.ps1",
+      "sha256": "b6675474ba5711ca040e618bde6c40619a2cba9d85b9b50d46dba8ffe50a4593"
+    },
+    {
+      "path": "scripts/Test-Phase08BackupAcceptance.ps1",
+      "sha256": "fa68fac4b0d3577c044749f4b1b303336bc4a03ad5fdc8fdc3666c2241b8addd"
+    },
+    {
+      "path": "scripts/Test-Phase08BackupHealth.ps1",
+      "sha256": "f43ca9c72dc2a5186b12e5f724f58daabde81d6f7e89e9fd1410fd45c1e1bc08"
+    },
+    {
+      "path": "scripts/Test-Phase08RestoredBundle.ps1",
+      "sha256": "2a9bd5d6d1457ec665a75b040646d5908232fd5852b9c8e2daa617569082d7ae"
+    },
+    {
+      "path": "scripts/Test-Phase08ReleaseSmoke.ps1",
+      "sha256": "86b3be091a874f777dea81e877ef087b75d0cb8138b8a4f2d1ca405d47cb94c7"
+    },
+    {
+      "path": "tools/Kafe2.Phase08Probe/Program.cs",
+      "sha256": "a4ea71177c4f296b31d71c8a071ce2ba2623621351f8367287c2253700b9c603"
+    },
+    {
+      "path": "tools/Kafe2.Phase08Probe/Phase08ExactAdsProbe.cs",
+      "sha256": "a571cc635584eda893190800a96b1fcfb61d512adf4c6907f29d23015d8765ab"
+    },
+    {
+      "path": "tools/Kafe2.Phase08Probe/Phase08ExactRewardsProbe.cs",
+      "sha256": "0216cb72abda47902d6c5fcb80cdc797f5b2e323032c5346c4dcd7ffc6dd414d"
+    },
+    {
+      "path": "tools/Kafe2.Phase08Probe/Phase08RefundAndCpaProbe.cs",
+      "sha256": "9300c2520fd39f0b4ae08cfe1b08bd54bcb919bb49bceda491ff8f974ffe1302"
+    },
+    {
+      "path": "tools/Kafe2.Phase08Probe/Phase08CeremonyInvoiceProbe.cs",
+      "sha256": "cf14600b2dcb7d5a363ded0bf4140788d9141b5424eca7d1918e01a6e88b1d3f"
+    },
+    {
+      "path": "tools/Kafe2.Phase08Probe/Phase08BirthdayBoundaryProbe.cs",
+      "sha256": "306c7bcd35cbf936a089c06ffbff723602188ea0d4510383228e9b47414f7c1a"
+    },
+    {
+      "path": "artifacts/V2/web/Kafe2.Web.dll",
+      "sha256": "28b62fc11364e12c3651898f491212bd376dbf1d2e9025481629b3552913e790"
+    },
+    {
+      "path": "artifacts/V2/web/PreviewAssets/growth-v2.html",
+      "sha256": "ad6e8756b1eaf4d3c01c1af4c478f589463b453f2eb0cbe927e89ff4804e52e0"
+    },
+    {
+      "path": "artifacts/V2/web/PreviewAssets/growth-v2.js",
+      "sha256": "32e50c1e8a705f86bcdc9f47cae34568daf473b7ccbb4bb4606ae799ddf843c7"
+    },
+    {
+      "path": "artifacts/V2/web/PreviewAssets/growth-v2.css",
+      "sha256": "ef6117353a116408ab198a9da3d9c702e3ca3663bdccc6e2d33d4c96a1c9feec"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "upgrade",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-expanded-v2-upgrade-retry.txt",
+      "sha256": "4ff7aecd285095dae28584d15d282e0cd68a08d76a474a333ddf0bc169b882c4"
+    },
+    {
+      "id": "core",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-expanded-v1-baseline.txt",
+      "sha256": "f42830868856de5da1bbe5f80bb2d2bc81f7b102022f6108d38d8445dc4892c3"
+    },
+    {
+      "id": "staged",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-staged-all-fourteen-flags.txt",
+      "sha256": "1877823e94d567b38420a11cf974ffd19c207dd08573e3e44f6462cb988d8448"
+    },
+    {
+      "id": "load",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-operational-month-and-scoped-load-retry.txt",
+      "sha256": "ea316b40d1ef121e605cf16d28ed2da7cb9dca1bc3a5ba6b6a9b8290e43755d9"
+    },
+    {
+      "id": "adload",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-operational-ad-writes.txt",
+      "sha256": "5359ee9abb86b1303d43a541ff4c5431d346ca35a8b29c555704cf6082d75e2a"
+    },
+    {
+      "id": "calc",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-exact-amounts-unit.txt",
+      "sha256": "126a3c75d3c889cc1f43052fc521e6c5cead23fe345bc642ca6cefa59317b335"
+    },
+    {
+      "id": "reward",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-rewards-exact-http-independent.txt",
+      "sha256": "de07d78f0ffea7358347a40a2c34506e1520ce29bcbc3280ac6b8496c2ec4ab8"
+    },
+    {
+      "id": "cancel",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-refund-and-cpa.txt",
+      "sha256": "55e4ef2dc8c301b1b9725ce14ecd4ab28aa19e3bc99380b243ce26eb3dd10ebb"
+    },
+    {
+      "id": "birthday",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-birthday-year-boundary.txt",
+      "sha256": "1f559a6514428c34453fe863df0fbd0a602d7ec970b05f7712afe5f8c3662422"
+    },
+    {
+      "id": "coupon",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-coupon-fix-two-city.txt",
+      "sha256": "688052c62ae5ef2a5e2b171ea0dc730d980ac22902ecf0927d7881b4c270c377"
+    },
+    {
+      "id": "nofeatures",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-coupon-fix-preview-off.txt",
+      "sha256": "a245b20c02204768ec803554b5347d7dc84dac0b75c12a9ae0037ac1351a51a7"
+    },
+    {
+      "id": "backup",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-final-v2-backup-fixed-retry.txt",
+      "sha256": "6f5f18c754d265ca573708849a86f0be726022ff196eaec749c90831c438ca35"
+    },
+    {
+      "id": "ceremony",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-ceremony-real-browser-final-ledger.txt",
+      "sha256": "f8c9c937ecef51a92e6767abaa1a25e5472293e8d86b27eb0db7492ba0eef498"
+    },
+    {
+      "id": "browser",
+      "kind": "observation",
+      "path": "docs/Reports/Evidence/phase08-ceremony-browser-witness.txt",
+      "sha256": "c1bdb72c3821dd29cb4c25e087d860c8afafe0f3089839485653d23fd9258da3"
+    },
+    {
+      "id": "restore",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-canonical-package-on-restored-backup.txt",
+      "sha256": "d2c2f2027ad762bb53ed1b28b2af8b5e61f68e7fae2298e0790515ae3c64d8f3"
+    },
+    {
+      "id": "normal",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-canonical-package-normal-mode.txt",
+      "sha256": "678cb0ad31abbb1ca33210e93af8c3fcca271cf709bb279b6384acb1633540c5"
+    },
+    {
+      "id": "bundle",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-canonical-package-verified.txt",
+      "sha256": "f10aadad09cb4fb64c6ba904c7fd33e21b4c15b674e6a328246e46d3509c602f"
+    },
+    {
+      "id": "finance",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase08-final-finance-trace.txt",
+      "sha256": "c43bd8e0c65eb7b06cf3316420c1d10e3ac2c86f942958f9c9bd6cfd12be8980"
+    },
+    {
+      "id": "build",
+      "kind": "build",
+      "path": "docs/Reports/Evidence/phase08-final-v2-backup-fix-regression.txt",
+      "sha256": "550f909e07665bf1293d58930bbbc8dbdda93de6038e04b1b01a11fc7cd49bdf"
+    },
+    {
+      "id": "baseline",
+      "kind": "observation",
+      "path": "docs/Reports/Evidence/phase04-first-baseline.txt",
+      "sha256": "7ddf9cdff35a55a4e4225af52c918b410804ba4f45fd8f044a1aaefcb8e25c18"
+    },
+    {
+      "id": "guide",
+      "kind": "documentation",
+      "path": "docs/Testing/V2.md",
+      "sha256": "d8ac757923cd3fc982949084b5a96ecb2620ab11e7bd09cfff7a59d1e0076dc0"
+    }
+  ],
+  "checks": [
+    {
+      "id": "P08-01-01",
+      "parentId": "P08-01",
+      "title": "نصب تازه، ارتقا، بازگشت و رگرسیون دادهٔ نسخهٔ اول در کپی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "core",
+        "upgrade"
+      ]
+    },
+    {
+      "id": "P08-01-02",
+      "parentId": "P08-01",
+      "title": "دو شهر دارای پیشنهاد و ظرفیت؛ رزرو و رسید مجدد با رابط نسخه دوم روشن و خاموش",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "staged",
+        "nofeatures",
+        "backup"
+      ]
+    },
+    {
+      "id": "P08-01-03",
+      "parentId": "P08-01",
+      "title": "روشن‌کردن تک‌به‌تک ۱۴ پرچم؛ تداوم رسید و دفتر؛ ساعت‌های مرزی شمسی و مالی بدون تغییر ساعت ویندوز",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "staged",
+        "birthday",
+        "load",
+        "reward"
+      ]
+    },
+    {
+      "id": "P08-02-01",
+      "parentId": "P08-02",
+      "title": "قراردادهای مستقل عددی؛ تطبیق رخداد، منبع و مبلغ پاداش و تبلیغ و کوپن در گزارش حسابرسی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "calc",
+        "reward",
+        "cancel",
+        "finance"
+      ]
+    },
+    {
+      "id": "P08-02-02",
+      "parentId": "P08-02",
+      "title": "فاکتور پذیرفته، سند متوازن و برگشت مانده در خرید مراسم",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "browser",
+        "ceremony"
+      ]
+    },
+    {
+      "id": "P08-03-01",
+      "parentId": "P08-03",
+      "title": "مقایسه روند ۱۵ درخواست نسخه اول و دوم با توضیح نوسان و محدودیت",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "baseline",
+        "load",
+        "guide"
+      ]
+    },
+    {
+      "id": "P08-03-02",
+      "parentId": "P08-03",
+      "title": "بار محدود جست‌وجو، گزارش مجاز دارای داده، خواندن صف و ثبت رویداد تبلیغ",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "load",
+        "adload"
+      ]
+    },
+    {
+      "id": "T08-01-01",
+      "parentId": "T08-01",
+      "title": "درآمد سایت ۶۴ هزار تومان و سهم بازاریاب ۶۴۰۰ تومان در گزارش مجاز",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "reward",
+        "finance"
+      ]
+    },
+    {
+      "id": "T08-01-02",
+      "parentId": "T08-01",
+      "title": "جایزهٔ جذب فقط بار اول؛ تکرار هم‌زمان و رد دقیق در انتهای قرارداد",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "reward",
+        "cancel"
+      ]
+    },
+    {
+      "id": "T08-02-01",
+      "parentId": "T08-02",
+      "title": "اعتبار ۲۰ هزار تومانی برای خرید واجد شرایطِ یک‌میلیونی؛ هزینه از سهم سایت",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "reward",
+        "finance"
+      ]
+    },
+    {
+      "id": "T08-02-02",
+      "parentId": "T08-02",
+      "title": "هدیه تولد خاموش پیش‌فرض و عبور واقعی ساعت آزمایشی به سال شمسی بعد؛ عدم صدور تکراری",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "birthday",
+        "backup"
+      ]
+    },
+    {
+      "id": "T08-02-03",
+      "parentId": "T08-02",
+      "title": "برگشت بخشی از هدیه و انقضای باقیمانده هرکدام یک‌بار؛ مبلغ اولیه و کیف پول عادی حفظ شد",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "cancel",
+        "finance"
+      ]
+    },
+    {
+      "id": "T08-03-01",
+      "parentId": "T08-03",
+      "title": "۲۰۰ هزار تومان برای ۲۰۰۰ نمایش و ۴ هزار تومان برای دو کلیک؛ تطبیق هزینه رویداد با کمپین",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "adload",
+        "finance"
+      ]
+    },
+    {
+      "id": "T08-03-02",
+      "parentId": "T08-03",
+      "title": "رزرو لغوشده یا خارج زمان هزینه ندارد و فروش سالم یک‌بار محاسبه می‌شود",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "cancel",
+        "adload"
+      ]
+    },
+    {
+      "id": "T08-04-01",
+      "parentId": "T08-04",
+      "title": "مبلغ‌های ۱٫۲ میلیون و ۸۰۰ هزار تومان؛ رضایت صریح خدمت",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "coupon",
+        "backup"
+      ]
+    },
+    {
+      "id": "T08-04-02",
+      "parentId": "T08-04",
+      "title": "رقابت آخرین کوپن، یک مصرف قطعی، صفر رزرو بازنده و برگشت تامین‌کنندگان در لغو ساختگی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "coupon",
+        "backup",
+        "finance"
+      ]
+    },
+    {
+      "id": "T08-05-01",
+      "parentId": "T08-05",
+      "title": "مرز ماه شمسی با رکوردهای قبل و روی مرز، گزارش و صادرات محدود به مجوز و منطقه",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "load",
+        "backup"
+      ]
+    },
+    {
+      "id": "T08-05-02",
+      "parentId": "T08-05",
+      "title": "لغو رضایت، خطای ساختگی اعلان، بازخوانی درخواست، بدون ارسال یا هزینه",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "load"
+      ]
+    },
+    {
+      "id": "T08-05-03",
+      "parentId": "T08-05",
+      "title": "بستهٔ محلی نهایی، اجرای آن روی کپی پُر بازیابی‌شده بدون تغییر مانده و پیش‌نمایش غیرفعال در حالت عادی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "restore",
+        "normal",
+        "bundle",
+        "guide"
+      ]
+    },
+    {
+      "id": "T08-06-01",
+      "parentId": "T08-06",
+      "title": "بازیابی مستقل پشتیبان مالی، ضمیمه و نشان شکست مجزا؛ دسترسی نامعتبر رد شد",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "backup",
+        "restore"
+      ]
+    },
+    {
+      "id": "T08-06-02",
+      "parentId": "T08-06",
+      "title": "مراسم از صفحهٔ مشتری تا حضور، فاکتور، سند متوازن و ماندهٔ کیف پولِ قابل دیدن",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "ceremony",
+        "browser"
+      ]
+    },
+    {
+      "id": "BUILD-01",
+      "parentId": "BUILD",
+      "title": "ساخت Release، موفقیت ۱۷۵ آزمون و بستهٔ نهایی",
+      "required": true,
+      "result": "VERIFIED",
+      "evidenceIds": [
+        "build",
+        "bundle",
+        "normal"
+      ]
+    }
+  ]
+}

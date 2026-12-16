@@ -1,0 +1,22 @@
+**/bin/
+**/obj/
+.vs/
+TestResults/
+artifacts/
+**/appsettings.Local.json
+**/appsettings.Secrets.json
+.env
+.env.*
+!.env.example
+
+# Never transfer local publish profiles, secrets or customer backups.
+*.publishsettings
+*.pubxml
+*.pubxml.user
+*.pfx
+*.pem
+*.key
+*.bak
+*.mdf
+*.ldf
+**/.local/

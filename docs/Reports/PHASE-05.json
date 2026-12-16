@@ -1,0 +1,374 @@
+{
+  "phase": "05",
+  "version": "V2",
+  "source": "help/V2/05-database.md",
+  "codeRevision": [
+    {
+      "path": "scripts/Get-Phase05V1Fingerprint.ps1",
+      "sha256": "02E1A10AECCF730BB590F061C7DA5D5089F544DCF2EAE67F49F6C3A4CE7B805F"
+    },
+    {
+      "path": "scripts/Test-Phase05FullUpgrade.ps1",
+      "sha256": "4E02A7FC197DCDFF63713842A6CAD2A9C5F7862485DB7DF67B5A9AA9FB99118C"
+    },
+    {
+      "path": "scripts/Test-Phase05InitialUpgrade.ps1",
+      "sha256": "399B2DEE3375C4389842D008686E41E594E16B4E30E7A58B6B94AFD2EE0A818D"
+    },
+    {
+      "path": "scripts/Test-Phase05RewardSchema.ps1",
+      "sha256": "B18EDC12C15C80F281AEA816A480EAB6D5236A19C6EA60ED765D53C39562983B"
+    },
+    {
+      "path": "scripts/Test-Phase05ReferralSchema.ps1",
+      "sha256": "7F3620D54BDD1C73F64919AF16F30D47D436B269271E627D9C131CC24E65FC5E"
+    },
+    {
+      "path": "scripts/Test-Phase05PromotionSchema.ps1",
+      "sha256": "075911077B456B96A51E4609D89E9236831FD8051E5E47DE16FFB6A68CA705DD"
+    },
+    {
+      "path": "scripts/Test-Phase05VenueSchema.ps1",
+      "sha256": "FD53D1DBC42793DF70AF339955F497EFD11803D20750B316703E15F6D07C1A7C"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/GrowthOperationsSchema.cs",
+      "sha256": "70CD5D36E4249A46421E4619699FA08611B0BBB9C20ECC128F0E93631651A03E"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/KafeGrowthDbContext.cs",
+      "sha256": "74B59C61EEBA8B62046BB4AC2678C0C54E3C1511E208F60AB61DA8A3354CF00C"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/PromotionSchema.cs",
+      "sha256": "626708578F2655BFC92625E44309D3CFAF21C8FF19E03FD13BE426DC2C29B21D"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/ReferralSchema.cs",
+      "sha256": "AE11903B3BB69708C6BB873DFA551AEDB0957D069A3AF6D364FE2CE52704127F"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/RewardSchema.cs",
+      "sha256": "920ECD115FDF5378DF37F37D19F1B1CF80FE82046028055365836633E4D274C6"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/VenueExpansionSchema.cs",
+      "sha256": "80FA2A5D9524C2EEEAF25813803B127EDDFAA756F50F9C993D499E1BF083D46B"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214165741_InitialGrowthFlags.cs",
+      "sha256": "379E2A95F7243DA05F0B081448C3CD92430735CC79A6BA28A75D0931FBDD456E"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214165741_InitialGrowthFlags.Designer.cs",
+      "sha256": "C79D2B2B724327D81E48CF3A10B8A9B4800E2181D48D3BC6F36205B641BCBD3B"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214165927_RewardCreditsAndPolicies.cs",
+      "sha256": "60CFEA66B408CDA7F5FC1CDDF471411844E52E393E9B862F992A70B144752F19"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214165927_RewardCreditsAndPolicies.Designer.cs",
+      "sha256": "B43FED9A5B0DF85CAA0ED098AFCAC8B53220711F4F1A84A11FD230A78602F3C1"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214165959_GuardRewardReferences.cs",
+      "sha256": "A2CDC458B5C6BF912094CF3DB0B5111B44827B67B197BD682A56748B0D627FCD"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214165959_GuardRewardReferences.Designer.cs",
+      "sha256": "E21E1C8217B867D415328A06E11F2E7B8B33739F2B88D9E4C3BB740CE57B221F"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170139_ReferralAndMarketerRewards.cs",
+      "sha256": "0575F3A690CC1CEA92908ADEEEAD3CA81E9BCBA6E359CDB6D952470EAE51A010"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170139_ReferralAndMarketerRewards.Designer.cs",
+      "sha256": "F4167A8234441194C679D8CE727A69062B3DF75C6284D4399FF32B7AFBB2F36A"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170310_AdvertisingFestivalsAndCoupons.cs",
+      "sha256": "553FCF2E7B612BC48804B42930B90DB8435903971217E83A0570BC0964C09C42"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170310_AdvertisingFestivalsAndCoupons.Designer.cs",
+      "sha256": "011DAB35897DB68E9B686808D8A84360CB9AD839F512EB45161BE3F4325F406A"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170431_RegionVenueMediaAndServices.cs",
+      "sha256": "AB80279B032484C377D634157A26B0F686799E0A3F57ABF80E3F90CAEA657480"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170431_RegionVenueMediaAndServices.Designer.cs",
+      "sha256": "E1270E8C5A5C9E88C29526F0D62F233F588EA295BF18553ABCA994740F099B00"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170634_GrowthOperationsAndReporting.cs",
+      "sha256": "919C9684927A853EA89D86444EA3F5A669A86C00F0819EC6BDB02D51FC819A5E"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170634_GrowthOperationsAndReporting.Designer.cs",
+      "sha256": "5145689A026EF44361F3D8BBB6C811A3CC9C57E95EFD052A10FA1AD7128CCF72"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170657_GrowthReportingViews.cs",
+      "sha256": "70669FAFC3C9F38DA47642AA918F1B58B589585F03B86A4875DA22CB4AF340DA"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214170657_GrowthReportingViews.Designer.cs",
+      "sha256": "91C3D7B7E0ABB7F3A61DE29070F55DA80910A2B50DC6ED5B661BB87EC88C10CF"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/KafeGrowthDbContextModelSnapshot.cs",
+      "sha256": "9ABACEED0609EAA4887DF1B4601E5F7212D90354626118F875BA45474BBBCE67"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214174652_GiftAwardCorrections.cs",
+      "sha256": "718EFC662C7B26836615447CADA26F629848F6910572EB28693C5B9676B3FF9F"
+    },
+    {
+      "path": "src/Kafe2.Infrastructure/Growth/Migrations/20261214174652_GiftAwardCorrections.Designer.cs",
+      "sha256": "9A5D9F3DBCB28CA97B2A6A1F2EC6C743ADB0C31BD07D0F42A743DEA51447A88A"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "V1REG",
+      "kind": "build",
+      "path": "docs/Reports/Evidence/phase05-final-v1-regression.txt",
+      "sha256": "78DD2DC574813648D6016C3D03E0438495DC0DCC48ED10FCE0564FE4EA31B395"
+    },
+    {
+      "id": "FULL",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase05-full-upgrade.txt",
+      "sha256": "A28022A0058C14D7FB91A4A89791F0D1939A89106AC0420EA8D7F1CB417D0AB0"
+    },
+    {
+      "id": "SNAP",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase05-v1-baseline.txt",
+      "sha256": "5610D9B13AF0CD8651F8FFD744D717D69FFDAD5E7560CD57B729780D47357A5F"
+    },
+    {
+      "id": "FLAGS",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase05-initial-growth-flags.txt",
+      "sha256": "B28140C6FB9F5F58002AF77813EE34B8B7C81D1C05AD9FF64F7A048D6E92F3AD"
+    },
+    {
+      "id": "GIFT",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase05-reward-schema-confirmed.txt",
+      "sha256": "FBC1EBB8539D444BF4795885371A5490BCF88F5A7113272F4BC012BFCE0A7353"
+    },
+    {
+      "id": "REF",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase05-referral-schema.txt",
+      "sha256": "7623679E2CF444A1C6D0D393D14D80AB3446A54E4D56D8C7703BDAEEA9D319C8"
+    },
+    {
+      "id": "PROMO",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase05-promotion-schema.txt",
+      "sha256": "F76BB082923931531E322704B93BA6A2FDCF395505894E6F815DFEA98ED3AE98"
+    },
+    {
+      "id": "VENUE",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase05-venue-schema.txt",
+      "sha256": "7444603DCDA2F955B30979D7FA3FDB634C7AF3AA957A82D5BEC6483F5F786F26"
+    },
+    {
+      "id": "DOC",
+      "kind": "review",
+      "path": "docs/Database/V2-UPGRADE.md",
+      "sha256": "6C1BC523F36BECB0861153C4BB7BC6FD7D5FC65F9AC6587FAD305DF8D70C1FD5"
+    },
+    {
+      "id": "ADDITIVE-GIFT-CORRECTION-RECHECK",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase06-gift-migration-recheck.txt",
+      "sha256": "857182B0A6EC27D1E7DCC28A95ABFB6DD359F79B856B74E7895467A7A4D60C53"
+    }
+  ],
+  "checks": [
+    {
+      "id": "BUILD-05",
+      "parentId": "BUILD",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "V1REG",
+        "FULL"
+      ]
+    },
+    {
+      "id": "P05-01-V1-BASELINE",
+      "parentId": "P05-01",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "SNAP",
+        "FULL"
+      ]
+    },
+    {
+      "id": "P05-01-INDEPENDENT-OFF-FLAGS",
+      "parentId": "P05-01",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "FLAGS",
+        "FULL"
+      ]
+    },
+    {
+      "id": "P05-02-POLICY-AND-AWARDS",
+      "parentId": "P05-02",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "GIFT",
+        "ADDITIVE-GIFT-CORRECTION-RECHECK"
+      ]
+    },
+    {
+      "id": "P05-02-EXPIRY-CASH-SEPARATED",
+      "parentId": "P05-02",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "GIFT",
+        "FULL",
+        "ADDITIVE-GIFT-CORRECTION-RECHECK"
+      ]
+    },
+    {
+      "id": "P05-03-REFERRAL-ATTRIBUTION",
+      "parentId": "P05-03",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "REF"
+      ]
+    },
+    {
+      "id": "P05-03-MARKETER-PERIOD-IDEMPOTENCY",
+      "parentId": "P05-03",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "REF"
+      ]
+    },
+    {
+      "id": "P05-04-AD-BILLING",
+      "parentId": "P05-04",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "PROMO"
+      ]
+    },
+    {
+      "id": "P05-04-FESTIVAL-COUPONS-FUNDING",
+      "parentId": "P05-04",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "PROMO",
+        "FULL"
+      ]
+    },
+    {
+      "id": "P05-05-REGIONS-MEDIA-FACILITIES",
+      "parentId": "P05-05",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "VENUE"
+      ]
+    },
+    {
+      "id": "P05-05-SERVICE-AGREEMENT-SNAPSHOT",
+      "parentId": "P05-05",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "VENUE"
+      ]
+    },
+    {
+      "id": "P05-06-CONSENT-QUEUE-SUPPORT",
+      "parentId": "P05-06",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "FULL"
+      ]
+    },
+    {
+      "id": "P05-06-CONTENT-REPORTS-RISK",
+      "parentId": "P05-06",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "FULL",
+        "DOC"
+      ]
+    },
+    {
+      "id": "T05-01-FRESH-AND-UPGRADE",
+      "parentId": "T05-01",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "FULL",
+        "SNAP",
+        "ADDITIVE-GIFT-CORRECTION-RECHECK"
+      ]
+    },
+    {
+      "id": "T05-01-ROLLBACK-COPY",
+      "parentId": "T05-01",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "FULL",
+        "V1REG",
+        "ADDITIVE-GIFT-CORRECTION-RECHECK"
+      ]
+    },
+    {
+      "id": "T05-02-REPLAY-CAPACITY",
+      "parentId": "T05-02",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "GIFT",
+        "REF",
+        "PROMO"
+      ]
+    },
+    {
+      "id": "T05-02-BIRTHDAY-OFF-EXPIRY",
+      "parentId": "T05-02",
+      "result": "VERIFIED",
+      "required": true,
+      "evidenceIds": [
+        "FLAGS",
+        "GIFT"
+      ]
+    }
+  ],
+  "missingIds": [],
+  "failedIds": [],
+  "blockedIds": [],
+  "requiredCount": 17,
+  "verifiedCount": 17,
+  "gate": "PASS",
+  "sourceHash": "DB04643CD682766F5E16063A8277A26E5BD5D63AE17E36EB678B500E5CCD1285"
+}

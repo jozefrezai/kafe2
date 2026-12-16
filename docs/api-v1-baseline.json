@@ -1,0 +1,10 @@
+{
+  "GET /cities": "3e083980b7718cff611970b59ccc28edb4be9c158bb9ea59cd0ac0f55b3ce61a",
+  "GET /cafes": "9100c1bf74e4b9c03c6602777cd868eab11a51f61af540095c7e53ec490a9fff",
+  "GET /restaurants": "03c20eb64d409b76fe4b70cbb99088c1566cb096eafe208312253ae80ed1b0a9",
+  "GET /search": "839fc62e8e10b2c66e0126f1af34ab2833bf3056edc50a77bbea5a89ebffb6f2",
+  "GET /branches/{branchId}": "dd3c816e70c46a164a18c737e97200f83b1c4735add354f9ea2b6efc3b31fa69",
+  "GET /branches/{branchId}/menu": "bc26c65d5921aa12d03a2f8489d39fa7043f108bfccb2b360f35e70b4798a371",
+  "GET /maps": "f2203e70ef4bd197e875870d648ffb4b07703e9101852738b385e05ba4052c7a",
+  "GET /branches/{branchId}/availability": "21c446563c982ea9553717c9821eecc328c0091b1f4ba886da73c78a6b6e3b36"
+}
