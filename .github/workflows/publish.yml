@@ -39,6 +39,7 @@ jobs:
             $_.Name -match '(?i)(\.Development\.json$|\.publishsettings$|\.pubxml(?:\.user)?$|\.env(?:\.|$)|\.(bak|pfx|pem|key|mdf|ldf)$)'
           }
           if ($unexpected) { throw 'Publish contains a development configuration or sensitive file type' }
+          & ./scripts/Set-HostedPreview.ps1 -PublishRoot $root
           Set-Content -LiteralPath (Join-Path $root 'wwwroot/kafe2-build.txt') -Value $env:GITHUB_SHA -NoNewline
       - name: Deploy only to the dedicated KAFE2 site
         if: github.ref == 'refs/heads/main'
