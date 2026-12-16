@@ -41,13 +41,13 @@ jobs:
           if ($unexpected) { throw 'Publish contains a development configuration or sensitive file type' }
           Set-Content -LiteralPath (Join-Path $root 'wwwroot/kafe2-build.txt') -Value $env:GITHUB_SHA -NoNewline
       - name: Deploy only to the dedicated KAFE2 site
-        if: github.ref == 'refs/heads/main' && vars.KAFE2_MONSTER_DEPLOY_ENABLED == 'true'
+        if: github.ref == 'refs/heads/main'
         shell: pwsh
         env:
-          MONSTER_SERVER: ${{ vars.KAFE2_MONSTER_SERVER }}
-          MONSTER_SITE: ${{ vars.KAFE2_MONSTER_SITE }}
-          MONSTER_URL: ${{ vars.KAFE2_MONSTER_URL }}
-          MONSTER_USERNAME: ${{ secrets.KAFE2_MONSTER_USERNAME }}
+          MONSTER_SERVER: https://site118385.siteasp.net:8172
+          MONSTER_SITE: site118385
+          MONSTER_URL: https://kafe2.runasp.net
+          MONSTER_USERNAME: site118385
           MONSTER_PASSWORD: ${{ secrets.KAFE2_MONSTER_PASSWORD }}
         run: |
           if ($env:MONSTER_SERVER -notmatch '^https://site[0-9]+\.siteasp\.net:8172/?$' -or
@@ -66,7 +66,17 @@ jobs:
           & $exe '-verb:sync' "-source:contentPath=$root" $dest '-enableRule:AppOffline' '-enableRule:DoNotDeleteRule'
           if ($LASTEXITCODE) { throw 'Web Deploy failed' }
           $health = "$($env:MONSTER_URL.TrimEnd('/'))/kafe2-build.txt?v=$env:GITHUB_SHA"
-          $seen = (Invoke-WebRequest -Uri $health -TimeoutSec 30 -MaximumRedirection 0).Content.Trim()
+          $publicRoot = $env:MONSTER_URL.TrimEnd('/')
+          try {
+            $seen = (Invoke-WebRequest -Uri $health -TimeoutSec 30 -MaximumRedirection 0).Content.Trim()
+          } catch {
+            # Free sites do not have a certificate until the host activates it.
+            # Only a non-sensitive public preview health check may use HTTP; upload always uses HTTPS.
+            if ($env:MONSTER_SITE -ne 'site118385' -or $publicRoot -ne 'https://kafe2.runasp.net') { throw }
+            $publicRoot = 'http://kafe2.runasp.net'
+            Write-Warning 'Public HTTPS not verified; checking the public preview over HTTP only.'
+            $seen = (Invoke-WebRequest -Uri "$publicRoot/kafe2-build.txt?v=$env:GITHUB_SHA" -TimeoutSec 30 -MaximumRedirection 0).Content.Trim()
+          }
           if ($seen -ne $env:GITHUB_SHA) { throw 'Remote build marker did not match this commit' }
-          $home = Invoke-WebRequest -Uri "$($env:MONSTER_URL.TrimEnd('/'))/" -TimeoutSec 30 -MaximumRedirection 0
+          $home = Invoke-WebRequest -Uri "$publicRoot/" -TimeoutSec 30 -MaximumRedirection 0
           if ($home.StatusCode -ne 200) { throw 'Remote home page did not return HTTP 200' }
