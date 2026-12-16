@@ -724,6 +724,10 @@ Check(await Bind(scopedOwner,b,RestaurantModelPurpose.Support,supportArtifact,"s
       await Bind(scopedOwner,b,RestaurantModelPurpose.Support,supportArtifact,budget:101)==null,
     "prompt binding rejects changed bytes, wrong artifact, wrong scope, expired session and oversized reservation");
 
+Check(await Bind(scopedOwner,b,RestaurantModelPurpose.Support,supportArtifact,"\uD800")==null &&
+      await Bind(scopedOwner,b,RestaurantModelPurpose.Support,supportArtifact,new string('ش',2049))==null,
+    "approved template encoding rejects malformed Unicode and the byte limit cannot be bypassed");
+
 var supportAdapter=new RouteHelpAdapter(new("""{"action":"help","topic":"cancellation"}""",4,0));
 var supportEngine=new RestaurantSyntheticModelFallback(db,core,cfgClock,new(0,1000),supportAdapter);
 var supportKey=Guid.NewGuid();
@@ -755,6 +759,9 @@ Check(await config.ReadAsync(scopedOwner,b,RestaurantModelPurpose.Support)==null
     noSafeRoute.State==SyntheticSuggestionState.Handoff && noSafeRoute.HumanReview && currentAdapter.Models.Count==0 &&
     await config.SaveAsync(scopedOwner,2,setting)==SandboxRouteWrite.Conflict,
     "owner and support cannot revive an earlier revision when the latest model route is ineligible");
+Check(await Bind(scopedOwner,b,RestaurantModelPurpose.Support,supportArtifact)==null,
+    "approved prompt from an older revision cannot be replayed after its current route is disabled");
+
 var forbiddenAttempt=new SandboxModelAttempt(Guid.NewGuid(),2,0,SandboxModelOutcome.Succeeded,null);
 Check(await new SandboxModelMeter(db,cfgClock,new(0,1000)).RecordAsync(b,2,invalidCurrent,forbiddenAttempt)==SandboxModelMeterStatus.UnknownProvider &&
     !await db.Database.SqlQuery<int>($"""
