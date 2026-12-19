@@ -79,6 +79,13 @@ try
             """);
     }
 
+    if(args is ["--03c-sessions"])
+    {
+        var testClock=new SessionTestClock();
+        await using var sessionHost=new NormalFactory(connection,protector,sender,otpKey,identityKey,testClock);
+        await Sessions03C.Verify(sessionHost,accounts,sender,testClock,CodeAt);
+        return;
+    }
     await using var auth = new NormalFactory(connection,protector,sender,otpKey,identityKey);
     if(args is ["--03e"])
     {
@@ -164,10 +171,11 @@ finally
     Console.WriteLine("Removed this run's generated LocalDB");
 }
 static void Check(bool pass,string message){if(!pass)throw new CheckFailed(message);}
-static string CurrentCode(byte[] secret)
+static string CurrentCode(byte[] secret) => CodeAt(secret,DateTimeOffset.UtcNow);
+static string CodeAt(byte[] secret, DateTimeOffset instant)
 {
     Span<byte> data=stackalloc byte[8];
-    BinaryPrimitives.WriteInt64BigEndian(data,DateTimeOffset.UtcNow.ToUnixTimeSeconds()/30);
+    BinaryPrimitives.WriteInt64BigEndian(data,instant.ToUnixTimeSeconds()/30);
     var hash=HMACSHA1.HashData(secret,data);
     var offset=hash[^1]&15;
     var code=(BinaryPrimitives.ReadUInt32BigEndian(hash.AsSpan(offset,4))&0x7fffffff)%1000000;
@@ -189,7 +197,7 @@ sealed class TestSender:ICustomerCodeSender
         return Task.CompletedTask;
     }
 }
-sealed class NormalFactory(string connection,IDataProtectionProvider protector,TestSender sender,byte[] otp,byte[] identity)
+sealed class NormalFactory(string connection,IDataProtectionProvider protector,TestSender sender,byte[] otp,byte[] identity,TimeProvider? testClock=null)
     :WebApplicationFactory<GoogleMapMarketGate>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -199,12 +207,13 @@ sealed class NormalFactory(string connection,IDataProtectionProvider protector,T
         builder.ConfigureServices(s=>{
             s.AddDbContext<KafeDbContext>(o=>o.UseSqlServer(connection));
             s.AddSingleton(protector);
-            s.AddSingleton(TimeProvider.System);
+            var clock=testClock??TimeProvider.System;
+            s.AddSingleton(clock);
             s.AddScoped<IPasswordHasher<KafeUser>,PasswordHasher<KafeUser>>();
             s.AddScoped<OrganizationSessions>();
             s.AddSingleton<ICustomerCodeSender>(sender);
-            s.AddScoped<CustomerOtpCodes>(p=>new(p.GetRequiredService<KafeDbContext>(),TimeProvider.System,sender,otp));
-            s.AddScoped<CustomerSessions>(p=>new(p.GetRequiredService<KafeDbContext>(),TimeProvider.System,p.GetRequiredService<CustomerOtpCodes>(),identity));
+            s.AddScoped<CustomerOtpCodes>(p=>new(p.GetRequiredService<KafeDbContext>(),clock,sender,otp));
+            s.AddScoped<CustomerSessions>(p=>new(p.GetRequiredService<KafeDbContext>(),clock,p.GetRequiredService<CustomerOtpCodes>(),identity));
         });
     }
 }

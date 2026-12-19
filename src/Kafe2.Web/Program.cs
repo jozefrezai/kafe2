@@ -43,6 +43,7 @@ if(localGoogle is not null)
 }
 if (!sandbox && authorized is null)
     CafeOwnerEnrollmentStore.RegisterInvitations(builder.Services);
+var portalOnlyDatabase = !sandbox && authorized is null && Kafe2.Web.NormalPortalBootstrap.Register(builder);
 var app = builder.Build();
 var googleMarket = Kafe2.Web.GoogleMapMarketGate.FromEnvironment(sandbox, Environment.GetEnvironmentVariable);
 if(authorized is not null)
@@ -92,7 +93,7 @@ app.MapGet("/api/discovery", async (HttpContext http, string? q, string? sort, d
     http.Response.Headers.CacheControl = "no-store";
     if (q?.Length > 120 || lat.HasValue != lon.HasValue || lat is < -90 or > 90 || lon is < -180 or > 180)
         return Results.BadRequest(new { message = "جست‌وجو یا موقعیت معتبر نیست." });
-    var context = http.RequestServices.GetService<KafeDbContext>();
+    var context = portalOnlyDatabase ? null : http.RequestServices.GetService<KafeDbContext>();
     if (context is null) return Results.Ok(new { preview = false, offers = Array.Empty<PublicOffer>() });
     var city = await context.Cities.AsNoTracking().Where(c => c.Name == "بوشهر نمونه").Select(c => c.Id).SingleOrDefaultAsync(ct);
     if (city == Guid.Empty) return Results.Ok(new { preview = true, offers = Array.Empty<PublicOffer>() });
@@ -111,7 +112,7 @@ app.MapGet("/api/discovery/branch/{branchId:guid}", async (Guid branchId, Guid o
 {
     http.Response.Headers.CacheControl = "no-store";
     if (party is < 1 or > 12) return Results.BadRequest(new { message = "تعداد نفرات معتبر نیست." });
-    var context = http.RequestServices.GetService<KafeDbContext>();
+    var context = portalOnlyDatabase ? null : http.RequestServices.GetService<KafeDbContext>();
     if (context is null) return Results.NotFound();
     var branch = await new PublicBranchReader(context).FindAsync(branchId, ct);
     if (branch is null) return Results.NotFound();
