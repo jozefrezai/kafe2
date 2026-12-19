@@ -16,6 +16,13 @@
       <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
+  <!-- The secondary data model is under development. The default build compiles only the active model. -->
+  <ItemGroup Condition="'$(EnableSecondaryModel)' != 'true'">
+    <Compile Remove="DependencyInjection.cs" />
+    <Compile Remove="Persistence/DevelopmentDataSeeder.cs" />
+    <Compile Remove="Persistence/Kafe2DbContext.cs" />
+    <Compile Remove="Persistence/Kafe2DbContextFactory.cs" />
+  </ItemGroup>
 </Project>
 
 

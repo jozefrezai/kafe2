@@ -1,3 +1,4 @@
+param([switch]$OperationalDraftOnly)
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 & ./scripts/Confirm-PhaseGate.ps1 -Phase 9
@@ -15,7 +16,9 @@ try{
  $env:KAFE2_V3_WEB_LOCALDB=$clone
  $build=if($env:KAFE2_CUSTOMER_V3_DEMO -eq '1'){'phase10-customer-build'}else{'phase10-probe-build'}
  $out=Join-Path (Join-Path (Get-Location) 'artifacts') $build
- dotnet run --project tools/Kafe2.Phase10Probe --artifacts-path $out -c Release -p:NuGetAudit=false
+ if($OperationalDraftOnly -and $env:KAFE2_CUSTOMER_V3_DEMO -eq '1'){throw 'Choose one acceptance scenario.'}
+ $probeArgs=if($OperationalDraftOnly){@('--','--operational-draft-acceptance')}else{@()}
+ dotnet run --project tools/Kafe2.Phase10Probe --artifacts-path $out -c Release -p:NuGetAudit=false @probeArgs
  if($LASTEXITCODE){throw "Phase10 probe failed: $LASTEXITCODE"}
 }finally{$env:KAFE2_V3_WEB_LOCALDB=$old}
 

@@ -48,6 +48,7 @@ public static partial class RestaurantPrivateV1
             "owner-draft"=>RestaurantModelPurpose.OwnerDraft,
             _=>0
         };
+        MapOperationalModelDraftPreview(routes,actorKey,Purpose);
         routes.MapGet("",async (string branchId,string purpose,HttpContext http,
             KafeRestaurantWebDbContext db,TimeProvider clock,CancellationToken ct)=>
         {
@@ -59,6 +60,23 @@ public static partial class RestaurantPrivateV1
             {
                 value.Revision,value.Model,value.Priority,value.DailyUnits,value.PromptRevisionId,mode="synthetic_only"
             });
+        });
+        routes.MapGet("/providers",async (string branchId,string purpose,HttpContext http,
+            KafeRestaurantWebDbContext db,TimeProvider clock,CancellationToken ct)=>
+        {
+            if(http.Request.Query.Count!=0 || !Guid.TryParseExact(branchId,"D",out var branch)||branch==Guid.Empty||
+               Purpose(purpose) is 0) return Error(400,"invalid_request");
+            var value=await new SandboxRestaurantRouteSettings(db,clock)
+                .ReadAsync((OrganizationSessionPrincipal)http.Items[actorKey]!,branch,Purpose(purpose),ct);
+            if(value is null) return Error(404,"not_found");
+            var providers=new[] {"openai","gemini","cloudflare-workers-ai","nvidia","openrouter","ollama"}
+                .Select(code=>new
+                {
+                    code,
+                    state=code=="ollama"?"synthetic_only":"live_unverified",
+                    liveEnabled=false
+                });
+            return Results.Ok(new { mode="synthetic_only",providers });
         });
         routes.MapPut("",async (string branchId,string purpose,HttpContext http,
             KafeRestaurantWebDbContext db,TimeProvider clock,CancellationToken ct)=>

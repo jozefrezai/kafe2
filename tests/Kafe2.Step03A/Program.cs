@@ -1,0 +1,210 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using Kafe2.Application.Auth;
+using Kafe2.Domain.Trading;
+using Kafe2.Infrastructure.Persistence;
+using Kafe2.Web;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+if (Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(k => k.StartsWith("KAFE2_",StringComparison.OrdinalIgnoreCase)))
+    throw new InvalidOperationException("Run from a clean shell without KAFE2 overrides.");
+var dll = typeof(GoogleMapMarketGate).Assembly.Location;
+var hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(dll)));
+Check(hash == Convert.ToHexString(SHA256.HashData(File.ReadAllBytes("src/Kafe2.Web/bin/Release/net10.0/Kafe2.Web.dll"))), "Release mismatch");
+Console.WriteLine("Normal Release SHA256 " + hash);
+if(args is ["--03b-templates"]){await Step03B.Templates(); return;}
+var name = "Kafe2_Demo_" + Guid.NewGuid().ToString("N")[..12];
+Console.WriteLine("Fresh LocalDB " + name);
+var seed = new ProcessStartInfo("dotnet") {UseShellExecute=false,CreateNoWindow=true};
+seed.ArgumentList.Add("tools/Kafe2.Demo/bin/Release/net10.0/Kafe2.Demo.dll");
+seed.ArgumentList.Add("--seed-only");
+seed.Environment["KAFE2_DEMO_DATABASE"]=name;
+using var setup=Process.Start(seed)!;
+await setup.WaitForExitAsync();
+Check(setup.ExitCode == 0,"Catalog seeding failed");
+var connection = $@"Server=(localdb)\MSSQLLocalDB;Database={name};Integrated Security=true;TrustServerCertificate=true";
+var options=new DbContextOptionsBuilder<KafeDbContext>().UseSqlServer(connection).Options;
+var protector=new EphemeralDataProtectionProvider();
+var sender=new TestSender();
+var otpKey=RandomNumberGenerator.GetBytes(32);
+var identityKey=RandomNumberGenerator.GetBytes(32);
+await using var db = new KafeDbContext(options);
+try
+{
+    Check(await db.Cities.AnyAsync(c=>c.Name=="بوشهر نمونه"),"Catalog fixture missing");
+    var hasher=new PasswordHasher<KafeUser>();
+    var names=new[]{"admin","marketer","owner"};
+    var accounts=names.Select(path=>new Actor(path,Guid.NewGuid(),Guid.NewGuid().ToString("N").ToUpperInvariant(),
+        Convert.ToHexString(RandomNumberGenerator.GetBytes(24)),RandomNumberGenerator.GetBytes(20))).ToArray();
+    var city=new City { Id=Guid.NewGuid(),Name="Synthetic-"+Guid.NewGuid().ToString("N") };
+    var business=new Business { Id=Guid.NewGuid(),OwnerId=accounts[2].Id,Type=VenueType.Cafe };
+    var ownBranch = new Branch {Id=Guid.NewGuid(),BusinessId=business.Id,CityId=city.Id,
+        Name="Port Cafe",OwnerAcceptance=ReviewState.Accepted};
+    var foreignOwner = new KafeUser {Id=Guid.NewGuid()};
+    var foreignBusiness = new Business {Id=Guid.NewGuid(),OwnerId=foreignOwner.Id,Type=VenueType.Cafe};
+    var foreignBranch = new Branch {Id=Guid.NewGuid(),BusinessId=foreignBusiness.Id,CityId=city.Id,
+        Name="Harbor Cafe",OwnerAcceptance=ReviewState.Accepted};
+    db.AddRange(city,business,ownBranch,foreignOwner,foreignBusiness,foreignBranch);
+    foreach (var a in accounts)
+    {
+        var u=new KafeUser { Id=a.Id, UserName=a.Login, NormalizedUserName=a.Login, TwoFactorEnabled=true,
+            SecurityStamp=Guid.NewGuid().ToString("N") };
+        u.PasswordHash=hasher.HashPassword(u,a.Password);
+        db.Add(u);
+    }
+    await db.SaveChangesAsync();
+    foreach (var (a,key) in new[]{ (accounts[0],"Branch.Admission"),(accounts[1],"Branch.RegisterMarketer") })
+    {
+        var role=new IdentityRole<Guid> { Id=Guid.NewGuid() };
+        if(!await db.Set<Permission>().AsNoTracking().AnyAsync(p=>p.Key==key)) db.Add(new Permission{Key=key});
+        db.AddRange(role,new RolePermission { RoleId=role.Id,PermissionKey=key },
+            new ScopedRoleAssignment {Id=Guid.NewGuid(),RoleId=role.Id,UserId=a.Id,CityId=city.Id});
+    }
+    await db.SaveChangesAsync();
+    foreach (var a in accounts)
+    {
+        var value=OrganizationSessions.ProtectProvisionedSecret(protector,a.Id,a.Secret);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT dbo.OrganizationMfa(UserId,ProtectedSecret,LastCounter,FailedCount)
+            VALUES ({a.Id},{value},-1,0)
+            """);
+    }
+
+    await using var auth = new NormalFactory(connection,protector,sender,otpKey,identityKey);
+    if(args is ["--03e"])
+    {
+        await Invitation03E.Verify(()=>new NormalFactory(connection,protector,sender,otpKey,identityKey),
+            db,accounts[1],city.Id,ownBranch.Id,CurrentCode);
+        await using var legacy = new NormalFactory(connection,protector,sender,otpKey,identityKey);
+        await Step03E.Verify(auth,legacy,accounts[2],ownBranch,foreignBranch,CurrentCode);
+        return;
+    }
+    if(args is ["--03b"])
+    {
+        var output=Directory.CreateDirectory("artifacts/ui13-step03-b-"+Guid.NewGuid().ToString("N")[..8]);
+        Console.WriteLine(output.FullName);
+        await Step03B.Verify(auth,db,accounts,CurrentCode,output.FullName);
+        return;
+    }
+    var failures=0;
+    foreach (var role in new[]{"admin","marketer","owner","customer"})
+    {
+        try
+        {
+            using var client=auth.CreateClient(new WebApplicationFactoryClientOptions {
+                BaseAddress=new Uri("https://localhost"),AllowAutoRedirect=false,HandleCookies=true});
+            client.DefaultRequestHeaders.Add("Origin","https://localhost");
+            var customer=role=="customer";
+            var path=customer?"/login":$"/{role}/login";
+            var area=customer?"/ui13/customer":"/ui13/organization/"+(role=="admin"?"manager":role);
+            var page=await client.GetStringAsync(path);
+            Check(page.Contains(customer?"ui13-customer.js":"ui13-organization.js"),"inactive page");
+            Check((await client.GetAsync(area+"/sessions")).StatusCode==HttpStatusCode.Unauthorized,"initial state");
+            HttpResponseMessage login;
+            if(customer)
+            {
+                var mobile=TestSender.Mobile;
+                var challenge=await client.PostAsJsonAsync(area+"/challenge",new {mobile});
+                Check(challenge.StatusCode==HttpStatusCode.OK,"challenge "+challenge.StatusCode);
+                var id=(await challenge.Content.ReadFromJsonAsync<Dictionary<string,Guid>>())!["challengeId"];
+                Check(sender.Id==id && sender.Code!=null,"delivery mismatch");
+                login=await client.PostAsJsonAsync(area+"/signin",new {challengeId=id,mobile,code=sender.Code});
+            }
+            else
+            {
+                var actor=accounts.Single(a=>a.Path==role);
+                login=await client.PostAsJsonAsync(area+"/signin",new {actor.Login,actor.Password,code=CurrentCode(actor.Secret)});
+            }
+            Check(login.StatusCode==HttpStatusCode.NoContent,"signin "+login.StatusCode);
+            var cookie=login.Headers.GetValues("Set-Cookie").Single();
+            Check(cookie.Contains("secure",StringComparison.OrdinalIgnoreCase)&&cookie.Contains("httponly",StringComparison.OrdinalIgnoreCase),"cookie flags");
+            var sessions=await client.GetAsync(area+"/sessions");
+            Check(sessions.StatusCode==HttpStatusCode.OK && (await sessions.Content.ReadAsStringAsync()).Contains("\"isCurrent\":true"),"current session "+sessions.StatusCode);
+            var logout=await client.PostAsJsonAsync(area+"/signout",new {});
+            Check(logout.StatusCode==HttpStatusCode.NoContent,"logout "+logout.StatusCode);
+            Check((await client.GetAsync(area+"/sessions")).StatusCode==HttpStatusCode.Unauthorized,"signed out");
+            await using var verify = new KafeDbContext(options);
+            var token=cookie.Split(';')[0].Split('=',2)[1];
+            if(customer)
+                Check(await new CustomerSessions(verify,TimeProvider.System,new CustomerOtpCodes(verify,TimeProvider.System,sender,otpKey),identityKey).AuthenticateAsync(token,default)==null,"revocation");
+            else
+                Check(await new OrganizationSessions(verify,TimeProvider.System,protector,hasher).AuthenticateAsync(token,default)==null,"revocation");
+            Console.WriteLine($"PASS in-process HTTPS {path}: anonymous 401, signin 204, current session 200, signout 204, anonymous 401, revoked in store");
+        }
+        catch(Exception e){Console.WriteLine($"FAIL {role} {e.GetType().Name} "+(e is CheckFailed?e.Message:"")); failures++;}
+    }
+    await using var guest = new NormalFactory(connection,protector,sender,otpKey,identityKey);
+    guest.UseKestrel(k=>k.Listen(IPAddress.Loopback,0));
+    using var web=guest.CreateClient();
+    var origin=web.BaseAddress!;
+    Check(origin.IsLoopback && origin.Scheme=="http","guest loopback");
+    var runner=new ProcessStartInfo("node"){RedirectStandardOutput=true,RedirectStandardError=true,UseShellExecute=false,CreateNoWindow=true};
+    runner.ArgumentList.Add("tests/Kafe2.Step03A/guest.cjs");
+    runner.ArgumentList.Add(origin.GetLeftPart(UriPartial.Authority));
+    using var node=Process.Start(runner)!;
+    var stdout=node.StandardOutput.ReadToEndAsync();
+    var stderr=node.StandardError.ReadToEndAsync();
+    await node.WaitForExitAsync();
+    Console.Write(await stdout);
+    Console.Write(await stderr);
+    Check(node.ExitCode==0 && failures==0,"incomplete tests");
+}
+finally
+{
+    await db.Database.EnsureDeletedAsync();
+    Console.WriteLine("Removed this run's generated LocalDB");
+}
+static void Check(bool pass,string message){if(!pass)throw new CheckFailed(message);}
+static string CurrentCode(byte[] secret)
+{
+    Span<byte> data=stackalloc byte[8];
+    BinaryPrimitives.WriteInt64BigEndian(data,DateTimeOffset.UtcNow.ToUnixTimeSeconds()/30);
+    var hash=HMACSHA1.HashData(secret,data);
+    var offset=hash[^1]&15;
+    var code=(BinaryPrimitives.ReadUInt32BigEndian(hash.AsSpan(offset,4))&0x7fffffff)%1000000;
+    CryptographicOperations.ZeroMemory(hash);
+    return code.ToString("D6",System.Globalization.CultureInfo.InvariantCulture);
+}
+sealed record Actor(string Path,Guid Id,string Login,string Password,byte[] Secret);
+
+sealed class CheckFailed(string message):Exception(message);
+sealed class TestSender:ICustomerCodeSender
+{
+    public const string Mobile="+12025550179";
+    public string? Code;
+    public Guid Id;
+    public Task SendAsync(Guid deliveryId,string destination,string code,CancellationToken ct)
+    {
+        if(destination!=Mobile)throw new InvalidOperationException();
+        Id=deliveryId;Code=code;
+        return Task.CompletedTask;
+    }
+}
+sealed class NormalFactory(string connection,IDataProtectionProvider protector,TestSender sender,byte[] otp,byte[] identity)
+    :WebApplicationFactory<GoogleMapMarketGate>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Production").UseContentRoot(Path.GetFullPath("src/Kafe2.Web"));
+        builder.ConfigureLogging(l=>l.ClearProviders());
+        builder.ConfigureServices(s=>{
+            s.AddDbContext<KafeDbContext>(o=>o.UseSqlServer(connection));
+            s.AddSingleton(protector);
+            s.AddSingleton(TimeProvider.System);
+            s.AddScoped<IPasswordHasher<KafeUser>,PasswordHasher<KafeUser>>();
+            s.AddScoped<OrganizationSessions>();
+            s.AddSingleton<ICustomerCodeSender>(sender);
+            s.AddScoped<CustomerOtpCodes>(p=>new(p.GetRequiredService<KafeDbContext>(),TimeProvider.System,sender,otp));
+            s.AddScoped<CustomerSessions>(p=>new(p.GetRequiredService<KafeDbContext>(),TimeProvider.System,p.GetRequiredService<CustomerOtpCodes>(),identity));
+        });
+    }
+}

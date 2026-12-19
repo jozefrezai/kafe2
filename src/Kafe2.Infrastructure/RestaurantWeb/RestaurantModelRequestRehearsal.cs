@@ -11,7 +11,7 @@ public static class RestaurantModelRequestRehearsal
         int reservedTotalTokens)
     {
         var canonical=RestaurantModelRoutingCatalog.Plan(plan.Draft);
-        if(canonical is null || !string.Equals(canonical.Address.AbsoluteUri,plan.Address.OriginalString,StringComparison.Ordinal) ||
+        if(canonical is null || plan.Address is not {IsAbsoluteUri:true} || !string.Equals(canonical.Address.AbsoluteUri,plan.Address.OriginalString,StringComparison.Ordinal) ||
             plan.Draft.BranchId!=branchId || plan.Draft.Purpose!=purpose || plan.Draft.PromptRevisionId!=promptRevisionId ||
             !ValidText(approvedFixturePrompt,4096) || !ValidText(fixtureInput,2048) ||
             outputTokenLimit is <1 or >512 || reservedTotalTokens is <2 or >65536 ||
@@ -31,7 +31,14 @@ public static class RestaurantModelRequestRehearsal
         });
     }
 
-    private static bool ValidText(string text,int maxBytes) =>
-        !string.IsNullOrWhiteSpace(text) && Encoding.UTF8.GetByteCount(text)<=maxBytes &&
-        !text.Any(c=>char.IsControl(c) && c is not ('\n' or '\r' or '\t'));
+    internal static bool ValidText(string? text,int maxBytes)
+    {
+        if(string.IsNullOrWhiteSpace(text) || text.Length>maxBytes ||
+            text.Any(c=>char.IsControl(c) && c is not ('\n' or '\r' or '\t')))
+            return false;
+        try { return StrictUtf8.GetByteCount(text)<=maxBytes; }
+        catch(EncoderFallbackException) { return false; }
+    }
+
+    private static readonly UTF8Encoding StrictUtf8=new(false,true);
 }

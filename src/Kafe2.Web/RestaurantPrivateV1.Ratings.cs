@@ -8,9 +8,9 @@ namespace Kafe2.Web.Api;
 
 public static partial class RestaurantPrivateV1
 {
-    private static void MapRatings(WebApplication app,RouteGroupBuilder routes,Func<HttpContext,Guid> customer)
+    private static void MapRatings(WebApplication app,RouteGroupBuilder routes,Func<HttpContext,Guid> customer,bool mapPublic)
     {
-        app.MapGet("/api/v1/branches/{branchId}/rating",async (string branchId,HttpContext http,
+        if(mapPublic) app.MapGet("/api/v1/branches/{branchId}/rating",async (string branchId,HttpContext http,
             KafeDbContext db,TimeProvider clock,CancellationToken ct)=>{
             http.Response.Headers.CacheControl="no-store";
             if(!Equals(http.Connection.RemoteIpAddress,IPAddress.Loopback)||http.Request.Host.Host!="127.0.0.1")

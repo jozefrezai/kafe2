@@ -12,7 +12,7 @@ public sealed record CheckoutItem(Guid VariantId, int Quantity, IReadOnlyList<Gu
 public sealed record CheckoutStartRequest(Guid RequestKey, Guid BranchId, Guid OfferId, Guid? SelectedSeatId,
     DateTimeOffset StartsUtc, int Guests, PurchaseKind Kind, long PrepaidCreditRial,
     IReadOnlyList<CheckoutItem>? Items, long WalletRequestedRial);
-public enum CheckoutStartOutcome { Started, Replayed, ChangedRequest, Invalid, OfferUnavailable, CapacityUnavailable, WalletInsufficient, FinanceSetupMissing }
+public enum CheckoutStartOutcome { Started, Replayed, ChangedRequest, Invalid, OfferUnavailable, CapacityUnavailable, WalletInsufficient, FinanceSetupMissing, ReviewedPriceChanged, ReviewExpired }
 public sealed record CheckoutStarted(CheckoutStartOutcome Outcome, Guid? BookingId = null, Guid? PaymentId = null,
     Guid? SeatId = null, long TotalRial = 0, long GatewayRial = 0);
 
@@ -29,6 +29,19 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
     public Task<CheckoutStarted> StartAsync(Guid authenticatedCustomer, CheckoutStartRequest input, CancellationToken ct = default)
         => StartCoreAsync(authenticatedCustomer, input, null, ct);
 
+    // Callers verify the protected review before invoking this overload. No gateway call is made.
+    public Task<CheckoutStarted> StartReviewedCreditAsync(Guid authenticatedCustomer, CheckoutStartRequest input,
+        long reviewedTotalRial, DateTimeOffset expiresUtc, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (input.Kind != PurchaseKind.PrepaidCredit || input.WalletRequestedRial != 0 ||
+            reviewedTotalRial <= 0 || reviewedTotalRial > input.PrepaidCreditRial || expiresUtc.Offset != TimeSpan.Zero)
+            return Task.FromResult(Invalid);
+        return StartCoreAsync(authenticatedCustomer,input,null,ct,review:new(reviewedTotalRial,expiresUtc));
+    }
+
+    private sealed record QuoteReview(long TotalRial, DateTimeOffset ExpiresUtc);
+
     // Invite acceptance is an explicit action, not an optional field on the original checkout endpoint.
     public Task<CheckoutStarted> StartWaitInvitationAsync(Guid authenticatedCustomer, Guid invitationId, CheckoutStartRequest input,
         CancellationToken ct = default) => invitationId == Guid.Empty
@@ -38,7 +51,8 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
         CancellationToken ct=default) => directHoldId==Guid.Empty
             ? Task.FromResult(Invalid) : StartCoreAsync(authenticatedCustomer,input,null,ct,directHoldId);
 
-    private async Task<CheckoutStarted> StartCoreAsync(Guid authenticatedCustomer, CheckoutStartRequest input, Guid? invitationId, CancellationToken ct, Guid? directHoldId = null)
+    private async Task<CheckoutStarted> StartCoreAsync(Guid authenticatedCustomer, CheckoutStartRequest input, Guid? invitationId, CancellationToken ct,
+        Guid? directHoldId = null, QuoteReview? review = null)
     {
         if (db.Database.CurrentTransaction is not null || db.ChangeTracker.Entries().Any())
             throw new InvalidOperationException("Use a fresh context for checkout.");
@@ -74,11 +88,16 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
         if(directHoldId is Guid fingerprintHold)
             fingerprint=Convert.ToHexString(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(
                 $"direct-hold:{fingerprintHold:N}:{fingerprint}")));
+        if (review is not null)
+            fingerprint = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+                new { Fingerprint = fingerprint, ReviewTotalRial = review.TotalRial, ReviewExpiresTicks = review.ExpiresUtc.UtcTicks })));
         var now = clock.GetUtcNow();
+        if (review is not null && review.ExpiresUtc<=now) return new(CheckoutStartOutcome.ReviewExpired);
 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         if (!await LockAsync("SELECT Id FROM dbo.AspNetUsers WITH (UPDLOCK,HOLDLOCK) WHERE Id=@id;", authenticatedCustomer, ct))
             return Invalid;
+        if (review is not null && review.ExpiresUtc<=clock.GetUtcNow()) return new(CheckoutStartOutcome.ReviewExpired);
         var prior = await (from p in db.Set<PurchasePayment>().AsNoTracking()
                           join o in db.Set<Purchase>().AsNoTracking() on p.PurchaseId equals o.Id
                           join b in db.Bookings.AsNoTracking() on o.BookingId equals b.Id
@@ -210,6 +229,8 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
         if (quote.Any(x => x.PrepMinutes > (input.StartsUtc - now).TotalMinutes)) return Invalid;
         var total = PriceAndRefundPolicy.ApplyDiscount(nominal, offer.DiscountBasisPoints);
         if (total <= 0 || input.WalletRequestedRial > total) return Invalid;
+        // The offer row was locked above. A new total never silently substitutes for the reviewed amount.
+        if (review is not null && review.TotalRial!=total) return new(CheckoutStartOutcome.ReviewedPriceChanged);
         var hours = await db.Set<OperatingHours>().AsNoTracking().Where(h => h.BranchId == input.BranchId).ToListAsync(ct);
 
         var seats = await db.SeatResources.AsNoTracking().Where(s => s.BranchId == input.BranchId &&
@@ -274,6 +295,7 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
             holdUntil = acceptedHold.HoldExpiresUtc!.Value;
             if(holdUntil<=clock.GetUtcNow()) return new(CheckoutStartOutcome.CapacityUnavailable);
         }
+        if (review is not null && review.ExpiresUtc<=clock.GetUtcNow()) return new(CheckoutStartOutcome.ReviewExpired);
         var booking = acceptedHold ?? new Booking { Id = Guid.NewGuid(), BranchId = input.BranchId, SeatResourceId = seat.Id, CustomerId = authenticatedCustomer,
             PartySize = input.Guests, StartsUtc = input.StartsUtc, VisitEndsUtc = visitEnd, BlocksUntilUtc = blockedUntil,
             HoldExpiresUtc = holdUntil, State = BookingState.Held };

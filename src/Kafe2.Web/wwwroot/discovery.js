@@ -4,12 +4,12 @@ const fa = new Intl.NumberFormat("fa-IR");
 const loc = {center:[28.968,50.84],north:[28.978,50.838],coast:[28.968,50.825]};
 const svg = "http://www.w3.org/2000/svg";
 const g = by("markers"), results = by("results"), panel = by("panel"), status = by("status");
-let selected = null, chosen = null, origin = null, nonce = 0, detailNonce = 0;
+let selected = null, chosen = null, origin = null, nonce = 0, detailNonce = 0, visitDay = "";
 let auth = false, challenge = null, challengeAccount = null, attempt = null, purchaseToken = null, sessionLoaded = false;
 let timer = null, expiresAt = 0, pendingPayment=null, walletOnly=false;
 const previewApi = "/api/discovery/preview";
 
-let bookingView="current", recentBookingId=null, accountTarget=null, customerReadRevision=0;
+let bookingView="current", recentBookingId=null, accountTarget=null, customerReadRevision=0, customerSessionEpoch=0;
 const bookingDate=new Intl.DateTimeFormat("fa-IR",{timeZone:"Asia/Tehran",year:"numeric",month:"long",day:"numeric",hour:"2-digit",minute:"2-digit"});
 function showBookings(mode){
     bookingView=mode==="history"?"history":"current";
@@ -34,14 +34,23 @@ function scrollBookings(id){
 for(const name of ["current","history"])by("booking-tab-"+name).addEventListener("click",()=>showBookings(name));
 
 function setSession(yes) {
-    auth=!!yes; by("purchase-auth").hidden=auth; by("start-auth").hidden=auth; by("start-purchase").hidden=!auth;
+    const next=!!yes;
+    if(auth!==next)customerSessionEpoch++;
+    auth=next; by("purchase-auth").hidden=auth; by("start-auth").hidden=auth; by("start-purchase").hidden=!auth;
     by("end-session").hidden=!auth;
     by("customer-panel").hidden=!auth;by("favorite-action").hidden=!auth;
     by("accept-transfer").hidden=!auth;by("account-choice").disabled=auth;by("wallet-use").hidden=!auth;
     if(auth){by("test-code-group").hidden=true;}
     else {
-        customerReadRevision++;recentBookingId=null;by("receipt-bookings").hidden=true;for(const id of ["booking-list-current","booking-list-history","my-favorites","my-tickets","my-devices"])by(id).replaceChildren();by("display-name").value="";
-        by("my-wallet").textContent="";by("customer-status").textContent="";favoriteBranchIds=new Set();by("wallet-request").value="0";by("wallet-request").max="0";by("wallet-limit").textContent="";
+        customerReadRevision++;
+        by("customer-panel").open=false;
+        showBookings("current");
+        for(const id of ["booking-list-current","booking-list-history","my-favorites","my-tickets","my-devices"])by(id).replaceChildren();
+        for(const id of ["display-name","ticket-subject","ticket-message","transfer-code","device-label","test-code"])by(id).value="";
+        by("my-wallet").textContent="";by("customer-status").textContent="";favoriteBranchIds=new Set();
+        by("wallet-request").value="0";by("wallet-request").max="0";by("wallet-limit").textContent="";
+        challenge=null;challengeAccount=null;by("test-code-group").hidden=true;by("test-auth-status").textContent="";
+        resetPayment();
     }
 }
 let favoriteBranchIds=new Set();
@@ -97,9 +106,9 @@ async function refreshCustomer(){
             by("customer-status").textContent="کد حضور فقط برای استفاده در این دمو: "+r.pin;
             actions.querySelector(".visit-qr")?.remove();
             const card=el("div","","visit-qr"), image=document.createElement("img");
-            image.src="data:image/png;base64,"+r.qrPng;image.width=168;image.height=168;image.alt="کد QR حضور آزمایشی";
+            image.src="data:image/png;base64,"+r.qrPng;image.width=168;image.height=168;image.alt="کد QR حضور";
             const text=document.createElement("input");text.value=r.qr;text.readOnly=true;text.dir="ltr";
-            text.setAttribute("aria-label","متن QR آزمایشی برای کافه‌دار");
+            text.setAttribute("aria-label","متن QR برای کافه‌دار");
             card.append(image,text);actions.append(card);
         });
         if(o.state==="Confirmed"){
@@ -111,7 +120,7 @@ async function refreshCustomer(){
             const offerFlag=el("label"," استفاده از پیشنهاد فعال جدید");
             const useNew=document.createElement("input");useNew.type="checkbox";offerFlag.prepend(useNew);
             actions.append(clock,offerFlag);
-            action("تغییر ساعت آزمایشی",async()=>{
+            action("تغییر ساعت رزرو",async()=>{
                 if(!clock.value)throw new Error("ساعت جدید را وارد کنید.");
                 const r=await request("/change-time",{requestId:crypto.randomUUID(),bookingId:o.bookingId,time:clock.value,
                     useCurrentOffer:useNew.checked});
@@ -128,13 +137,13 @@ async function refreshCustomer(){
                             const x=await request("/confirm-change-time",{bookingId:o.bookingId,requestId:r.requestId,
                                 differenceRial:r.differenceRial,bank});
                             if(x.pending){
-                                const pay=el("button","پرداخت ساختگی اختلاف","secondary");pay.type="button";box.append(pay);
+                                const pay=el("button","تأیید اختلاف بدون کسر مبلغ","secondary");pay.type="button";box.append(pay);
                                 pay.addEventListener("click",async()=>{
                                     pay.disabled=true;
                                     try{
                                         const y=await request("/change-time-receipt",{attemptId:x.attemptId});
                                         await refreshCustomer();by("customer-status").textContent=y.moved?
-                                            "اختلاف ساختگی پرداخت و ساعت جدید ثبت شد.":"رسید آزمایشی قبلاً بررسی شده بود.";
+                                            "اختلاف بدون کسر مبلغ تأیید شد و ساعت رزرو تغییر کرد.":"رسید قبلاً بررسی شده بود.";
                                     }catch(e){by("customer-status").textContent=e.message;pay.disabled=false;}
                                 });
                             }else{
@@ -143,12 +152,12 @@ async function refreshCustomer(){
                         }catch(e){by("customer-status").textContent=e.message;control.disabled=false;}
                     });
                 };
-                choice(r.differenceRial<0?"تأیید برگشت و تغییر ساعت":"تسویهٔ اختلاف با کیف پول نمونه",false);
-                if(r.differenceRial>0)choice("آغاز پرداخت ساختگی اختلاف",true);
+                choice(r.differenceRial<0?"تأیید برگشت و تغییر ساعت":"تسویهٔ اختلاف با کیف پول",false);
+                if(r.differenceRial>0)choice("ادامهٔ تسویهٔ اختلاف",true);
                 actions.append(box);
             });
-            const destination=el("select","");destination.setAttribute("aria-label","حساب نمونهٔ گیرنده");
-            for(const i of [1,2]){const opt=el("option","گیرنده: مشتری نمونه "+fa.format(i));opt.value=String(i);destination.append(opt);}
+            const destination=el("select","");destination.setAttribute("aria-label","حساب گیرنده");
+            for(const i of [1,2]){const opt=el("option","گیرنده: مشتری "+fa.format(i));opt.value=String(i);destination.append(opt);}
             destination.value=by("account-choice").value==="1"?"2":"1";actions.append(destination);
             action("ساخت دعوت انتقال",async()=>{
                 const r=await request("/transfer-request",{bookingId:o.bookingId,account:Number(destination.value)});
@@ -157,17 +166,17 @@ async function refreshCustomer(){
                 actions.append(invitation);invitation.select();by("customer-status").textContent="شناسهٔ دعوت را کپی کنید و در حساب مقصد، پذیرش انتقال را بزنید.";
             });
             let asked=false;
-            action("لغو رزرو آزمایشی",async()=>{
+            action("لغو رزرو",async()=>{
                 if(!asked){
                     asked=true;by("customer-status").textContent="برای لغو قطعی، همین دکمه را دوباره بزنید. مبلغ برگشت تابع ساعت لغو است.";return;
                 }
                 const r=await request("/cancel",{bookingId:o.bookingId});
-                await refreshCustomer();by("customer-status").textContent="لغو شد. برگشت به کیف پول آزمایشی: "+fa.format(r.walletRial/10)+" تومان.";
+                await refreshCustomer();by("customer-status").textContent="لغو شد. برگشت به کیف پول: "+fa.format(r.walletRial/10)+" تومان.";
             });
         }
         if(o.state==="NoShow"){
             const claim=document.createElement("input");claim.maxLength=500;claim.placeholder="دلیل درخواست برگشت";actions.append(claim);
-            action("درخواست برگشت آزمایشی",async()=>{
+            action("درخواست بازگشت وجه",async()=>{
                 if(!claim.value.trim())throw new Error("دلیل را وارد کنید.");
                 await request("/no-show-refund",{bookingId:o.bookingId,reason:claim.value});
                 by("customer-status").textContent="درخواست به بررسی مدیر رفت؛ وجهی خودکار برنگشت.";
@@ -187,29 +196,29 @@ async function refreshCustomer(){
             const extra=document.createElement("input");extra.type="number";extra.min="1";extra.max="100000";extra.step="1";
             extra.placeholder="مبلغ افزایش به تومان";extra.setAttribute("aria-label","مبلغ افزایش سفارش");
             actions.append(extra);
-            action("آغاز افزایش خرید آزمایشی",async()=>{
+            action("ادامهٔ افزایش خرید",async()=>{
                 if(!extra.value||!extra.checkValidity())throw new Error("مبلغ اضافه را به تومان وارد کنید.");
                 const r=await request("/increase",{requestId:crypto.randomUUID(),purchaseId:o.purchaseId,nominalRial:Number(extra.value)*10});
                 const ready=el("div","مبلغ اضافه پس از تخفیف: "+fa.format(r.amountRial/10)+" تومان");
-                const pay=el("button","پرداخت ساختگی افزایش","secondary");pay.type="button";ready.append(pay);actions.append(ready);
+                const pay=el("button","تأیید افزایش بدون کسر مبلغ","secondary");pay.type="button";ready.append(pay);actions.append(ready);
                 pay.addEventListener("click",async()=>{
                     pay.disabled=true;
                     try{
                         await request("/increase-receipt",{paymentId:r.paymentId,attemptId:r.attemptId});
-                        await refreshCustomer();by("customer-status").textContent="افزایش آزمایشی به سفارش اضافه شد؛ کافه‌دار فقط مطلع شد.";
+                        await refreshCustomer();by("customer-status").textContent="افزایش خرید به سفارش اضافه شد؛ کافه‌دار فقط مطلع شد.";
                     }catch(e){by("customer-status").textContent=e.message;pay.disabled=false;}
                 });
             });
         }
         if(o.invoice){
-            actions.append(el("small","فاکتور نمونه · "+fa.format(o.invoice.nominalRial/10)+" تومان"+
+            actions.append(el("small","فاکتور · "+fa.format(o.invoice.nominalRial/10)+" تومان"+
                 (o.invoice.state==="Accepted"?" · تأیید شده":o.invoice.state==="Disputed"?" · در بررسی اعتراض":"")));
             if(o.invoice.state==="Issued"){
                 action("تأیید فاکتور",async()=>{
                     await request("/invoice",{purchaseId:o.purchaseId,invoiceId:o.invoice.id,accept:true});
                     await refreshCustomer();by("customer-status").textContent="فاکتور تأیید شد.";
                 });
-                const reason=document.createElement("input");reason.maxLength=300;reason.placeholder="دلیل اعتراض آزمایشی";
+                const reason=document.createElement("input");reason.maxLength=300;reason.placeholder="دلیل اعتراض";
                 reason.setAttribute("aria-label","دلیل اعتراض به فاکتور");
                 actions.append(reason);
                 action("ثبت اعتراض",async()=>{
@@ -230,7 +239,7 @@ async function refreshCustomer(){
     favoriteBranchIds=new Set(r.favorites.map(x=>x.id));updateFavoriteLabel();
     by("my-favorites").replaceChildren(...(r.favorites.length?r.favorites.map(x=>el("li",x.name)):[el("li","هنوز کافه‌ای ذخیره نشده.")]));
     const balance=Math.floor((r.wallet?.availableRial??0)/10);
-    by("my-wallet").textContent=fa.format(balance)+" تومان قابل استفاده (نمونه)";
+    by("my-wallet").textContent=fa.format(balance)+" تومان قابل استفاده";
     by("wallet-request").max=String(balance);
     by("wallet-limit").textContent="اعتبار قابل استفاده: "+fa.format(balance)+" تومان";
     by("my-tickets").replaceChildren(...(r.tickets.length?r.tickets.map(x=>el("li",x.subject)):[el("li","تیکتی ثبت نشده.")]));
@@ -245,13 +254,13 @@ asyncButton("favorite-action",async()=>{
 },"customer-status");
 asyncButton("save-profile",async()=>{
     await request("/profile",{displayName:by("display-name").value});
-    await refreshCustomer();by("customer-status").textContent="نام نمایشی نمونه ذخیره شد.";
+    await refreshCustomer();by("customer-status").textContent="نام نمایشی ذخیره شد.";
 },"customer-status");
 asyncButton("send-ticket",async()=>{
     await request("/ticket",{requestId:crypto.randomUUID(),subject:by("ticket-subject").value,
         message:by("ticket-message").value});
     by("ticket-subject").value="";by("ticket-message").value="";
-    await refreshCustomer();by("customer-status").textContent="تیکت آزمایشی ثبت شد.";
+    await refreshCustomer();by("customer-status").textContent="درخواست پشتیبانی ثبت شد.";
 },"customer-status");
 
 function showReservationTerms(quote){
@@ -288,11 +297,14 @@ function resetPayment() {
 async function request(path, body) {
     const opts=body===undefined?{cache:"no-store"}:{cache:"no-store",method:"POST",
         headers:{"Content-Type":"application/json"},body:JSON.stringify(body)};
+    const epoch=customerSessionEpoch;
     const reply=await fetch(previewApi+path,opts);
+    if(epoch!==customerSessionEpoch)throw new Error("نشست تغییر کرده است. دوباره تلاش کنید.");
     if(reply.status===401){setSession(false);throw new Error("برای ادامه وارد شوید.");}
-    if(reply.status===404)throw new Error("این کار فقط در نسخهٔ آزمایشی فعال است.");
+    if(reply.status===404)throw new Error("این امکان در این نسخه فعال نیست.");
     const data=await reply.json();
-    if(!reply.ok)throw new Error(data.message||"عملیات آزمایشی انجام نشد.");
+    if(epoch!==customerSessionEpoch)throw new Error("نشست تغییر کرده است. دوباره تلاش کنید.");
+    if(!reply.ok)throw new Error(data.message||"عملیات انجام نشد.");
     return data;
 }
 function asyncButton(id, run, errorTarget="test-receipt") {
@@ -304,11 +316,11 @@ function asyncButton(id, run, errorTarget="test-receipt") {
 }
 asyncButton("start-auth",async()=>{
     const r=await request("/challenge",{account:Number(by("account-choice").value)});challenge=r.challenge;challengeAccount=r.account;
-    by("test-auth-status").textContent="پیامک واقعی ارسال نشد. کد نمونه: "+r.sampleCode;
+    by("test-auth-status").textContent="پیامک ارسال نشد. کد ورود: "+r.sampleCode;
     by("test-code-group").hidden=false;by("test-code").focus();
 },"test-auth-status");
 asyncButton("verify-code",async()=>{
-    if(!challenge)throw new Error("ابتدا کد نمونه دریافت کنید.");
+    if(!challenge)throw new Error("ابتدا کد ورود دریافت کنید.");
     const code=by("test-code").value.trim().replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776))
         .replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632));
     const r=await request("/signin",{challenge,code,account:challengeAccount,deviceLabel:by("device-label").value});
@@ -326,12 +338,12 @@ asyncButton("start-purchase",async()=>{
         walletRial:Number(fromWallet.value||0)*10});
     attempt=r.attemptId;pendingPayment=r.paymentId;walletOnly=r.gatewayRial===0;
     by("payment-options").hidden=false;by("simulation-options").hidden=walletOnly;
-    by("confirm-payment").textContent=walletOnly?"تأیید پرداخت از کیف پول نمونه":"اجرای پرداخت ساختگی";
+    by("confirm-payment").textContent=walletOnly?"تأیید از اعتبار پیش‌نمایش":"تأیید بدون کسر مبلغ";
     clearInterval(timer);
     expiresAt=performance.now()+r.remainingSeconds*1000;
     const countdown=()=>{
         const seconds=Math.max(0,Math.ceil((expiresAt-performance.now())/1000));
-        by("hold-timer").textContent="زمان باقی‌ماندهٔ آزمایشی: "+"\u2066"+fa.format(Math.floor(seconds/60))+":"+String(seconds%60).padStart(2,"0").replace(/\d/g,d=>fa.format(Number(d)))+"\u2069";
+        by("hold-timer").textContent="زمان باقی‌مانده: "+"\u2066"+fa.format(Math.floor(seconds/60))+":"+String(seconds%60).padStart(2,"0").replace(/\d/g,d=>fa.format(Number(d)))+"\u2069";
         if(!seconds){
             clearInterval(timer);timer=null;by("payment-options").hidden=true;attempt=null;
             by("test-receipt").textContent="نگه‌داشت پایان یافت. پرداخت انجام نشد.";
@@ -344,25 +356,25 @@ asyncButton("start-purchase",async()=>{
         fa.format(r.walletRial/10)+" تومان · درگاه: "+fa.format(r.gatewayRial/10)+" تومان.";
 });
 asyncButton("confirm-payment",async()=>{
-    if(!walletOnly&&!attempt||walletOnly&&!pendingPayment)throw new Error("ابتدا خرید آزمایشی را آغاز کنید.");
+    if(!walletOnly&&!attempt||walletOnly&&!pendingPayment)throw new Error("ابتدا خرید را آغاز کنید.");
     if(expiresAt<=performance.now())throw new Error("مهلت نگه‌داشت به پایان رسیده؛ پرداخت انجام نشد.");
     const r=walletOnly?await request("/wallet-receipt",{paymentId:pendingPayment}):
         await request("/receipt",{attemptId:attempt,simulation:by("simulation").value});
     if(r.pending){by("test-receipt").textContent=r.message;return;}
-    if(!r.confirmed)throw new Error("رزرو آزمایشی قطعی نشد.");
+    if(!r.confirmed)throw new Error("رزرو قطعی نشد.");
     by("payment-options").hidden=true;by("start-purchase").hidden=true;clearInterval(timer);timer=null;await refreshCustomer();
     recentBookingId=r.bookingId;by("receipt-bookings").hidden=false;
-    by("test-receipt").textContent="رزرو آزمایشی قطعی شد. مبلغ: "+fa.format(r.amountRial/10)+
+    by("test-receipt").textContent="رزرو قطعی شد. مبلغ: "+fa.format(r.amountRial/10)+
         " تومان. هیچ پولی پرداخت نشد. شناسه: "+r.bookingId;
 });
 asyncButton("end-session",async()=>{
     await request("/logout",{});setSession(false);resetPayment();challenge=null;challengeAccount=null;
-    by("test-code-group").hidden=true;by("test-code").value="";by("test-auth-status").textContent="از حساب آزمایشی خارج شدید.";
+    by("test-code-group").hidden=true;by("test-code").value="";by("test-auth-status").textContent="از حساب خارج شدید.";
 },"test-auth-status");
 asyncButton("accept-transfer-btn",async()=>{
     const r=await request("/transfer-accept",{transferId:by("transfer-code").value.trim()});
     by("transfer-code").value="";await refreshCustomer();
-    by("test-auth-status").textContent=r.pin?"انتقال آزمایشی پذیرفته شد. کد ورود تازه: "+r.pin:"انتقال قبلاً پذیرفته شده است.";
+    by("test-auth-status").textContent=r.pin?"انتقال پذیرفته شد. کد ورود تازه: "+r.pin:"انتقال قبلاً پذیرفته شده است.";
 },"test-auth-status");
 for(const id of ["slot-select","order-mode","wallet-request"])by(id).addEventListener("change",resetPayment);
 by("party").addEventListener("change", () => {partyUi();if(chosen) branchDetail(chosen);});
@@ -412,14 +424,70 @@ function syncSlotUi(){
         slot.setAttribute("aria-pressed",String(slot.dataset.startsUtc===value));
     }
 }
-by("slot-select").addEventListener("change",syncSlotUi);
+let guideContext=null, guideRequest=null;
+function resetGuide(dropContext=false){
+    guideRequest?.abort();guideRequest=null;
+    by("guide-status").textContent="";by("guide-results").replaceChildren();
+    by("guide-submit").disabled=false;
+    if(dropContext){
+        guideContext=null;by("purchase-guide").hidden=true;by("purchase-guide").open=false;
+        by("guide-phrase").value="";
+    }
+}
+by("slot-select").addEventListener("change",()=>{syncSlotUi();resetGuide();});
+by("guide-phrase").addEventListener("input",()=>resetGuide());
+by("guide-form").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const context=guideContext, slot=by("slot-select").value, phi=by("guide-phrase").value.trim();
+    if(!context||context.call!==detailNonce||!chosen||!phi||phi.length>120)return;
+    const message=by("guide-status");
+    if(!slot||!Number.isFinite(Date.parse(slot))){message.textContent="ابتدا یک سانس انتخاب کن.";return;}
+    resetGuide();
+    const controller=new AbortController();guideRequest=controller;
+    const stillCurrent=()=>guideRequest===controller&&context.call===detailNonce&&slot===by("slot-select").value;
+    by("guide-submit").disabled=true;
+    message.textContent="در حال بررسی ظرفیت و قیمت…";
+    try{
+        const opts={cache:"no-store",credentials:"omit",signal:controller.signal};
+        const locationReply=await fetch("/api/v1/branches/"+encodeURIComponent(chosen.branchId),opts);
+        if(!stillCurrent())return;
+        if(!locationReply.ok)throw Error();
+        const {cityId}=await locationReply.json();
+        if(!stillCurrent())return;
+        if(typeof cityId!=="string")throw Error();
+        const reply=await fetch("/api/v1/search/purchase-guidance",{...opts,method:"POST",
+            headers:{"Content-Type":"application/json"},body:JSON.stringify({phrase:phi,cityId,
+                localDate:context.date,startsUtc:new Date(slot).toISOString(),preferredCreditRial:3000000})});
+        if(!stillCurrent())return;
+        if(reply.status===429){message.textContent="درخواست‌ها زیاد است. چند ثانیهٔ دیگر دوباره امتحان کن.";return;}
+        if(!reply.ok)throw Error();
+        const data=await reply.json();
+        if(!stillCurrent())return;
+        if(!["options","clarify","nothing_verified"].includes(data.state)||typeof data.nextStep!=="string")throw Error();
+        message.textContent=data.nextStep;
+        if(data.state!=="options"||!Array.isArray(data.offers))return;
+        for(const offer of data.offers.slice(0,6)){
+            if(typeof offer.branchName!=="string"||!Number.isSafeInteger(offer.indicativeRial)||offer.indicativeRial<0||
+               !Number.isInteger(offer.discountBasisPoints)||offer.discountBasisPoints<1000||offer.discountBasisPoints>=10000)continue;
+            const row=el("li","","guide-option");
+            row.append(el("strong",offer.branchName),el("small",fa.format(offer.discountBasisPoints/100)+"٪ تخفیف · برآورد "+fa.format(offer.indicativeRial/10)+" تومان"));
+            const listed=mapOfferList.find(o=>o.branchId===offer.branchId&&o.offerId===offer.offerId);
+            if(listed){
+                const open=el("button","دیدن کافه","secondary");open.type="button";
+                open.addEventListener("click",()=>highlight(listed,true));row.append(open);
+            }
+            by("guide-results").append(row);
+        }
+    }catch{if(stillCurrent())message.textContent="راهنمای خرید فعلاً در دسترس نیست. انتخاب شما تغییر نکرد.";}
+    finally{if(guideRequest===controller){guideRequest=null;by("guide-submit").disabled=false;}}
+});
 function drawSlots(slots){
     const list=by("branch-slots"), select=by("slot-select");
     const prompt=el("option","یک سانس انتخاب کن");prompt.value="";prompt.disabled=true;prompt.selected=true;
     select.replaceChildren(prompt);list.replaceChildren();
     by("slot-status").textContent="";
     if(!slots.length){
-        list.append(el("li","برای این تعداد نفر میز آزادی در بازهٔ نمونه نیست.","empty-slots"));
+        list.append(el("li","برای این تعداد نفر میز آزادی در بازهٔ انتخاب‌شده نیست.","empty-slots"));
         return;
     }
     for(const s of slots){
@@ -439,34 +507,56 @@ function drawSlots(slots){
     }
 }
 
+const visitDateFormat=new Intl.DateTimeFormat("fa-IR-u-ca-persian",{timeZone:"Asia/Tehran",weekday:"long",year:"numeric",month:"long",day:"numeric"});
+function drawVisitDays(data){
+    const select=by("visit-day"), field=by("visit-day-field"), dates=[];
+    const first=Date.parse(data.firstDate+"T12:00:00Z"), last=Date.parse(data.lastDate+"T12:00:00Z");
+    if(!Number.isFinite(first)||!Number.isFinite(last)||last<first||last-first>6*86400000){field.hidden=true;return;}
+    for(let n=first;n<=last;n+=86400000){
+        const utc=new Date(n), option=el("option",(n===first?"امروز · ":"")+visitDateFormat.format(utc));
+        option.value=utc.toISOString().slice(0,10);
+        dates.push(option);
+    }
+    const selectedDay=visitDay||data.date;
+    if(select.options.length!==dates.length||dates.some((o,i)=>select.options[i].value!==o.value))select.replaceChildren(...dates);
+    select.value=selectedDay;
+    field.hidden=false;
+}
+by("visit-day").addEventListener("change",()=>{if(chosen){visitDay=by("visit-day").value;branchDetail(chosen);}});
+by("branch-retry").addEventListener("click",()=>{if(chosen)branchDetail(chosen);});
 async function branchDetail(offer) {
     const call=++detailNonce, box=by("branch-details");
     box.hidden=false;by("branch-title").textContent=offer.branchName;by("public-stars").textContent="";
-    resetPayment();by("test-purchase").hidden=true;
+    resetPayment();resetGuide(true);by("test-purchase").hidden=true;
+    by("branch-retry").hidden=true;
     by("branch-app").textContent="در حال گرفتن ظرفیت و منو…";
     by("branch-slots").replaceChildren();by("branch-menu").replaceChildren();by("slot-status").textContent="";by("slot-select").replaceChildren();
     try {
         const response=await fetch("/api/discovery/branch/"+encodeURIComponent(offer.branchId)+"?"+
-            new URLSearchParams({offerId:offer.offerId,party:by("party").value}),{cache:"no-store"});
+            new URLSearchParams({offerId:offer.offerId,party:by("party").value,...(visitDay?{date:visitDay}:{})}),{cache:"no-store"});
         if(!response.ok)throw new Error();
         const data=await response.json();if(call!==detailNonce)return;
         request("/stars/"+encodeURIComponent(offer.branchId)).then(r=>{
             if(call===detailNonce)by("public-stars").textContent=r.count?
                 fa.format(Number(r.average.toFixed(1)))+" از ۵ · "+fa.format(r.count)+" امتیاز":"هنوز امتیازی ثبت نشده.";
         }).catch(()=>{});
-        by("branch-app").textContent="ظرفیت نمایش‌داده‌شده آزمایشی است و رزرو را قطعی نمی‌کند.";
+        by("branch-app").textContent="انتخاب زمان به‌تنهایی رزرو را قطعی نمی‌کند.";
         const slots=data.slots??[];
+        drawVisitDays(data);
         drawSlots(slots);
+        if(data.preview&&slots.length&&typeof data.date==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(data.date)){
+            guideContext={call,date:data.date};by("purchase-guide").hidden=false;
+        }
         by("branch-menu").append(el("li",data.menu.length?(venuePin(offer).kind==="restaurant"?"منوی رستوران:":"منوی کافه:"):"برای این شعبه هنوز منو ثبت نشده."));
-        const credit=el("option","اعتبار ۳۰۰٬۰۰۰ تومانی (نمونه)");credit.value="credit";
+        const credit=el("option","اعتبار ۳۰۰٬۰۰۰ تومانی ");credit.value="credit";
         by("order-mode").replaceChildren(credit,...data.menu.filter(x=>x.inStock).map(x=>{
             const o=el("option","پیش‌سفارش: "+x.name);o.value=x.variantId;return o;
         }));
         by("test-purchase").hidden=!data.preview||slots.length===0;
-        if(!by("test-purchase").hidden)request("/session").then(r=>{if(call===detailNonce){setSession(r.signedIn);if(r.signedIn)refreshCustomer().catch(()=>{});}}).catch(()=>{});
+        if(!by("test-purchase").hidden)request("/session").then(r=>{if(call===detailNonce){if(auth!==!!r.signedIn)setSession(r.signedIn);if(r.signedIn)refreshCustomer().catch(()=>{});}}).catch(()=>{});
         for(const x of data.menu)by("branch-menu").append(el("li",x.name+(x.size?" · "+x.size:"")+
             " · "+fa.format(x.priceRial/10)+" تومان"+(x.inStock?"":" (ناموجود)")));
-    }catch{if(call===detailNonce)by("branch-app").textContent="جزئیات شعبه فعلاً در دسترس نیست.";}
+    }catch{if(call===detailNonce){by("branch-app").textContent="جزئیات شعبه فعلاً در دسترس نیست.";by("branch-retry").hidden=false;}}
 }
 by("filters").addEventListener("submit", e => { e.preventDefault(); render(); });
 function searchClearVisibility(){by("clear-search").hidden=!by("query").value;}
@@ -490,6 +580,7 @@ const linkFor = offer => {
     return url.href;
 };
 function highlight(offer, openPanel) {
+    if(chosen?.offerId!==offer.offerId){visitDay="";by("visit-day-field").hidden=true;}
     selected = offer.branchId; chosen = offer; panel.dataset.view="detail"; panel.open=true; collapseDesktop(false); by("branch-address").textContent=offer.address; branchDetail(offer);
     for (const marker of g.children) marker.classList.toggle("active", marker.dataset.id === selected);
     for (const card of results.children) card.classList.toggle("active", card.dataset.id === selected);
@@ -523,10 +614,10 @@ async function render() {
         if(!data.preview)by("account-access").hidden=true;
         mapOfferList=venueFilter?data.offers.filter(o=>String(o.venueType)===venueFilter):data.offers;
         if(data.preview&&!sessionLoaded){
-            sessionLoaded=true;request("/session").then(r=>{setSession(r.signedIn);if(r.signedIn)refreshCustomer().catch(()=>{});}).catch(()=>{sessionLoaded=false;});
+            sessionLoaded=true;request("/session").then(r=>{if(auth!==!!r.signedIn)setSession(r.signedIn);if(r.signedIn)refreshCustomer().catch(()=>{});}).catch(()=>{sessionLoaded=false;});
         }
         results.replaceChildren();g.replaceChildren();by("route").hidden=true;
-        detailNonce++; chosen=null; delete panel.dataset.view; by("branch-details").hidden=true;
+        detailNonce++; chosen=null; resetGuide(true); delete panel.dataset.view; by("branch-details").hidden=true;
         by("count").textContent=fa.format(mapOfferList.length);
         status.textContent=mapOfferList.length ? "کارت یا نشان را انتخاب کنید." :
             data.preview ? "کافه‌ای با این جست‌وجو پیدا نشد." : "هنوز فهرست این محیط پیکربندی نشده است.";
@@ -713,7 +804,7 @@ function collapseDesktop(collapse){
 panelControl.addEventListener("click",()=>collapseDesktop(!discoveryLayout.classList.contains("panel-collapsed")));
 mobile.addEventListener("change",()=>{collapseDesktop(false);panel.open=!mobile.matches;});
 function clearBranch(){
-    const previous=selected;selected=null;chosen=null;detailNonce++;
+    const previous=selected;selected=null;chosen=null;visitDay="";by("visit-day-field").hidden=true;detailNonce++;resetGuide(true);
     delete panel.dataset.view;by("branch-details").hidden=true;by("route").hidden=true;
     for(const node of [...g.children,...results.children])node.classList.remove("active");
     window.KafeOpenMap?.select(null);return previous;

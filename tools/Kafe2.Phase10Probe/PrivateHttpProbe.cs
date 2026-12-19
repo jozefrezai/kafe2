@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 
 internal static class PrivateHttpProbe
 {
-    internal static async Task Run(string connection, TimeProvider clock, Guid holder, Guid activeInvitation, Guid offerId)
+    internal static async Task Run(string connection, TimeProvider clock, Guid holder, Guid activeInvitation, Guid offerId, bool operationalDraftOnly)
     {
         // Recreate only the already verified test clone configuration. Hidden, ephemeral network listener.
         var cfg = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(connection);
@@ -55,6 +55,7 @@ internal static class PrivateHttpProbe
         b.Services.AddScoped<RestaurantWaitInvitationInbox>(p => new(p.GetRequiredService<KafeRestaurantWebDbContext>(),clock));
         b.Services.AddScoped<RestaurantWaitInvitationCheckout>(p => new(p.GetRequiredService<KafeDbContext>(),clock));
         await using var app = b.Build();
+        CatalogGuidanceV1.MapLocal(app,clock);
         RestaurantPrivateV1.MapPreview(app,enableOwnerModelSettings:true);
         SandboxCustomerAuthV1.MapIsolatedProbe(app);
         await using var scope = app.Services.CreateAsyncScope();
@@ -73,7 +74,7 @@ internal static class PrivateHttpProbe
             Timeout = TimeSpan.FromSeconds(15)
         };
         async Task<(int Code,string Body,bool NoStore)> Req(HttpMethod method,string path,string? token=null,
-            string? json=null,Guid? key=null)
+            string? json=null,Guid? key=null,HttpClient? target=null)
         {
             using var req = new HttpRequestMessage(method,path.StartsWith("/",StringComparison.Ordinal) ? "/api/v1"+path : "/api/v1/me/"+path);
             if (token is not null) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -81,7 +82,8 @@ internal static class PrivateHttpProbe
             req.Headers.TryAddWithoutValidation("X-Customer-Id",holder.ToString());
             if (key.HasValue) req.Headers.TryAddWithoutValidation("Idempotency-Key",key.Value.ToString());
             if (json is not null) req.Content=new StringContent(json,Encoding.UTF8,"application/json");
-            using var reply=await client.SendAsync(req);
+            if(target is not null)req.Headers.TryAddWithoutValidation("Origin",target.BaseAddress!.GetLeftPart(UriPartial.Authority));
+            using var reply=await (target??client).SendAsync(req);
             return ((int)reply.StatusCode,await reply.Content.ReadAsStringAsync(),reply.Headers.CacheControl?.NoStore==true);
         }
 
@@ -114,6 +116,36 @@ internal static class PrivateHttpProbe
         var intentJson=GuidanceBody(guidanceCity,"برای ۲ نفر تا ۷۰۰٬۰۰۰ تومان");
         var beforeGuidance=await core.Set<Kafe2.Domain.Trading.Purchase>().CountAsync();
         var beforeGuidancePayments=await core.Set<Kafe2.Domain.Trading.PurchasePayment>().CountAsync();
+        const string publicGuide="/search/purchase-guidance";
+        var anonymousGuide=await Req(HttpMethod.Post,publicGuide,json:intentJson);
+        using var anonymousDoc=JsonDocument.Parse(anonymousGuide.Body);
+        Check(anonymousGuide is {Code:200,NoStore:true} &&
+            anonymousDoc.RootElement.GetProperty("state").GetString()=="options" &&
+            anonymousDoc.RootElement.GetProperty("offers").EnumerateArray().Any(x=>
+                x.GetProperty("offerId").GetGuid()==offerId && x.GetProperty("indicativeRial").GetInt64()==6400000),
+            "anonymous read-only guide returns a server-verified public offer and price without opening a session");
+        Check((await Req(HttpMethod.Post,publicGuide+"?x=1",json:intentJson)).Code==400 &&
+            (await Req(HttpMethod.Post,publicGuide,json:intentJson[..^1]+",\"payableRial\":1}")).Code==400 &&
+            (await Req(HttpMethod.Post,publicGuide,json:intentJson[..^1]+",\"phrase\":\"duplicate\"}")).Code==400 &&
+            (await Req(HttpMethod.Post,publicGuide,json:intentJson.Replace("8000000","1000000001",StringComparison.Ordinal))).Code==400,
+            "public guide rejects query data, duplicate and unlisted fields, and credit outside bounds");
+        var constructed=GuidanceBody(guidanceCity,new string('X',1));
+        var malformed=constructed.Replace("\"X\"","\"\\uD800\"",StringComparison.Ordinal);
+        Check(malformed!=constructed &&
+            (await Req(HttpMethod.Post,publicGuide,json:malformed)) is {Code:400,NoStore:true} &&
+            (await Req(HttpMethod.Post,publicGuide,json:"{"+new string(' ',1536)+"}")) is {Code:400,NoStore:true},
+            "public guide refuses an unpaired Unicode surrogate and oversized JSON");
+        var ambiguous=await Req(HttpMethod.Post,publicGuide,json:GuidanceBody(guidanceCity,"fixture command: do not execute"));
+        var outside=await Req(HttpMethod.Post,publicGuide,json:GuidanceBody(Guid.NewGuid(),"\u0628\u0631\u0627\u06cc \u06f2 \u0646\u0641\u0631 \u062a\u0627 \u06f7\u06f0\u06f0\u066c\u06f0\u06f0\u06f0 \u062a\u0648\u0645\u0627\u0646"));
+        using var ad=JsonDocument.Parse(ambiguous.Body);
+        using var od=JsonDocument.Parse(outside.Body);
+        Check(ambiguous.Code==200 && ad.RootElement.GetProperty("state").GetString()=="clarify" &&
+            ad.RootElement.GetProperty("offers").GetArrayLength()==0 && outside.Code==200 &&
+            od.RootElement.GetProperty("state").GetString()=="nothing_verified" &&
+            await core.Set<Kafe2.Domain.Trading.Purchase>().CountAsync()==beforeGuidance &&
+            await core.Set<Kafe2.Domain.Trading.PurchasePayment>().CountAsync()==beforeGuidancePayments,
+            "anonymous natural guidance never treats free text as a command or changes records");
+
         Check((await Req(HttpMethod.Post,guidancePath,json:intentJson)) is {Code:401,NoStore:true} &&
               (await Req(HttpMethod.Post,guidancePath,holderToken,intentJson[..^1]+",\"payableRial\":1}")).Code==400 &&
               (await Req(HttpMethod.Post,guidancePath,holderToken,intentJson[..^1]+",\"phrase\":\"duplicate\"}")).Code==400,
@@ -470,7 +502,7 @@ internal static class PrivateHttpProbe
                 INSERT dbo.OrganizationMfa(UserId,ProtectedSecret,LastCounter,FailedCount)
                 VALUES({staffId},{protectedMfa},-1,0);
                 INSERT dbo.OrganizationSessions(Id,UserId,TokenHash,SecurityStamp,IssuedUtc,ExpiresUtc)
-                VALUES({Guid.NewGuid()},{staffId},{hash},{stamp},{now},{now.AddDays(1)});
+                VALUES({Guid.NewGuid()},{staffId},{hash},{stamp},{now},{(operationalDraftOnly && DateTimeOffset.UtcNow > now ? DateTimeOffset.UtcNow : now).AddDays(1)});
                 """);
             return raw;
         }
@@ -511,6 +543,93 @@ internal static class PrivateHttpProbe
                 fields.GetProperty("mode").GetString()=="synthetic_only" &&
                 (await Req(HttpMethod.Get,routePath,otherStaff)).Code==404,
                 "private settings return only the current owner-scoped synthetic metadata without a secret");
+            Check((await Req(HttpMethod.Get,routePath+"?extra=1",branchStaff)) is {Code:400,NoStore:true} &&
+                (await Req(HttpMethod.Put,routePath,branchStaff,ModelSettings(2,new string('x',769)))) is {Code:400,NoStore:true},
+                "owner model settings reject an unexpected query and over-limit body without caching");
+            var availabilityPath=routePath+"/providers";
+            var availability=await Req(HttpMethod.Get,availabilityPath,branchStaff);
+            using(var status=JsonDocument.Parse(availability.Body))
+            {
+                var providers=status.RootElement.GetProperty("providers").EnumerateArray().ToArray();
+                Check(availability is {Code:200,NoStore:true} &&
+                    status.RootElement.EnumerateObject().Count()==2 &&
+                    providers.Select(x=>x.GetProperty("code").GetString()).SequenceEqual(
+                        ["openai","gemini","cloudflare-workers-ai","nvidia","openrouter","ollama"]) &&
+                    providers.All(x=>x.EnumerateObject().Count()==3&&!x.GetProperty("liveEnabled").GetBoolean()) &&
+                    providers.Take(5).All(x=>x.GetProperty("state").GetString()=="live_unverified") &&
+                    providers.Last().GetProperty("state").GetString()=="synthetic_only",
+                    "owner sees explicit availability for all six model targets with live disabled and no credential metadata");
+            }
+            Check((await Req(HttpMethod.Get,availabilityPath,otherStaff)) is {Code:404,NoStore:true} &&
+                (await Req(HttpMethod.Get,availabilityPath)) is {Code:401,NoStore:true} &&
+                (await Req(HttpMethod.Get,availabilityPath+"?activate=1",branchStaff)) is {Code:400,NoStore:true} &&
+                (await Req(HttpMethod.Get,availabilityPath.Replace("/support/","/owner-draft/"),branchStaff)) is {Code:404,NoStore:true},
+                "provider availability is limited to the configured purpose and authorized branch owner");
+            // Durable history must stay in a separate clone from downgrade verification.
+            if(operationalDraftOnly)
+            {
+                using var main=await MainOperationalModelHost.StartAsync(cfg.InitialCatalog);
+                Task<(int Code,string Body,bool NoStore)> InMain(HttpMethod method,string path,string? token=null,string? body=null)
+                    =>Req(method,path,token,body,target:main.Client);
+                var pendingPath=routePath+"/operational/openai";
+                var draftBody=JsonSerializer.Serialize(new{expectedRevision=0,model="fixture-only",promptRevisionId=apiPrompt,
+                    priority=3,dailyUnits=90,dailyRial=10,monthlyRial=20,perCallRial=5});
+                Check((await InMain(HttpMethod.Put,pendingPath,otherStaff,draftBody)).Code==404 &&
+                    (await InMain(HttpMethod.Get,pendingPath)).Code==401 &&
+                    (await InMain(HttpMethod.Put,pendingPath,branchStaff,draftBody[..^1]+",\"liveEnabled\":true}")).Code==400,
+                    "operational drafts reject another owner, anonymous access and client live-enablement");
+                Check((await InMain(HttpMethod.Put,pendingPath,branchStaff,draftBody)) is {Code:204,NoStore:true} &&
+                    (await InMain(HttpMethod.Put,pendingPath,branchStaff,draftBody)).Code==409,
+                    "owner registers a pending provider revision but stale submission cannot append another");
+                var pending=await InMain(HttpMethod.Get,pendingPath,branchStaff);
+                var verifiedFixture=await InMain(HttpMethod.Post,pendingPath+"/rehearse",branchStaff,"""{"expectedRevision":1}""");
+                var staleFixture=await InMain(HttpMethod.Post,pendingPath+"/rehearse",branchStaff,"""{"expectedRevision":2}""");
+                Check(pending is {Code:200,NoStore:true} && pending.Body.Contains("live_unverified") &&
+                    !pending.Body.Contains("slotId") && !pending.Body.Contains("envelope") &&
+                    verifiedFixture is {Code:200,NoStore:true} && verifiedFixture.Body.Contains("compatible") &&
+                    verifiedFixture.Body.Contains("\"liveEnabled\":false") && staleFixture.Code==409,
+                    "owner can rehearse exact pending version without secrets or a live receipt and stale rehearsal conflicts");
+                var routeRows=await core.Database.SqlQuery<int>($"""
+                    SELECT COUNT(*) AS [Value] FROM v3.OperationalModelRoutes
+                    WHERE BranchId={org.BranchId} AND Purpose=2 AND Provider=1 AND Revision=1 AND State=1 AND
+                        Envelope IS NULL AND VerifiedUtc IS NULL AND ValidUntilUtc IS NULL
+                    """).ToListAsync();
+                Check(routeRows.Single()==1,"rehearsal does not add a credential, live approval or dispatchable revision");
+                foreach(var provider in new[]{"gemini","cloudflare-workers-ai","nvidia","openrouter"})
+                {
+                    var path=routePath+"/operational/"+provider;
+                    var json=provider=="cloudflare-workers-ai"
+                        ?draftBody[..^1]+",\"cloudflareAccount\":\"00000000000000000000000000000000\"}"
+                        :draftBody;
+                    var saved=await InMain(HttpMethod.Put,path,branchStaff,json);
+                    var reply=await InMain(HttpMethod.Post,path+"/rehearse",branchStaff,"""{"expectedRevision":1}""");
+                    using var fixture=JsonDocument.Parse(reply.Body);
+                    Check(saved is {Code:204,NoStore:true} && reply is {Code:200,NoStore:true} &&
+                        fixture.RootElement.GetProperty("rehearsal").GetString()=="compatible" &&
+                        fixture.RootElement.GetProperty("state").GetString()=="live_unverified" &&
+                        !fixture.RootElement.GetProperty("liveEnabled").GetBoolean(),
+                        $"main host stages and rehearses {provider} without live access");
+                }
+                Check((await InMain(HttpMethod.Put,routePath+"/operational/ollama",branchStaff,draftBody)).Code==400,
+                    "main host refuses to configure Ollama as an operational remote provider");
+            }
+            var decisions=new List<(int Code,string Body,bool NoStore)>();
+            for(var i=0;i<24;i++) decisions.Add(await Req(HttpMethod.Put,routePath,branchStaff,payload));
+            Check(decisions.Any(x=>x.Code==409) && decisions.Any(x=>x.Code==429) &&
+                decisions.All(x=>x.Code is 409 or 429 && x.NoStore) &&
+                (await Req(HttpMethod.Get,routePath,branchStaff)) is {Code:429,NoStore:true} &&
+                (await Req(HttpMethod.Get,routePath,otherStaff)) is {Code:404,NoStore:true},
+                "stale writes share an owner-only rate budget without blocking a second account");
+            await using(var auditScope=app.Services.CreateAsyncScope())
+            {
+                var auditDb=auditScope.ServiceProvider.GetRequiredService<KafeRestaurantWebDbContext>();
+                var persisted=await auditDb.Database.SqlQuery<int>($"""
+                    SELECT COUNT(*) AS [Value] FROM v3.ModelProviderRevisions
+                    WHERE BranchId={org.BranchId} AND Purpose=2 AND PromptVersionId={apiPrompt}
+                    """).SingleAsync();
+                Check(persisted==2,
+                    "malformed and throttled writes leave exactly the two approved synthetic revisions");
+            }
         }
         finally
         {
@@ -644,6 +763,138 @@ internal static class PrivateHttpProbe
         Check(protectedTexts.Count==2 && protectedTexts.All(x=>!Encoding.UTF8.GetString(x).Contains("Synthetic")) &&
             contents.Messages?.Count==2 && contents.Messages.Any(x=>x.Text==memo),
             "stored support bytes are not plaintext and the existing authorized support reader can decrypt them");
+        if(!operationalDraftOnly)
+        {
+            // Extend only the independent fixture's seeded offer and ticket lifetimes. Main web keeps its real wall clock.
+            var liveClock=TimeProvider.System;
+            var liveNow=liveClock.GetUtcNow();
+            var localDay=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(liveNow,
+                TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran")).DateTime);
+            var first=localDay.AddDays(2);
+            var last=localDay.AddDays(10);
+            var priorOffer=await core.Set<Kafe2.Domain.Trading.BranchOffer>().AsNoTracking().SingleAsync(o=>o.Id==offerId);
+            try
+            {
+                await core.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE dbo.BranchOffers SET FirstLocalDate={first},LastLocalDate={last} WHERE Id={offerId};
+                    UPDATE dbo.CustomerSessions SET ExpiresUtc={liveNow.AddHours(1)}
+                    WHERE TokenHash IN (
+                        {Convert.ToHexString(SHA256.HashData(Convert.FromHexString(holderToken)))},
+                        {Convert.ToHexString(SHA256.HashData(Convert.FromHexString(accessToken!)))});
+                    """);
+                var grid=new AvailabilityGridReader(core,liveClock);
+                AvailableReservationSlot? available=null;
+                for(var day=first;day<=last && available is null;day=day.AddDays(1))
+                    available=(await grid.ReadAsync(branchId,offerId,day,2))?.Slots.FirstOrDefault();
+                Check(available is not null,"main finance scenario has a real reservable future slot in the isolated fixture");
+                using var mainFinance=await MainOperationalModelHost.StartAsync(cfg.InitialCatalog);
+                Task<(int Code,string Body,bool NoStore)> InMain(HttpMethod method,string path,string? token=null,
+                    string? body=null,Guid? key=null)=>Req(method,path,token,body,key,mainFinance.Client);
+                var mainInvoice=await InMain(HttpMethod.Get,invoicePath,holderToken);
+                Check(mainInvoice is {Code:200,NoStore:true} &&
+                    (await InMain(HttpMethod.Get,invoicePath,accessToken)) is {Code:404,NoStore:true} &&
+                    JsonDocument.Parse(mainInvoice.Body).RootElement.GetProperty("nominalRial").GetInt64()==correctedRial,
+                    "main receipts surface returns the latest server-issued invoice only to its payer");
+                var mainRating=await InMain(HttpMethod.Post,"/ratings",holderToken,rateBody,ratingKey);
+                var mainAggregate=await InMain(HttpMethod.Get,$"/branches/{org.BranchId:D}/rating");
+                Check(mainRating is {Code:201,NoStore:true} && mainRating.Body==rate.Body &&
+                    mainAggregate.Code==200 && !mainAggregate.Body.Contains("Synthetic private comment"),
+                    "main repeats private rating safely and its public aggregate omits the comment");
+                var mainTicketKey=Guid.NewGuid();
+                var mainTicket=await InMain(HttpMethod.Post,tickets,holderToken,ticketBody,mainTicketKey);
+                var mainTicketRepeat=await InMain(HttpMethod.Post,tickets,holderToken,ticketBody,mainTicketKey);
+                using var mainTicketDto=JsonDocument.Parse(mainTicket.Body);
+                var mainThread=mainTicketDto.RootElement.GetProperty("id").GetGuid();
+                var mainReply=$"{tickets}/{mainThread:D}/messages";
+                Check(mainTicket is {Code:201,NoStore:true} && mainTicketRepeat.Body==mainTicket.Body &&
+                    !mainTicket.Body.Contains(memo) &&
+                    (await InMain(HttpMethod.Get,tickets,accessToken)).Body.Contains("\"items\":[]") &&
+                    (await InMain(HttpMethod.Post,mainReply,accessToken,follow,Guid.NewGuid())).Code==404 &&
+                    (await InMain(HttpMethod.Post,mainReply,holderToken,follow,Guid.NewGuid())).Code==204,
+                    "main accepts only owner ticket replies, hides private bodies and avoids duplicate tickets");
+                var holdWithWallClock=JsonSerializer.Serialize(new{branchId,offerId,startsUtc=available!.StartsUtc.ToUniversalTime(),party=2});
+                var newHold=await InMain(HttpMethod.Post,"/reservations",accessToken,holdWithWallClock,Guid.NewGuid());
+                Check(newHold.Code==201,$"main web creates a fresh synthetic reservation ({newHold.Code})");
+                using var webHoldDto=JsonDocument.Parse(newHold.Body);
+                var webHold=webHoldDto.RootElement.GetProperty("id").GetGuid();
+                var webOrder=await InMain(HttpMethod.Post,"/orders",accessToken,
+                    JsonSerializer.Serialize(new{reservationId=webHold,mode="credit",requestedCreditRial=8_000_000,walletUseRial=0}),Guid.NewGuid());
+                Check(webOrder.Code==201,$"main web creates a server-priced order for its reservation ({webOrder.Code})");
+                using var webOrderDto=JsonDocument.Parse(webOrder.Body);
+                var webOrderId=webOrderDto.RootElement.GetProperty("id").GetGuid();
+                var webPayBody=JsonSerializer.Serialize(new{orderId=webOrderId});
+                var webKey=Guid.NewGuid();
+                Check((await InMain(HttpMethod.Post,"/payments",holderToken,webPayBody,webKey)).Code==404 &&
+                    (await InMain(HttpMethod.Post,"/payments",accessToken,webPayBody[..^1]+",\"amountRial\":1}",webKey)).Code==400,
+                    "main payment rejects another customer and injected amount");
+                var webPays=await Task.WhenAll(InMain(HttpMethod.Post,"/payments",accessToken,webPayBody,webKey),
+                    InMain(HttpMethod.Post,"/payments",accessToken,webPayBody,webKey));
+                Check(webPays.All(p=>p is {Code:201,NoStore:true}) && webPays[0].Body==webPays[1].Body &&
+                    webPays[0].Body.Contains("\"redirectUrl\":null"),"main parallel payment replay returns one synthetic no-redirect attempt");
+                using var webPayment=JsonDocument.Parse(webPays[0].Body);
+                var webPaymentId=webPayment.RootElement.GetProperty("id").GetGuid();
+                var persistedAttempt=await core.Set<Kafe2.Domain.Trading.GatewayAttempt>().AsNoTracking()
+                    .SingleAsync(e=>e.PaymentId==webPaymentId);
+                var webPaymentPath=$"/payments/{webPaymentId:D}";
+                var webEngine=new CheckoutSandboxFlow(new ProbeCoreFactory(new DbContextOptionsBuilder<KafeDbContext>()
+                    .UseSqlServer(connection).Options),liveClock);
+                var receipts=await Task.WhenAll(
+                    webEngine.RespondAsync(actor!.CustomerId,persistedAttempt.Id,Kafe2.Application.Finance.BankReplyKind.Received),
+                    webEngine.RespondAsync(actor.CustomerId,persistedAttempt.Id,Kafe2.Application.Finance.BankReplyKind.Received));
+                Check(receipts.All(r=>r.Outcome==SandboxCheckoutOutcome.Reconciled) &&
+                    (await InMain(HttpMethod.Get,webPaymentPath,accessToken)).Body.Contains("\"status\":\"confirmed\"") &&
+                    await core.Set<Kafe2.Domain.Trading.LedgerDocument>().CountAsync(x=>x.EventKey=="checkout:initial:"+webPaymentId.ToString("N"))==1,
+                    "main reads confirmed payment after two trust-bound synthetic receipts and one journal document");
+                var issue=await InMain(HttpMethod.Post,$"/reservations/{webHold:D}/visit-credentials",accessToken,"{}");
+                Check(issue.Code==201,"main issues visit credentials after payment");
+                var webTransfer=$"/reservations/{webHold:D}/transfers";
+                var webTransferKey=Guid.NewGuid();
+                var transferPayload=JsonSerializer.Serialize(new{recipientPhone=transferRecipient});
+                var webRequests=await Task.WhenAll(InMain(HttpMethod.Post,webTransfer,accessToken,transferPayload,webTransferKey),
+                    InMain(HttpMethod.Post,webTransfer,accessToken,transferPayload,webTransferKey));
+                Check(webRequests.All(x=>x is {Code:200,NoStore:true}) && webRequests[0].Body==webRequests[1].Body &&
+                    await core.Set<Kafe2.Domain.Trading.BookingTransfer>().CountAsync(x=>x.BookingId==webHold)==1,
+                    "main two parallel transfer requests create one private invitation");
+                using var webPending=JsonDocument.Parse(webRequests[0].Body);
+                var webTransferId=webPending.RootElement.GetProperty("transferId").GetGuid();
+                var webAccept=$"/reservation-transfers/{webTransferId:D}/accept";
+                Check((await InMain(HttpMethod.Post,webAccept,accessToken,"{}",Guid.NewGuid())).Code==404 &&
+                    (await InMain(HttpMethod.Post,webAccept,holderToken,"{}",Guid.NewGuid())).Code==200 &&
+                    (await InMain(HttpMethod.Get,$"/reservations/{webHold:D}/check-in-code?kind=qr",accessToken)).Code==404 &&
+                    (await InMain(HttpMethod.Get,$"/reservations/{webHold:D}/check-in-code?kind=qr",holderToken)).Code==200 &&
+                    (await InMain(HttpMethod.Get,webPaymentPath,holderToken)).Code==404,
+                    "main transfer changes check-in guest, never payer ownership");
+                var returnRequest=await InMain(HttpMethod.Post,webTransfer,holderToken,
+                    JsonSerializer.Serialize(new{recipientPhone=transferDonor}),Guid.NewGuid());
+                using var returnDto=JsonDocument.Parse(returnRequest.Body);
+                var returnId=returnDto.RootElement.GetProperty("transferId").GetGuid();
+                Check((await InMain(HttpMethod.Post,$"/reservation-transfers/{returnId:D}/accept",accessToken,"{}",Guid.NewGuid())).Code==200,
+                    "main restores the original guest only after explicit transfer acceptance");
+                async Task<long> Wallet()
+                {
+                    using var balancesMain=JsonDocument.Parse((await InMain(HttpMethod.Get,"/me/wallet",accessToken)).Body);
+                    return balancesMain.RootElement.GetProperty("availableRial").GetInt64();
+                }
+                var beforeRefund=await Wallet();
+                var webCancel=$"/reservations/{webHold:D}/cancel";
+                var webCancelKey=Guid.NewGuid();
+                Check((await InMain(HttpMethod.Post,webCancel,holderToken,key:webCancelKey)).Code==404,"main denies foreign cancellation");
+                var cancellations=await Task.WhenAll(InMain(HttpMethod.Post,webCancel,accessToken,key:webCancelKey),
+                    InMain(HttpMethod.Post,webCancel,accessToken,key:webCancelKey));
+                Check(cancellations.All(x=>x is {Code:200,NoStore:true} && x.Body.Contains("\"status\":\"cancelled\"")) &&
+                    await Wallet()-beforeRefund==webOrderDto.RootElement.GetProperty("totalRial").GetInt64() &&
+                    await core.Set<Kafe2.Domain.Trading.LedgerDocument>().CountAsync(x=>x.EventKey=="reservation-terminal:0:"+webHold.ToString("N"))==1,
+                    "main repeated eligible paid cancellation refunds the full server price exactly once to wallet");
+            }
+            finally
+            {
+                await core.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE dbo.BranchOffers SET FirstLocalDate={priorOffer.FirstLocalDate},LastLocalDate={priorOffer.LastLocalDate}
+                    WHERE Id={offerId};
+                    """);
+            }
+        }
+
         var revoked=await Req(HttpMethod.Delete,"/auth/session",accessToken);
         Check(revoked is {Code:204,Body:"",NoStore:true} &&
             (await Req(HttpMethod.Delete,"/auth/session",accessToken)).Code==401 &&

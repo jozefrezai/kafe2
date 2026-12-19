@@ -11,6 +11,7 @@ namespace Kafe2.Infrastructure.Persistence;
 
 public enum CustomerSessionOutcome { Issued, VerificationFailed, AccountUnavailable }
 public sealed record CustomerSessionIssue(CustomerSessionOutcome Outcome, string? BearerToken, DateTimeOffset? ExpiresUtc);
+public sealed record CustomerSessionSummary(DateTimeOffset IssuedUtc, DateTimeOffset ExpiresUtc, bool IsCurrent);
 public sealed record CustomerSessionPrincipal(Guid CustomerId, DateTimeOffset ExpiresUtc)
 {
     // Consumers must never promote this principal to an organization user, even if a role is assigned later.
@@ -41,7 +42,7 @@ public sealed class CustomerSessions(KafeDbContext db, TimeProvider clock, Custo
         var user = await db.Users.SingleOrDefaultAsync(x => x.NormalizedUserName == normalizedName, cancellationToken);
         if (user is not null && (user.LockoutEnd > now || !user.PhoneNumberConfirmed ||
             !StringComparer.Ordinal.Equals(user.PhoneNumber, proof.Mobile) ||
-            await IsOrganizationalActorAsync(user.Id, cancellationToken)))
+            await IsOrganizationalActorAsync(db,user.Id, cancellationToken)))
             return new(CustomerSessionOutcome.AccountUnavailable, null, null);
         if (user is null)
         {
@@ -61,7 +62,11 @@ public sealed class CustomerSessions(KafeDbContext db, TimeProvider clock, Custo
         return new(CustomerSessionOutcome.Issued, token, expiry);
     }
 
-    public async Task<CustomerSessionPrincipal?> AuthenticateAsync(string? token, CancellationToken ct = default)
+    public Task<CustomerSessionPrincipal?> AuthenticateAsync(string? token, CancellationToken ct = default)
+        => AuthenticateStoredAsync(db,clock,token,ct);
+
+    public static async Task<CustomerSessionPrincipal?> AuthenticateStoredAsync(KafeDbContext db,TimeProvider clock,
+        string? token,CancellationToken ct=default)
     {
         if (!IsToken(token)) return null;
         var hash = TokenHash(token!);
@@ -73,10 +78,57 @@ public sealed class CustomerSessions(KafeDbContext db, TimeProvider clock, Custo
               AND u.PhoneNumberConfirmed=1 AND (u.LockoutEnd IS NULL OR u.LockoutEnd<={now})
             """).ToListAsync(ct);
         var candidate = rows.SingleOrDefault();
-        return candidate is not null && !await IsOrganizationalActorAsync(candidate.CustomerId, ct) ? candidate : null;
+        return candidate is not null && !await IsOrganizationalActorAsync(db,candidate.CustomerId, ct) ? candidate : null;
     }
 
-    public async Task<bool> RevokeAsync(string? token, CancellationToken ct = default)
+    public async Task<IReadOnlyList<CustomerSessionSummary>?> ListActiveAsync(string? current, CancellationToken ct = default)
+    {
+        if (await AuthenticateAsync(current, ct) is not { } principal) return null;
+        var digest=TokenHash(current!);
+        var now=clock.GetUtcNow();
+        return await db.Database.SqlQuery<CustomerSessionSummary>($"""
+            SELECT TOP (50) s.IssuedUtc,s.ExpiresUtc,CAST(CASE WHEN s.TokenHash={digest} THEN 1 ELSE 0 END AS bit) AS IsCurrent
+            FROM dbo.CustomerSessions s
+            WHERE s.UserId={principal.CustomerId} AND s.RevokedUtc IS NULL AND s.ExpiresUtc>{now}
+              AND EXISTS(SELECT 1 FROM dbo.CustomerSessions caller WHERE caller.UserId=s.UserId
+                  AND caller.TokenHash={digest} AND caller.RevokedUtc IS NULL AND caller.ExpiresUtc>{now})
+            ORDER BY CASE WHEN s.TokenHash={digest} THEN 0 ELSE 1 END,s.IssuedUtc DESC,s.Id
+            """).ToListAsync(ct);
+    }
+
+    // Revocation ends access without erasing the time of a successful sign-in.
+    public async Task<DateTimeOffset?> LastSuccessfulLoginAsync(string? current, CancellationToken ct = default)
+    {
+        if (await AuthenticateAsync(current, ct) is not { } principal) return null;
+        return await db.Database.SqlQuery<DateTimeOffset?>($"""
+            SELECT MAX(IssuedUtc) AS [Value] FROM dbo.CustomerSessions WHERE UserId={principal.CustomerId}
+            """).SingleAsync(ct);
+    }
+
+    public async Task<int?> RevokeOthersAsync(string? current, CancellationToken ct = default)
+    {
+        if (await AuthenticateAsync(current, ct) is not { } principal) return null;
+        var digest=TokenHash(current!);
+        var now=clock.GetUtcNow();
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        if (!await BookingAllocation.Lock(db, "AspNetUsers", principal.CustomerId, ct) ||
+            (await AuthenticateAsync(current, ct))?.CustomerId != principal.CustomerId) return null;
+        var changed = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE s SET RevokedUtc={now}
+            FROM dbo.CustomerSessions s JOIN dbo.AspNetUsers u ON u.Id=s.UserId
+            WHERE s.UserId={principal.CustomerId} AND s.TokenHash<>{digest} AND s.RevokedUtc IS NULL AND s.ExpiresUtc>{now}
+                AND u.PhoneNumberConfirmed=1 AND (u.LockoutEnd IS NULL OR u.LockoutEnd<={now})
+                AND EXISTS(SELECT 1 FROM dbo.CustomerSessions caller WHERE caller.UserId=s.UserId
+                    AND caller.TokenHash={digest} AND caller.RevokedUtc IS NULL AND caller.ExpiresUtc>{now});
+            """, ct);
+        await tx.CommitAsync(ct);
+        return changed;
+    }
+
+    public Task<bool> RevokeAsync(string? token, CancellationToken ct = default)
+        => RevokeStoredAsync(db,clock,token,ct);
+
+    public static async Task<bool> RevokeStoredAsync(KafeDbContext db,TimeProvider clock,string? token,CancellationToken ct=default)
     {
         if (!IsToken(token)) return false;
         var hash = TokenHash(token!);
@@ -87,7 +139,7 @@ public sealed class CustomerSessions(KafeDbContext db, TimeProvider clock, Custo
     private static bool IsToken(string? token) => token is { Length: 64 } && token.All(char.IsAsciiHexDigit);
     private static string TokenHash(string token) => Convert.ToHexString(SHA256.HashData(Convert.FromHexString(token)));
 
-    private async Task<bool> IsOrganizationalActorAsync(Guid id, CancellationToken ct) =>
+    private static async Task<bool> IsOrganizationalActorAsync(KafeDbContext db,Guid id,CancellationToken ct) =>
         await db.Set<IdentityUserRole<Guid>>().AnyAsync(x => x.UserId == id, ct) ||
         await db.Set<ScopedRoleAssignment>().AnyAsync(x => x.UserId == id, ct) ||
         await db.Businesses.AnyAsync(x => x.OwnerId == id || x.RecruitedById == id, ct);

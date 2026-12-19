@@ -1,11 +1,12 @@
 "use strict";
 const http=require("node:http"),fs=require("node:fs"),path=require("node:path"),os=require("node:os"),{spawn}=require("node:child_process");
-const root=path.resolve(__dirname,"../src/Kafe2.Web/wwwroot"),host="127.0.0.1",manual=process.argv.includes("--serve"), fallback=process.argv.includes("--fallback"),checkout=process.argv.includes("--checkout");
+const root=path.resolve(__dirname,"../src/Kafe2.Web/wwwroot"),host="127.0.0.1",manual=process.argv.includes("--serve"), fallback=process.argv.includes("--fallback"),checkout=process.argv.includes("--checkout"),pwa=process.argv.includes("--pwa");
+if(pwa&&!fallback)throw Error("Run optional-install proof only with the offline map fallback.");
 const assets={".html":"text/html",".css":"text/css",".js":"text/javascript",".json":"application/json",".woff2":"font/woff2",".svg":"image/svg+xml",".png":"image/png",".webmanifest":"application/manifest+json"};
 const permit=new Set(["openfreemap.js","vendor/maplibre-5.24.0/maplibre-gl-csp.js","vendor/maplibre-5.24.0/maplibre-gl-csp-worker.js","vendor/maplibre-5.24.0/maplibre-gl.css","index.html","typography.css","discovery.css","theme.js","discovery.js","street-map.js","app-install.js","form-feedback.js","sw.js","offline.html","fonts/Vazirmatn.woff2","maps/bushehr-streets.json","cafe-icon.svg","cafe-192.png","cafe-512.png","manifest.webmanifest"]);
 const offer=(i,latitude,longitude)=>({branchId:"demo-"+i,offerId:"deal-"+i,branchName:"\u06a9\u0627\u0641\u0647\u0654 \u0646\u0645\u0648\u0646\u0647 "+i,address:"\u0628\u0648\u0634\u0647\u0631",discountBasisPoints:1500,distanceKilometers:i,latitude,longitude,venueType:1});
 const offers=[offer(1,28.9709,50.8364),offer(2,28.9626,50.835)];
-const test="("+ (async function(fallback,checkout){
+const test="("+ (async function(fallback,checkout,pwa){
   const wait=async(test)=>{for(let i=0;i<220;i++){let result=test();if(result)return result;await new Promise(r=>setTimeout(r,80));}throw Error("Timed out waiting for expected UI");};
   const check=(ok,name)=>{if(!ok)throw Error(name);};
   try{
@@ -66,10 +67,32 @@ const test="("+ (async function(fallback,checkout){
     await wait(()=>document.querySelector(".slot-chip"));
     document.querySelector(".slot-chip").click();
     check(document.querySelector("#slot-status").textContent.length>0,"Slot selection sends a visible status");
+    if(pwa){
+      const worker=await Promise.race([navigator.serviceWorker.ready,new Promise(resolve=>setTimeout(()=>resolve(null),3000))]);
+      check(worker?.active&&new URL(worker.scope).origin===location.origin,"public service worker is active on test origin");
+      const manifest=await (await fetch(document.querySelector('link[rel="manifest"]').href)).json();
+      check(manifest.dir==="rtl"&&manifest.lang==="fa"&&manifest.start_url==="/"&&manifest.display==="standalone"&&
+        manifest.icons.some(i=>i.sizes==="192x192")&&manifest.icons.some(i=>i.sizes==="512x512"),"public optional install manifest");
+      const opener=document.querySelector("#app-tools-open"), btn=document.querySelector("#app-install"), panel=document.querySelector("#app-tools");
+      opener.click();
+      check(!panel.hidden&&opener.getAttribute("aria-expanded")==="true","open optional install help");
+      let asked=0;
+      const installEvent=new Event("beforeinstallprompt",{cancelable:true});
+      installEvent.prompt=async()=>{asked++;};installEvent.userChoice=Promise.resolve({outcome:"dismissed"});
+      window.dispatchEvent(installEvent);
+      check(installEvent.defaultPrevented&&asked===0&&!btn.hidden,"never prompts until explicit button press");
+      btn.click();
+      await wait(()=>document.querySelector("#app-install-note").textContent.includes("نصب لغو شد"));
+      check(asked===1&&btn.hidden,"dismissed install leaves the site usable");
+      document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+      check(panel.hidden&&document.activeElement===opener,"keyboard closes install panel and restores focus");
+      document.body.dataset.pwaResult="PASS-optional-install";
+    }
+
     check(performance.getEntriesByType("resource").every(e=>[location.origin,"https://tiles.openfreemap.org"].includes(new URL(e.name).origin)),"No unsupported map provider");
     document.body.dataset.testResult=fallback?"PASS-openfreemap-fallback":"PASS-openfreemap-live";
   }catch(e){document.body.dataset.testResult="FAIL "+e.message;}
-}).toString()+")("+JSON.stringify(fallback)+","+JSON.stringify(checkout)+");";
+}).toString()+")("+JSON.stringify(fallback)+","+JSON.stringify(checkout)+","+JSON.stringify(pwa)+");";
 const server=http.createServer((req,res)=>{
   let origin="http://"+host+":"+server.address().port;
   const send=(code,v,t)=>{res.writeHead(code,{"Content-Type":t+"; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'self'; worker-src 'self'; img-src 'self' data: blob: "+(fallback?"":"https://tiles.openfreemap.org")+"; connect-src 'self' "+(fallback?"":"https://tiles.openfreemap.org")});res.end(v);};
@@ -98,7 +121,7 @@ server.listen(manual?5214:0,host,async()=>{
     const exe=path.join(process.env.ProgramFiles,"Google/Chrome/Application/chrome.exe");
     const profile=fs.mkdtempSync(path.join(os.tmpdir(),"kafe-directions-"));
 
-    const child=spawn(exe,["--headless=new","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--no-first-run","--disable-background-networking","--user-data-dir="+profile,"--window-size=1360,900","--remote-debugging-port=0","about:blank"],{windowsHide:true});
+    const child=spawn(exe,["--headless=new","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--no-first-run","--disable-background-networking",...(fallback?["--no-proxy-server","--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"]:[]),"--user-data-dir="+profile,"--window-size=1360,900","--remote-debugging-port=0","about:blank"],{windowsHide:true});
     child.on("error",e=>console.error(e.message));
     child.stderr.resume();child.stdout.resume();
     const sleep=ms=>new Promise(r=>setTimeout(r,ms));

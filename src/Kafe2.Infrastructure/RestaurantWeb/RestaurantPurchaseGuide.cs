@@ -8,7 +8,11 @@ using Microsoft.EntityFrameworkCore;
 namespace Kafe2.Infrastructure.RestaurantWeb;
 
 public enum PurchaseGuidanceState { Options, NothingVerified, Clarify }
-public sealed record PurchaseGuidance(PurchaseGuidanceState State,string NextStep,IReadOnlyList<ModelOfferFact> Offers);
+public sealed record PurchaseGuidance(PurchaseGuidanceState State,string NextStep,IReadOnlyList<ModelOfferFact> Offers)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? VerifiedPartySize { get; init; }
+}
 
 /// <summary>Local, read-only Persian purchase guidance.</summary>
 public sealed class RestaurantPurchaseGuide(KafeDbContext core,TimeProvider clock)
@@ -111,6 +115,7 @@ public sealed class RestaurantPurchaseGuide(KafeDbContext core,TimeProvider cloc
             return NothingVerified();
         return new(PurchaseGuidanceState.Options,
             "پیشنهاد را باز کنید و قیمت و ظرفیت نهایی را قبل از پرداخت بررسی کنید. هنوز رزروی ثبت نشده است.",
-            verified.OrderBy(x=>x.IndicativeRial).ThenBy(x=>x.OfferId).Take(6).ToArray());
+            verified.OrderBy(x=>x.IndicativeRial).ThenBy(x=>x.OfferId).Take(6).ToArray())
+            { VerifiedPartySize = request.Guests };
     }
 }

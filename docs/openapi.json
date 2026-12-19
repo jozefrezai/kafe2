@@ -3,7 +3,7 @@
   "info": {
     "title": "KAFE2 Central API",
     "version": "1.0.0",
-    "description": "Only the eight read-only operations marked Implemented are wired, and only on the loopback sandbox. Planned operations are contracts for client mocks, not callable. Do not depend on /api/discovery routes for a mini-app."
+    "description": "Only the nine read-only operations marked Implemented are wired, and only on the loopback sandbox. Planned operations are contracts for client mocks, not callable. Do not depend on /api/discovery routes for a mini-app."
   },
   "servers": [
     {
@@ -2577,10 +2577,10 @@
           "Ratings"
         ],
         "summary": "read public rating",
-        "description": "",
+        "description": "Anonymous read-only aggregate for a published branch on the loopback sandbox. No individual review or personal information. Average is null with zero ratings.",
         "security": [],
-        "x-kafe2-status": "Planned",
-        "x-kafe2-environment": "not-mounted",
+        "x-kafe2-status": "Implemented",
+        "x-kafe2-environment": "local-sandbox-only",
         "x-kafe2-scope": "public",
         "parameters": [
           {
@@ -2616,15 +2616,6 @@
             "$ref": "#/components/responses/Problem"
           },
           "404": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "409": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "422": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "429": {
             "$ref": "#/components/responses/Problem"
           },
           "503": {
@@ -3438,6 +3429,62 @@
             }
           }
         ]
+      }
+    },
+    "/search/purchase-guidance": {
+      "post": {
+        "operationId": "readPurchaseGuidance",
+        "tags": [
+          "Search"
+        ],
+        "summary": "Read-only Persian purchase guidance",
+        "description": "Local-only public catalog. Accepts one JSON object of at most 1536 bytes, no query parameters. Estimates use server-side public offers and available capacity; no quote, hold, session, purchase, payment, or external model invocation.",
+        "security": [],
+        "x-kafe2-status": "Implemented",
+        "x-kafe2-environment": "local-sandbox-only",
+        "x-kafe2-scope": "public",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurchaseGuidanceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Up to six advisory options, clarification, or no verified result.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseGuidanceResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
       }
     }
   },
@@ -5045,6 +5092,111 @@
           "payableRial",
           "gatewayRial"
         ]
+      },
+      "PurchaseGuidanceInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "phrase",
+          "cityId",
+          "localDate",
+          "startsUtc",
+          "preferredCreditRial"
+        ],
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "cityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "localDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "startsUtc": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC offset must be zero."
+          },
+          "preferredCreditRial": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 1000000000
+          }
+        }
+      },
+      "PurchaseGuidanceOffer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "branchId",
+          "offerId",
+          "branchName",
+          "discountBasisPoints",
+          "indicativeRial",
+          "startsUtc"
+        ],
+        "properties": {
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "offerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branchName": {
+            "type": "string"
+          },
+          "discountBasisPoints": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 9999
+          },
+          "indicativeRial": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "startsUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PurchaseGuidanceResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "nextStep",
+          "offers"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "options",
+              "nothing_verified",
+              "clarify"
+            ]
+          },
+          "nextStep": {
+            "type": "string"
+          },
+          "offers": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "$ref": "#/components/schemas/PurchaseGuidanceOffer"
+            }
+          }
+        }
       }
     },
     "responses": {

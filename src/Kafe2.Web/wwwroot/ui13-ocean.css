@@ -1,0 +1,157 @@
+/* UI-13 shared visual layer, scoped to existing customer and role surfaces. */
+:root {
+  --kafe-ocean-action:#075ab1;
+  --kafe-ocean-focus:#075ab1;
+  --kafe-ocean-soft:#edf6ff;
+  --kafe-ocean-edge:#a8bfd6;
+  --kafe-ocean-copy:#17324b;
+  --kafe-ocean-shadow:0 12px 32px rgb(19 53 89 / .16);
+}
+:root[data-theme=dark] {
+  --kafe-ocean-action:#094d92;
+  --kafe-ocean-focus:#9dcaff;
+  --kafe-ocean-soft:#162b43;
+  --kafe-ocean-edge:#6586a6;
+  --kafe-ocean-copy:#e3efff;
+  --kafe-ocean-shadow:0 12px 32px rgb(0 0 0 / .32);
+}
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme=light]) {
+    --kafe-ocean-action:#094d92;
+    --kafe-ocean-focus:#9dcaff;
+    --kafe-ocean-soft:#162b43;
+    --kafe-ocean-edge:#6586a6;
+    --kafe-ocean-copy:#e3efff;
+    --kafe-ocean-shadow:0 12px 32px rgb(0 0 0 / .32);
+  }
+}
+html .map-homepage #account-access {
+  padding:clamp(.875rem,2.4vw,1.35rem);
+  border-color:var(--kafe-ocean-edge);
+  box-shadow:var(--kafe-ocean-shadow);
+}
+html .map-homepage #account-access .account-top {
+  padding:.65rem .8rem;
+  background:var(--kafe-ocean-soft);
+  color:var(--kafe-ocean-copy);
+  border-radius:.85rem;
+  min-height:3.75rem;
+  margin-bottom:1rem;
+}
+#account-access :where(label,select) { max-inline-size:100%; }
+#account-access #test-auth-status:empty { margin:0; }
+#account-access #start-auth,
+#account-access #verify-code {
+  min-block-size:44px;
+  min-inline-size:6rem;
+  padding-inline:1.15rem;
+  background:var(--kafe-ocean-action);
+  border-color:var(--kafe-ocean-action);
+  color:#fff;
+  border-radius:.75rem;
+}
+#account-access :where(button,select,input):focus-visible,
+.ops-page #role-signin :where(button,input,a):focus-visible {
+  outline:2px solid var(--kafe-ocean-focus);
+  outline-offset:3px;
+}
+.ops-page #role-signin #role-submit {
+  min-block-size:44px;
+  background:var(--kafe-ocean-action);
+  border-color:var(--kafe-ocean-action);
+  color:#fff;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #account-access :where(button,input,select),
+  .ops-page #role-signin :where(button,input) {
+    transition:background-color .14s ease,border-color .14s ease;
+  }
+}
+@media (forced-colors:active) {
+  #account-access :where(button,select,input):focus-visible,
+  .ops-page #role-signin :where(button,input,a):focus-visible { outline-color:Highlight; }
+}
+
+/* Shared panel controls. This layer does not change hidden state or role access. */
+.ops-page .ops-form {
+  gap:.65rem .85rem;
+  padding:clamp(.65rem,2vw,1.05rem);
+  border:1px solid var(--kafe-ocean-edge);
+  border-radius:.9rem;
+}
+html .ops-page .ops-form :is(input:not([type=hidden],[type=checkbox],[type=radio]),select,textarea),
+html .map-homepage #account-access :is(input:not([type=hidden]),select) {
+  min-block-size:44px;
+  max-inline-size:100%;
+  border:1px solid var(--kafe-ocean-edge);
+  border-radius:.6rem;
+}
+.ops-page .ops-form :is(input,textarea,select,button):focus-visible,
+.ops-page #branch-location-dialog :is(button,input,summary):focus-visible {
+  outline:2px solid var(--kafe-ocean-focus);
+  outline-offset:2px;
+}
+html .ops-page .ops-form button[type=submit] {
+  min-block-size:44px;
+  padding-inline:1rem;
+  border-radius:.65rem;
+}
+.ops-page .ops-form :is(input,textarea):user-invalid {
+  border-style:double;
+  border-width:3px;
+}
+.ops-page #offer-list :is(.ops-branch,.result),
+.ops-page #manager-report > li {
+  border:1px solid var(--kafe-ocean-edge);
+  border-radius:.75rem;
+  overflow-wrap:anywhere;
+}
+.ops-page #manager-report > li {
+  padding:.55rem .8rem;
+  margin-block:.45rem;
+}
+html .ops-page #branch-location-dialog {
+  max-inline-size:calc(100% - 1.25rem);
+  border:1px solid var(--kafe-ocean-edge);
+  border-radius:1rem;
+  box-shadow:var(--kafe-ocean-shadow);
+}
+.ops-page #branch-location-dialog::backdrop { background:rgb(8 28 51 / .56); }
+.ops-page #branch-location-dialog button { min-block-size:44px; }
+@media (max-width:620px) {
+  .ops-page .ops-form:not([hidden]) { grid-template-columns:minmax(0,1fr); }
+  .ops-page .ops-form > * { min-inline-size:0; }
+}
+@media (forced-colors:active) {
+  .ops-page .ops-form,
+  html .ops-page #branch-location-dialog { border-color:CanvasText; }
+  .ops-page .ops-form :is(input,textarea,select,button):focus-visible { outline-color:Highlight; }
+}
+
+html .ops-page .ops-form :is(input:not([type=hidden],[type=checkbox],[type=radio]),select,textarea),
+html .map-homepage #account-access :is(input:not([type=hidden]),select) {
+  border-color:#6e89a5;
+}
+html .ops-page #branch-register button[type=submit] {
+  grid-column:1 / -1;
+  inline-size:fit-content;
+  max-inline-size:100%;
+}
+@media (max-width:620px) {
+  html .ops-page #branch-register button[type=submit] { inline-size:100%; }
+}
+@media (forced-colors:active) {
+  html .ops-page .ops-form :is(input,select,textarea),
+  html .map-homepage #account-access :is(input,select) { border-color:CanvasText; }
+}
+
+.ops-page .dash-settlement-scroll { max-inline-size:100%; overflow-x:auto; }
+.ops-page .dash-settlement-scroll:focus-visible { outline:2px solid var(--kafe-ocean-focus);outline-offset:2px; }
+.ops-page .dash-settlement-table { inline-size:100%; min-inline-size:30rem; border-collapse:collapse; text-align:start; }
+.ops-page .dash-settlement-table :is(th,td) {
+  text-align:start; padding:.55rem .65rem; border-block-end:1px solid var(--kafe-ocean-edge);
+}
+.ops-page .dash-settlement-table thead th { background:var(--kafe-ocean-soft);color:var(--kafe-ocean-copy); }
+.ops-page .dash-settlement-table .dash-settle-value { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.ops-page .dash-load-error { padding:.65rem; margin-block:.55rem; border:1px solid var(--kafe-ocean-edge);border-radius:.7rem; }
+.ops-page .dash-load-error button { min-block-size:44px; }

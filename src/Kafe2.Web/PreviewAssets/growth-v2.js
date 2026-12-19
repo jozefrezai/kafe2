@@ -1,7 +1,7 @@
 "use strict";
 const ui={
  customer:{name:"مشتری",title:"باشگاه و هدیه‌های شما",description:"پیشرفت باشگاه، دعوت دوستان، ماندهٔ هدیه و تنظیمات اعلان را یک‌جا ببینید.",modules:[
-  {tag:"باشگاه",title:"باشگاه سراسری",text:"برای دیدن پیشرفت حساب و هدف هر شعبه، وارد شوید.",items:["هدف دورهٔ نمونهٔ باشگاه","جزئیات امتیاز و هدیه"]},
+  {tag:"باشگاه",title:"باشگاه سراسری",text:"برای دیدن پیشرفت حساب و هدف هر شعبه، وارد شوید.",items:["هدف دورهٔ باشگاه","جزئیات امتیاز و هدیه"]},
   {tag:"اعتبار",title:"هدیه‌های فعال و منقضی",text:"اعتبار هدیه از ماندهٔ پول پرداختی جداست.",items:["مانده، تاریخ دریافت و انقضا","تاریخچهٔ جداگانهٔ مصرف هدیه"]},
   {tag:"دعوت و ترجیحات",title:"دعوت، تولد و علاقه‌مندی",text:"لینک و QR دعوت، محدودهٔ ذخیره‌شده و انتخاب مستقل کانال‌ها.",items:["هدیهٔ تولد: پیش‌فرض خاموش","رضایت پیامک، ایمیل و اعلان داخلی"],action:"تنظیمات بعد از اتصال پنل فعال می‌شود"}
  ]},
@@ -18,9 +18,12 @@ const ui={
  manager:{name:"مدیر",title:"عملیات و گزارش چندشهری",description:"شهر، محله، کمپین، گزارش و نسخهٔ قالب را با دسترسی محدود دنبال کنید.",modules:[
   {tag:"مدیریت",title:"شهر، نقش و تنظیمات",text:"محله‌ها و مجوزها بر اساس حوزهٔ مدیر.",items:["شهر، محله و محدوده","تعرفه، بودجه و پیش‌نمایش مالی","قالب اعلان و نرخ محلی"]},
   {tag:"کنترل کیفیت",title:"انتشار و پرونده‌های باز",text:"پیش‌نمایش، بازگشت قالب و رسیدگی دستی به گزارش مشکوک.",items:["انتشار فقط پس از تأیید","متن خصوصی برای نقش مجاز","هیچ انسداد خودکاری در پیش‌نمایش نیست"]},
-  {tag:"گزارش و پشتیبان",title:"گزارش قابل دانلود و وضعیت بازیابی",text:"مقایسه بر اساس تاریخ و شهر، بدون دادهٔ خارج از حوزه.",items:["اکسل و PDF فارسی","زمان‌بندی و آخرین اجرای موفق","پشتیبانی‌نشده‌ها غیرفعال می‌مانند"],action:"گزارش نمونه هنوز به این صفحه وصل نیست"}
+  {tag:"گزارش و پشتیبان",title:"گزارش قابل دانلود و وضعیت بازیابی",text:"مقایسه بر اساس تاریخ و شهر، بدون دادهٔ خارج از حوزه.",items:["اکسل و PDF فارسی","زمان‌بندی و آخرین اجرای موفق","پشتیبانی‌نشده‌ها غیرفعال می‌مانند"],action:"گزارش هنوز در این صفحه در دسترس نیست"}
  ]}
 };
+const requestedPanel=new URLSearchParams(location.search).get("panel");
+const linkedRole=["owner","marketer"].includes(requestedPanel)?requestedPanel:null;
+const panelHome=linkedRole?"/ops.html?panel="+linkedRole:null;
 const panel=document.getElementById("role-workspace");
 const status=document.getElementById("workspace-status");
 const tabs=Array.from(document.querySelectorAll('[role="tab"]'));
@@ -31,7 +34,7 @@ function select(role,focusTab=false){
  panel.setAttribute("aria-labelledby","role-"+role);
  const hero=text("div","","role-hero");
  hero.append(text("span","پیش‌نمایش "+model.name,"index"),text("h2",model.title),text("p",model.description));
- const cards=text("div","","grid");
+ const cards=text("div","","grid");cards.hidden=!!linkedRole;
  for(const data of model.modules){
   const card=text("article","","module");card.append(text("span",data.tag,"module-tag"),text("h3",data.title));
   if(data.metric)card.append(text("strong",data.metric,"metric"));
@@ -174,16 +177,16 @@ function connectControls(role,previewCards){
  const root=text("section","","preview-connect");
  const buttons=text("div","","connect-actions");
  const feed=text("div","","grid connected-grid");
- const announce=text("p","اتصال به پیش‌نمایش جداگانه و داده‌های کاملاً ساختگی.","data-status");announce.setAttribute("role","status");
- const refresh=text("button","دریافت دادهٔ آزمایشی");refresh.type="button";
- const next=text("button","ورود آزمایشی به پنل "+ui[role].name);next.type="button";
- buttons.append(refresh,next);
- if(role==="owner"){
-  const altOwner=text("button","ورود با کافه‌دار آزمایشی دوم");altOwner.type="button";
+ const announce=text("p","وضعیت اتصال به حساب","data-status");announce.setAttribute("role","status");
+ const refresh=text("button","دریافت داده");refresh.type="button";
+ const next=text("button","ورود به پنل "+ui[role].name);next.type="button";
+ buttons.append(refresh);if(!linkedRole)buttons.append(next);
+ if(role==="owner"&&!linkedRole){
+  const altOwner=text("button","ورود با کافه‌دار دوم");altOwner.type="button";
   altOwner.addEventListener("click",()=>perform(true,2));buttons.append(altOwner);
  }
  if(role==="customer"){
-  const alt=text("button","ورود با مشتری آزمایشی دوم");alt.type="button";
+  const alt=text("button","ورود با مشتری دوم");alt.type="button";
   alt.addEventListener("click",()=>perform(true,2));buttons.append(alt);
  }
  root.append(buttons,announce,feed);
@@ -197,7 +200,7 @@ function connectControls(role,previewCards){
   const timer=setTimeout(()=>controller.abort(),12000);
   for(const b of controls)b.disabled=true;
   feed.replaceChildren();
-  announce.textContent="در حال خواندن دادهٔ آزمایشی…";
+  announce.textContent="در حال خواندن داده…";
   try{
    if(signIn){
     if(role==="customer"){
@@ -215,17 +218,17 @@ function connectControls(role,previewCards){
    renderConnected(feed,role,data);
    if(role==="owner"||role==="manager")feed.prepend(reportControls(root,feed,announce,role));
    if(role==="customer")previewCards.remove();
-   announce.textContent="دادهٔ آزمایشی حساب مجاز بارگذاری شد.";
+   announce.textContent="داده حساب مجاز بارگذاری شد.";
   }catch(error){
    if(n!==activeRequest||!root.isConnected)return;
-   announce.textContent=error.status===401?"ابتدا با حساب آزمایشی همین پنل وارد شوید.":
+   announce.textContent=error.status===401?"ابتدا با حساب همین پنل وارد شوید.":
      error.status===404?"این پیش‌نمایش مستقل در اجرای فعلی فعال نیست.":
      error.status===429?"تعداد تلاش‌ها زیاد است. دوباره کمی بعد تلاش کنید.":
      "داده‌ها دریافت نشد. دوباره تلاش کنید.";
   }finally{clearTimeout(timer);if(n===activeRequest&&root.isConnected)for(const b of controls)b.disabled=false;}
  }
  refresh.addEventListener("click",()=>perform());
- next.addEventListener("click",()=>perform(true));
+ next.addEventListener("click",()=>perform(true));if(linkedRole)perform();
 }
 
 
@@ -311,9 +314,9 @@ async function publicVenueMap(shell,branch,percent){
 function venueControls(root){
  const area=text("section","","preview-connect");
  const tools=text("div","","connect-actions");
- const search=text("button","نمایش شعبه‌های آزمایشی");search.type="button";
+ const search=text("button","نمایش شعبه‌های");search.type="button";
  const choices=text("select");choices.hidden=true;choices.setAttribute("aria-label","انتخاب شعبه");
- const note=text("p","پیشنهادها از دادهٔ ساختگی خوانده می‌شوند.","data-status");note.setAttribute("role","status");
+ const note=text("p","پیشنهادهای شعبه‌های در دسترس","data-status");note.setAttribute("role","status");
  const cards=text("div","","grid connected-grid");
  tools.append(search,choices);
  area.append(tools,note,cards);root.append(area);
@@ -331,7 +334,7 @@ function venueControls(root){
    favorite.addEventListener("click",async()=>{
     favorite.disabled=true;
     try{await api(customerApi+"/favorite",{branchId:data.branch.id,add:true});favorite.textContent="ذخیره شد";}
-    catch(error){favorite.textContent=error.status===401?"ابتدا وارد حساب آزمایشی شوید":"دوباره تلاش کنید";favorite.disabled=false;}
+    catch(error){favorite.textContent=error.status===401?"ابتدا وارد حساب شوید":"دوباره تلاش کنید";favorite.disabled=false;}
    });
    shell.append(favorite);
    if(data.sponsored===true){
@@ -393,9 +396,9 @@ function venueControls(root){
    box(cards,"تخفیف‌های جاری و آینده",data.offers,(c,d)=>row(c,(d.active?"جاری":data.calendar?.status==="ClosedByException"?"شعبه اکنون تعطیل است":"آینده")+" · "+d.startsAtLocal.slice(0,5)+" تا "+d.endsAtLocal.slice(0,5),num(d.discountBasisPoints/100)+"٪"));
    box(cards,"امکانات شعبه",data.facilities,(c,d)=>row(c,d.name,d.publicDetails||""));
    box(cards,"رسانه‌های تأییدشده",data.media,(c,d)=>{
-    row(c,d.alternativeText||"رسانهٔ آزمایشی",({1:"عکس",2:"ویدئو",3:"پانوراما"})[d.kind]||"رسانه");
+    row(c,d.alternativeText||"رسانه",({1:"عکس",2:"ویدئو",3:"پانوراما"})[d.kind]||"رسانه");
     if(data.imageIds?.includes(d.id)){
-      const picture=text("img");picture.alt=d.alternativeText||"تصویر آزمایشی شعبه";picture.loading="lazy";
+      const picture=text("img");picture.alt=d.alternativeText||"تصویر شعبه";picture.loading="lazy";
       picture.src=customerApi+"/growth-v2/venue/"+encodeURIComponent(data.branch.id)+"/media/"+encodeURIComponent(d.id);
       picture.className="venue-preview-image";
       if(d.kind===3){
@@ -407,7 +410,7 @@ function venueControls(root){
     if(data.videoIds?.includes(d.id)){
       const video=text("video","","venue-preview-image");
       video.controls=true;video.preload="none";video.playsInline=true;
-      video.setAttribute("aria-label",d.alternativeText||"ویدئوی آزمایشی بدون صدا");
+      video.setAttribute("aria-label",d.alternativeText||"ویدئوی بدون صدا");
       video.src=customerApi+"/growth-v2/venue/"+encodeURIComponent(data.branch.id)+"/media/"+encodeURIComponent(d.id);
       c.append(video);
     }
@@ -425,7 +428,7 @@ function venueControls(root){
    const next=await Promise.all((cities.items??[]).slice(0,3).map(c=>api("/api/v1/cafes?cityId="+encodeURIComponent(c.id)+"&limit=15")));
    const cafes=new Map(next.flatMap(x=>x.items??[]).map(x=>[x.branchId,x.branchName]));
    for(const [id,title] of cafes){const o=text("option",title);o.value=id;choices.append(o);}
-   if(!choices.options.length){note.textContent="شعبهٔ آزمایشی قابل نمایش نیست.";return;}
+   if(!choices.options.length){note.textContent="شعبه قابل نمایش نیست.";return;}
    choices.hidden=false;await show();
   }catch{note.textContent="پیش‌نمایش شعبه‌ها در این اجرا در دسترس نیست.";}
   finally{search.disabled=false;}
@@ -436,7 +439,7 @@ function venueControls(root){
 function noticeControls(data){
  const c=text("section","","module");
  c.append(text("h3","تنظیم مستقل رضایت اعلان‌ها"));
- c.append(text("p",data.features.notices?"فقط روی همین حساب آزمایشی ذخیره می‌شود؛ هیچ پیامی ارسال نمی‌شود.":"اعلان‌ها در این پیش‌نمایش غیرفعال‌اند."));
+ c.append(text("p",data.features.notices?"فقط روی همین حساب ذخیره می‌شود؛ هیچ پیامی ارسال نمی‌شود.":"اعلان‌ها در این پیش‌نمایش غیرفعال‌اند."));
  for(const key of [1,2,3,4]){
    const setting=text("div","","data-row");
    const label=text("label",channel[key]);
@@ -488,14 +491,14 @@ function noticeControls(data){
 
 function inviteControls(data){
  const c=text("section","","module");
- c.append(text("h3","دعوت آزمایشی دوستان"));
- if(!data.features.refer){c.append(text("p","دعوت آزمایشی فعلاً غیرفعال است."));return c;}
+ c.append(text("h3","دعوت دوستان"));
+ if(!data.features.refer){c.append(text("p","دعوت فعلاً غیرفعال است."));return c;}
  const note=text("p","کد و QR فقط در این پیش‌نمایش، بدون پرداخت یا پاداش واقعی، استفاده می‌شوند.");
  const invite=text("button","ساخت کد و QR دعوت");invite.type="button";
  const output=text("div","","invite-output");
  const label=text("label","کد یا متن QR دعوت");
  const field=text("input");field.type="text";field.dir="ltr";field.maxLength=70;label.append(field);
- const accept=text("button","ثبت آزمایشی دعوت");accept.type="button";
+ const accept=text("button","ثبت دعوت");accept.type="button";
  const announce=text("p");announce.setAttribute("role","status");
  const fragment=location.hash.match(/^#invite-(link|qr)=([a-f0-9]{40})$/i);
  if(fragment){
@@ -507,10 +510,10 @@ function inviteControls(data){
   invite.disabled=true;output.replaceChildren();
   try{
    const a=await api(customerApi+"/growth-v2/invite",{action:"issue"});
-   const qr=text("img");qr.alt="کد QR دعوت آزمایشی";qr.width=136;qr.height=136;qr.src="data:image/png;base64,"+a.qrPng;
-   const link=text("a","پیوند دعوت آزمایشی");link.href=a.link;
+   const qr=text("img");qr.alt="کد QR دعوت";qr.width=136;qr.height=136;qr.src="data:image/png;base64,"+a.qrPng;
+   const link=text("a","پیوند دعوت");link.href=a.link;
    output.append(text("p","کد "+a.code+" · انقضا "+date(a.expires)),qr,link);
-   announce.textContent="کد آزمایشی ساخته شد.";
+   announce.textContent="کد ساخته شد.";
   }catch(error){announce.textContent=error.status===429?"سه کد فعال دارید.":"کد ساخته نشد.";}
   finally{invite.disabled=false;}
  });
@@ -533,7 +536,7 @@ function cmsControls(){
  const area=text("section","","module");
  const controls=text("div","","connect-actions");
  const load=text("button","باز کردن ویرایش قالب و محتوا");load.type="button";
- const status=text("p","فقط مدیر دارای مجوز انتشار محتوای آزمایشی می‌تواند نسخه‌ها را ویرایش کند.");status.setAttribute("role","status");
+ const status=text("p","فقط مدیر دارای مجوز انتشار محتوای می‌تواند نسخه‌ها را ویرایش کند.");status.setAttribute("role","status");
  const edit=text("div","");
  controls.append(load);area.append(text("h3","پیش‌نویس و نسخه‌های قبلی"),controls,status,edit);
  async function pull(action,kind,data={}){
@@ -550,7 +553,7 @@ function cmsControls(){
  function renderEditor(kind,versions){
   edit.replaceChildren();
   const select=text("select");select.setAttribute("aria-label","نوع محتوا");
-  for(const [id,title] of [["theme","قالب آزمایشی"],["page","عنوان و توضیح صفحه"],["banner","بنر"],["article","مقاله"],["faq","پرسش متداول"],["supportPhone","تلفن عمومی پشتیبانی"],["layout","ترتیب و پیوندهای شعبه"],["brand","نشان، مناسبت و نقشه"],["noticeInbox","قالب اعلان داخلی"],["noticeSms","قالب پیامک آزمایشی"]]){
+  for(const [id,title] of [["theme","قالب"],["page","عنوان و توضیح صفحه"],["banner","بنر"],["article","مقاله"],["faq","پرسش متداول"],["supportPhone","تلفن عمومی پشتیبانی"],["layout","ترتیب و پیوندهای شعبه"],["brand","نشان، مناسبت و نقشه"],["noticeInbox","قالب اعلان داخلی"],["noticeSms","قالب پیامک"]]){
    const choice=text("option",title);choice.value=id;choice.selected=id===kind;select.append(choice);
   }
   edit.append(select);
@@ -558,7 +561,7 @@ function cmsControls(){
    try{const x=await pull("list",select.value);renderEditor(select.value,x.versions);}
    catch{status.textContent="فهرست نسخه‌ها دریافت نشد.";}
   });
-  const defaults=kind==="noticeInbox"||kind==="noticeSms"?{title:"یادآوری جلسه",body:"سانس شما در {{branch}} در {{date}} ثبت شد."}:kind==="brand"?{logo:"letter",season:"none",motion:"off",mapOpacity:75}:kind==="layout"?{newsOrder:1,newsLink:"خبرها",hoursOrder:2,hoursLink:"ساعات کار",faqOrder:3,faqLink:"پرسش‌های متداول"}:kind==="theme"?{primary:"#006552",background:"#fbf9f3",text:"#142c26",radius:16,font:"Vazirmatn"}:kind==="page"?{title:"باشگاه کافه‌یاب",description:"پیشنهادهای محلی بوشهر"}:kind==="supportPhone"?{title:"پشتیبانی تلفنی",body:""}:{title:"عنوان",body:"متن آزمایشی"};
+  const defaults=kind==="noticeInbox"||kind==="noticeSms"?{title:"یادآوری جلسه",body:"سانس شما در {{branch}} در {{date}} ثبت شد."}:kind==="brand"?{logo:"letter",season:"none",motion:"off",mapOpacity:75}:kind==="layout"?{newsOrder:1,newsLink:"خبرها",hoursOrder:2,hoursLink:"ساعات کار",faqOrder:3,faqLink:"پرسش‌های متداول"}:kind==="theme"?{primary:"#006552",background:"#fbf9f3",text:"#142c26",radius:16,font:"Vazirmatn"}:kind==="page"?{title:"باشگاه کافه‌یاب",description:"پیشنهادهای محلی بوشهر"}:kind==="supportPhone"?{title:"پشتیبانی تلفنی",body:""}:{title:"عنوان",body:"متن"};
   let draft=defaults;
   try{const a=versions.find(x=>x.published)??versions[0];if(a){draft=JSON.parse(a.payloadJson);if(kind==="layout"||kind==="brand")draft=JSON.parse(draft.body);}}catch{}
   const fields={};
@@ -616,7 +619,7 @@ function cmsControls(){
   const save=text("button","ذخیرهٔ پیش‌نویس");save.type="button";edit.append(save);
   save.addEventListener("click",async()=>{
    save.disabled=true;
-   try{const value=content();await pull("draft",kind,{payload:kind==="layout"||kind==="brand"?{title:kind==="brand"?"نشان و نقشهٔ شعبه":"ترتیب بخش‌های شعبه",body:JSON.stringify(value)}:value});const x=await pull("list",kind);renderEditor(kind,x.versions);status.textContent="نسخهٔ پیش‌نویس آزمایشی ذخیره شد.";}
+   try{const value=content();await pull("draft",kind,{payload:kind==="layout"||kind==="brand"?{title:kind==="brand"?"نشان و نقشهٔ شعبه":"ترتیب بخش‌های شعبه",body:JSON.stringify(value)}:value});const x=await pull("list",kind);renderEditor(kind,x.versions);status.textContent="نسخهٔ پیش‌نویس ذخیره شد.";}
    catch(error){status.textContent=error.status===400?(kind==="noticeInbox"||kind==="noticeSms"?"متن، طول و نام متغیرهای قالب را بررسی کنید.":kind==="brand"?"تنظیمات نشان معتبر نیست؛ وضوح باید بین ۴۰ تا ۱۰۰ باشد.":kind==="layout"?"جایگاه هر بخش باید یکی از عددهای ۱ تا ۳ باشد و تکرار نشود.":kind==="supportPhone"?"شماره را با +، کد کشور و ارقام انگلیسی وارد کنید.":"مقادیر نامعتبر است؛ رنگ متن و زمینه باید خوانا باشند."):"ذخیره نشد.";}
    finally{save.disabled=false;}
   });
@@ -627,7 +630,7 @@ function cmsControls(){
    pick.type="button";pick.disabled=item.published;
    pick.addEventListener("click",async()=>{
     pick.disabled=true;
-    try{await pull("publish",kind,{revision:item.id});const x=await pull("list",kind);renderEditor(kind,x.versions);status.textContent="این نسخه فقط در محیط آزمایشی فعال شد.";}
+    try{await pull("publish",kind,{revision:item.id});const x=await pull("list",kind);renderEditor(kind,x.versions);status.textContent="این نسخه فقط در پیش‌نمایش فعال شد.";}
     catch{status.textContent="نسخه فعال نشد.";pick.disabled=false;}
    });
    line.append(pick);edit.append(line);
@@ -684,8 +687,8 @@ function chatControls(role,tickets){
   filter.addEventListener("change",()=>open.click());start.append(filter,open);
  }
  const body=text("textarea");body.rows=3;body.maxLength=5000;body.setAttribute("aria-label","متن خصوصی");
- const attach=text("input");attach.type="file";attach.accept="image/png";attach.setAttribute("aria-label","تصویر PNG آزمایشی");
- const attachLabel=text("label","تصویر نمونه PNG تا ۱۲۰ کیلوبایت؛ فایل شخصی وارد نکنید.");attachLabel.append(attach);
+ const attach=text("input");attach.type="file";attach.accept="image/png";attach.setAttribute("aria-label","تصویر PNG");
+ const attachLabel=text("label","تصویر PNG تا ۱۲۰ کیلوبایت؛ فایل شخصی بارگذاری نکنید.");attachLabel.append(attach);
  async function toB64(file){
   if(file.size>120000||file.type!=="image/png")throw Error("invalid");
   const bytes=new Uint8Array(await file.arrayBuffer());
@@ -753,14 +756,14 @@ function chatControls(role,tickets){
   });
   const referral=text("div","","connect-actions");referral.append(target,transfer);panel.append(referral);
  }
- start.append(select);area.append(text("h3","پشتیبانی خصوصی آزمایشی"),start,status,panel);
+ start.append(select);area.append(text("h3","پشتیبانی خصوصی"),start,status,panel);
  return area;
 }
 
 
 function ownerControls(branches){
  const area=text("section","","module");
- const status=text("p","گردش کار صرفاً برای شعبه‌های حساب آزمایشی است.");status.setAttribute("role","status");
+ const status=text("p","گردش کار صرفاً برای شعبه‌های حساب است.");status.setAttribute("role","status");
  const choose=text("select");choose.setAttribute("aria-label","انتخاب شعبهٔ کافه‌دار");
  const none=text("option","انتخاب شعبه");none.value="";choose.append(none);
  for(const b of branches??[]){const o=text("option",b.name);o.value=b.branchId;choose.append(o);}
@@ -779,18 +782,18 @@ function ownerControls(branches){
    data.append(ownerServiceControls(branch));
    data.append(adControls(branch));
    data.append(seatControls(branch));
-   box(data,"طرح‌های باشگاه",r.plans,(c,x)=>row(c,x.code,x.enabled?"فعال":"خاموش"),r.clubOn?"طرحی ثبت نشده است.":"باشگاه آزمایشی شعبه خاموش است.");
+   box(data,"طرح‌های باشگاه",r.plans,(c,x)=>row(c,x.code,x.enabled?"فعال":"خاموش"),r.clubOn?"طرحی ثبت نشده است.":"باشگاه شعبه خاموش است.");
    if(r.clubOn){
-    const c=text("section","","module");c.append(text("h3","ساخت نمونهٔ باشگاه مراجعه"));
+    const c=text("section","","module");c.append(text("h3","ایجاد باشگاه مراجعه"));
     const form=text("div","","edit-grid");
     function number(label,min,max,value){
      const x=text("label",label);const input=text("input");input.type="number";input.min=min;input.max=max;input.value=value;
      input.setAttribute("aria-label",label);x.append(input);form.append(x);return input;
     }
     const visits=number("تعداد مراجعه",1,100,5);
-    const gift=number("هدیهٔ آزمایشی به ریال",1,100000000,100000);
+    const gift=number("هدیه به ریال",1,100000000,100000);
     const days=number("مهلت مصرف به روز",1,3650,30);
-    const commit=text("button","ثبت آزمایشی طرح ۳۰ روزه");commit.type="button";
+    const commit=text("button","ثبت طرح ۳۰ روزه");commit.type="button";
     commit.addEventListener("click",async()=>{
      commit.disabled=true;
      try{
@@ -812,7 +815,7 @@ function ownerControls(branches){
      try{await apiOwner(x.status===1?"festival-decision":"festival-request",{festival:x.id,accepted:true});await refresh();}
      catch{status.textContent="جشنواره یا اجازهٔ شعبه معتبر نیست.";b.disabled=false;}
     });c.append(b);
-   },r.festivalsOn?"جشنوارهٔ فعالی وجود ندارد.":"جشنوارهٔ آزمایشی خاموش است.");
+   },r.festivalsOn?"جشنوارهٔ فعالی وجود ندارد.":"جشنواره خاموش است.");
    box(data,"نمایش جداگانهٔ تبلیغات",r.ads,(c,x)=>row(c,"تبلیغ · "+date(x.endsUtc),amount(x.spentRial)+" از "+amount(x.budgetRial)));
   }catch{status.textContent="این شعبه در محدودهٔ دسترسی نیست یا داده‌ها در دسترس نیستند.";}
  }
@@ -908,14 +911,14 @@ function regionControls(){
   const lat=field(grid,"عرض جغرافیایی","number");lat.step="0.000001";lat.min=-90;lat.max=90;
   const lon=field(grid,"طول جغرافیایی","number");lon.step="0.000001";lon.min=-180;lon.max=180;
   const map=text("div","","map-coordinate-preview");
-  const save=text("button","ثبت آزمایشی محله");save.type="button";
+  const save=text("button","ثبت محله");save.type="button";
   c.append(grid,map,save);view.append(c);
   const display=()=>{map.replaceChildren();if(/بوشهر/.test(cities.selectedOptions[0]?.textContent??""))smallRegionMap(map,lat,lon);};
   cities.addEventListener("change",display);display();
   save.addEventListener("click",async()=>{
    if(!cities.value||!lat.value||!lon.value){status.textContent="شهر و مختصات را وارد کنید.";return;}
    save.disabled=true;
-   try{await ask("area",{cityId:cities.value,kind:2,name:title.value,slug:slug.value,lat:Number(lat.value),lon:Number(lon.value)});await update();status.textContent="محله در محیط آزمایشی ثبت شد.";}
+   try{await ask("area",{cityId:cities.value,kind:2,name:title.value,slug:slug.value,lat:Number(lat.value),lon:Number(lon.value)});await update();status.textContent="محله در پیش‌نمایش ثبت شد.";}
    catch(error){status.textContent=error.status===409?"همین شناسه با مشخصات دیگری ثبت شده است.":"مختصات، شناسه و دسترسی را بررسی کنید.";}
    finally{save.disabled=false;}
   });
@@ -923,11 +926,11 @@ function regionControls(){
   if(model.global){
    const b=text("section","","module");
    const fields=text("div","","edit-grid");const city=field(fields,"نام شهر جدید");const zone=field(fields,"منطقهٔ زمانی");zone.value="Asia/Tehran";
-   const add=text("button","افزودن آزمایشی شهر");add.type="button";
+   const add=text("button","افزودن شهر");add.type="button";
    b.append(text("h4","مدیر سراسری: شهر جدید"),fields,add);view.append(b);
    add.addEventListener("click",async()=>{
     add.disabled=true;
-    try{await ask("city",{name:city.value,zone:zone.value});await update();status.textContent="شهر آزمایشی ثبت شد.";}
+    try{await ask("city",{name:city.value,zone:zone.value});await update();status.textContent="شهر ثبت شد.";}
     catch{status.textContent="نام یا منطقهٔ زمانی معتبر نیست.";}
     finally{add.disabled=false;}
    });
@@ -973,7 +976,7 @@ async function smallRegionMap(root,lat,lon){
 function backupControls(){
  const box=text("section","","module");
  const status=text("p","نمایش وضعیت فقط برای مدیر سراسریِ دارای مجوز است.");status.setAttribute("role","status");
- const button=text("button","آخرین وضعیت پشتیبان آزمایشی");button.type="button";
+ const button=text("button","آخرین وضعیت پشتیبان");button.type="button";
  const info=text("div","");
  button.addEventListener("click",async()=>{
   button.disabled=true;info.replaceChildren();
@@ -982,9 +985,9 @@ function backupControls(){
    row(info,"آخرین پشتیبان تأییدشده",r.lastVerified?date(r.lastVerified):"تأیید نشده");
    row(info,"آخرین بازیابی مستقل",r.isolatedRestore==="Verified"?date(r.lastVerified):"تأیید نشده");
    row(info,"بازبینی نگهداری",r.reviewRetentionAfter?date(r.reviewRetentionAfter):num(r.retentionDays)+" روز");
-   row(info,"آخرین شکست",r.lastFailure?date(r.lastFailure)+(r.failureKind==="SimulatedFailure"?" · خطای ساختگی":" · اعتبارسنجی محلی ناموفق"):"شکستی ثبت نشده است");
+   row(info,"آخرین شکست",r.lastFailure?date(r.lastFailure)+(r.failureKind==="SimulatedFailure"?" · خطای شبیه‌سازی‌شده":" · اعتبارسنجی محلی ناموفق"):"شکستی ثبت نشده است");
    row(info,"پشتیبان تراکنش و وضعیت میزبان","در این پیش‌نمایش پشتیبانی نمی‌شوند");
-   row(info,"مقصد پشتیبان","فضای محافظت‌شدهٔ آزمایشی؛ قابل تغییر به مقصد دلخواه نیست");
+   row(info,"مقصد پشتیبان","فضای محافظت‌شده؛ قابل تغییر به مقصد دلخواه نیست");
    row(info,"موعد پیشنهادی در برنامه",date(r.nextPlannedBackup));row(info,"نتیجهٔ آخرین تلاش",r.lastAttempt==="Failed"?"ناموفق":r.lastAttempt==="Verified"?"تأییدشده":"ثبت نشده");
    row(info,"دورهٔ نگهداری در برنامه",num(r.retentionDays)+" روز");
    if(r.canConfigure){
@@ -997,7 +1000,7 @@ function backupControls(){
     const retentionLabel=text("label","نگهداری به روز");
     const retention=text("input");retention.type="number";retention.min=7;retention.max=90;retention.step=1;
     retention.setAttribute("aria-label","نگهداری به روز");retention.value=r.retentionDays;
-    const save=text("button","ذخیرهٔ برنامهٔ آزمایشی");save.type="button";
+    const save=text("button","ذخیرهٔ برنامه");save.type="button";
     periodLabel.append(period);retentionLabel.append(retention);inputs.append(periodLabel,retentionLabel,save);info.append(inputs);
     let revision=r.revision;
     save.addEventListener("click",async()=>{
@@ -1006,7 +1009,7 @@ function backupControls(){
      try{
       const changed=await api(staffApi+"/growth-v2/backup-plan",{expectedRevision:revision,cadenceHours:Number(period.value),retentionDays:Number(retention.value)});
       revision=changed.revision;
-      status.textContent="برنامهٔ آزمایشی ذخیره شد؛ اجرا و حذف فعال نیست. برای مشاهدهٔ موعد تازه، وضعیت را دوباره بگیرید.";
+      status.textContent="برنامه ذخیره شد؛ اجرا و حذف فعال نیست. برای مشاهدهٔ موعد تازه، وضعیت را دوباره بگیرید.";
      }catch(error){status.textContent=error.status===409?"مدیر دیگری برنامه را تغییر داده است؛ وضعیت را دوباره بگیرید.":"برنامه ذخیره نشد.";}
      finally{save.disabled=false;}
     });
@@ -1022,7 +1025,7 @@ function backupControls(){
 
 function quoteControls(venue){
  const root=text("section","","module");
- const status=text("p","برآورد صرفاً آزمایشی است و سفارش یا رزرو ثبت نمی‌کند.");status.setAttribute("role","status");
+ const status=text("p","برآورد صرفاً است و سفارش یا رزرو ثبت نمی‌کند.");status.setAttribute("role","status");
  const options=text("div","","edit-grid");
  const sample=text("div","");
  const load=text("button","پیش‌نمایش قیمت و کد تخفیف");load.type="button";
@@ -1034,7 +1037,7 @@ function quoteControls(venue){
    const menu=text("select");menu.setAttribute("aria-label","انتخاب قلم منو");
    const all=data.items.filter(x=>x.inStock);
    for(const item of all){const o=text("option",item.name+" · "+amount(item.priceRial));o.value=item.variantId;menu.append(o);}
-   if(!all.length){status.textContent="قلم موجود در منوی آزمایشی نیست.";return;}
+   if(!all.length){status.textContent="قلم موجود در منوی نیست.";return;}
    options.replaceChildren(menu);
    const count=text("input");count.type="number";count.min=1;count.max=12;count.value=1;count.setAttribute("aria-label","تعداد");
    const code=text("input");code.type="text";code.maxLength=32;code.placeholder="کد تخفیف، اختیاری";code.setAttribute("aria-label","کد تخفیف");
@@ -1044,7 +1047,7 @@ function quoteControls(venue){
    const consent=text("input");consent.type="checkbox";
    const check=text("label","قیمت خدمت اختیاری را می‌پذیرم");check.append(consent);check.hidden=true;
    service.addEventListener("change",()=>{consent.checked=false;check.hidden=!service.value;});
-   const calculate=text("button","محاسبهٔ آزمایشی");calculate.type="button";
+   const calculate=text("button","محاسبه");calculate.type="button";
    options.append(count,code,service,check,calculate);
    calculate.addEventListener("click",async()=>{
     sample.replaceChildren();
@@ -1058,20 +1061,20 @@ function quoteControls(venue){
      row(sample,"قیمت منو بعد از تخفیف",amount(quote.menuAfter));
      row(sample,"خدمت اختیاری",amount(quote.serviceAfter));
      row(sample,"کاهش با کد",amount(quote.couponDiscount));
-     row(sample,"مبلغ آزمایشی قابل پرداخت",amount(quote.total));
+     row(sample,"مبلغ قابل پرداخت",amount(quote.total));
      status.textContent="این مبلغ برآورد است؛ رزرو یا پرداخت ثبت نشده.";
      if(venue.canHoldCoupon===true&&active&&quote.couponDiscount>0&&(!service.value||(consent.checked&&quote.serviceRevision>0))){
       const schedule=await api("/api/v1/branches/"+encodeURIComponent(venue.branch.id)+"/availability?offerId="+
         encodeURIComponent(active.id)+"&date="+encodeURIComponent(venue.calendar.localDate)+"&party=2");
       if(schedule.slots?.length){
-       const label=text("label","زمان رزرو آزمایشی برای ۲ نفر");
-       const time=text("select");time.setAttribute("aria-label","زمان رزرو آزمایشی");
+       const label=text("label","زمان رزرو برای ۲ نفر");
+       const time=text("select");time.setAttribute("aria-label","زمان رزرو");
        const dateFormat=new Intl.DateTimeFormat("fa-IR",{timeZone:schedule.timeZone,timeStyle:"short"});
        for(const entry of schedule.slots){
         const option=text("option",dateFormat.format(new Date(entry.startsUtc)));option.value=entry.startsUtc;time.append(option);
        }
        label.append(time);sample.append(label);
-       const reserve=text("button","قفل آزمایشی رزرو و کوپن");reserve.type="button";sample.append(reserve);
+       const reserve=text("button","قفل رزرو و کوپن");reserve.type="button";sample.append(reserve);
        const input={requestId:crypto.randomUUID(),branchId:venue.branch.id,offerId:active.id,
          variantId:menu.value,quantity:Number(count.value),party:2,coupon:code.value.trim(),expectedRial:quote.total,
          ...(service.value?{serviceId:service.value,serviceConsent:consent.checked,serviceRevision:quote.serviceRevision,
@@ -1082,7 +1085,7 @@ function quoteControls(venue){
         reserve.disabled=true;
         try{
          const result=await api(customerApi+"/growth-v2/coupon-hold",{...input,startsUtc:time.value});
-         row(sample,"مبلغ قفل‌شدهٔ آزمایشی",amount(result.order.customerDueRial));
+         row(sample,"مبلغ قفل‌شده",amount(result.order.customerDueRial));
          const actions=text("div");sample.append(actions);
          function showAction(name,label){
           const button=text("button",label);button.type="button";actions.append(button);
@@ -1092,24 +1095,24 @@ function quoteControls(venue){
             const next=await api(customerApi+"/growth-v2/coupon-hold/"+encodeURIComponent(result.purchase)+"/simulate/"+name,{});
             actions.replaceChildren();
             if(next.outcome==="Cancelled"||next.order.calculatedRefundRial!=null){
-             row(actions,"بازگشت محاسبه‌شده به کیف پول آزمایشی",amount(next.order.calculatedRefundRial));
+             row(actions,"بازگشت محاسبه‌شده به کیف پول",amount(next.order.calculatedRefundRial));
              row(actions,"کوپن هنگام لغو دوباره قابل استفاده بود",next.order.couponReusableAtCancellation?"بله":"خیر");
-             status.textContent="لغو ساختگی ثبت شد. هیچ مبلغ واقعی به کیف پول واریز نشد.";
+             status.textContent="لغو ثبت شد. هیچ مبلغ واقعی به کیف پول واریز نشد.";
             }else if(name==="decline"){
-             status.textContent="رد پرداخت شبیه‌سازی شد و بودجهٔ آزمایشی کوپن آزاد شد.";
+             status.textContent="رد پرداخت شبیه‌سازی شد و بودجه کوپن آزاد شد.";
             }else{
-             status.textContent="تأیید پرداخت ساختگی ثبت شد. هیچ درگاه بانکی فراخوانی نشد.";
-             showAction("cancel","لغو خرید ساختگی");
+             status.textContent="تأیید بدون کسر مبلغ ثبت شد. هیچ درگاه بانکی فراخوانی نشد.";
+             showAction("cancel","لغو خرید");
             }
            }catch(error){
-            status.textContent=error.reason==="Late"?"مهلت رزرو آزمایشی گذشته است.":"عملیات آزمایشی انجام نشد. دوباره تلاش کنید.";
+            status.textContent=error.reason==="Late"?"مهلت رزرو گذشته است.":"عملیات انجام نشد. دوباره تلاش کنید.";
             for(const b of actions.querySelectorAll("button"))b.disabled=false;
            }
           });
          }
          showAction("confirm","شبیه‌سازی پرداخت موفق");
          showAction("decline","شبیه‌سازی رد پرداخت");
-         status.textContent="رزرو و کوپن در محیط آزمون موقتاً قفل شد. هیچ پرداختی انجام نشده است.";
+         status.textContent="رزرو و کوپن در پیش‌نمایش موقتاً قفل شد. هیچ پرداختی انجام نشده است.";
         }catch(error){
          status.textContent=error.reason==="QuoteChanged"?"مبلغ تغییر کرد؛ دوباره محاسبه کنید.":"رزرو قفل نشد؛ شرایط و ظرفیت را دوباره بررسی کنید.";
          reserve.disabled=false;
@@ -1118,10 +1121,10 @@ function quoteControls(venue){
       }
      }
     }catch(error){
-     status.textContent=error.status===401?"ابتدا با حساب آزمایشی وارد شوید.":error.reason==="Budget"?"بودجهٔ این کد تمام شده است.":error.reason==="InvalidCode"?"کد تخفیف معتبر نیست.":"قیمت یا شرایط تغییر کرده است. دوباره بررسی کنید.";
+     status.textContent=error.status===401?"ابتدا با حساب وارد شوید.":error.reason==="Budget"?"بودجهٔ این کد تمام شده است.":error.reason==="InvalidCode"?"کد تخفیف معتبر نیست.":"قیمت یا شرایط تغییر کرده است. دوباره بررسی کنید.";
     }finally{calculate.disabled=false;}
    });
-  }catch{status.textContent="منوی آزمایشی دریافت نشد.";}
+  }catch{status.textContent="منوی دریافت نشد.";}
   finally{load.disabled=false;}
  });
  return root;
@@ -1152,12 +1155,12 @@ function preferenceControls(){
    const start=field("شروع سکوت","time");start.value=r.own?.quietFrom?.slice(0,5)??"";
    const end=field("پایان سکوت","time");end.value=r.own?.quietUntil?.slice(0,5)??"";
    const limit=field("حد اعلان روزانه","number",100);limit.min=0;limit.value=r.own?.dailyNoticeLimit??0;
-   const check=field("با ذخیرهٔ این تنظیم در حساب آزمایشی موافقم","checkbox");
-   const save=text("button","ذخیرهٔ تنظیم آزمایشی");save.type="button";
-   const clear=text("button","پاک‌کردن تنظیمات آزمایشی");clear.type="button";
+   const check=field("با ذخیرهٔ این تنظیم در حساب موافقم","checkbox");
+   const save=text("button","ذخیرهٔ تنظیم");save.type="button";
+   const clear=text("button","پاک‌کردن تنظیمات");clear.type="button";
    edit.append(save,clear);
    save.addEventListener("click",async()=>{
-    if(!check.checked){status.textContent="ابتدا برای ذخیره در حساب آزمایشی رضایت بدهید.";return;}
+    if(!check.checked){status.textContent="ابتدا برای ذخیره در حساب رضایت بدهید.";return;}
     save.disabled=true;
     try{
      await next("save",{area:selected.value||null,radius:radius.value?Number(radius.value):null,
@@ -1168,7 +1171,7 @@ function preferenceControls(){
    });
    clear.addEventListener("click",async()=>{
     clear.disabled=true;
-    try{await next("clear");edit.replaceChildren();status.textContent="تنظیم آزمایشی این حساب پاک شد.";}
+    try{await next("clear");edit.replaceChildren();status.textContent="تنظیم این حساب پاک شد.";}
     catch{status.textContent="حذف انجام نشد.";}
     finally{clear.disabled=false;}
    });
@@ -1181,10 +1184,10 @@ function preferenceControls(){
 
 function marketerPayoutControls(manager){
  const area=text("section","","module");
- const status=text("p","همهٔ وضعیت‌های این بخش آزمایشی‌اند و هیچ پولی جابه‌جا نمی‌شود.");status.setAttribute("role","status");
- const open=text("button",manager?"باز کردن آزمون تسویهٔ بازاریاب":"مشاهدهٔ پیگیری تسویهٔ آزمایشی");open.type="button";
- const list=text("div","");area.append(text("h3",manager?"بازبینی تسویهٔ آزمایشی بازاریاب":"پیگیری وضعیت پاداش"),open,status,list);
- const states={0:"پاداش ثبت شده؛ بررسی آغاز نشده",1:"در حال بررسی آزمایشی",2:"موفقِ شبیه‌سازی‌شده؛ واریز واقعی نیست",3:"ناموفقِ شبیه‌سازی‌شده"};
+ const status=text("p","این بخش واریز یا برداشت واقعی انجام نمی‌دهد.");status.setAttribute("role","status");
+ const open=text("button",manager?"باز کردن وضعیت تسویهٔ بازاریاب":"مشاهدهٔ پیگیری تسویه");open.type="button";
+ const list=text("div","");area.append(text("h3",manager?"بازبینی تسویه بازاریاب":"پیگیری وضعیت پاداش"),open,status,list);
+ const states={0:"پاداش ثبت شده؛ بررسی آغاز نشده",1:"در حال بررسی",2:"موفقِ شبیه‌سازی‌شده؛ واریز واقعی نیست",3:"ناموفقِ شبیه‌سازی‌شده"};
  const types={1:"پاداش ثابت اولین فروش",2:"سهم مستمر",3:"پاداش جذب مشتری"};
  const call=(action,args={})=>api(staffApi+"/growth-v2/marketer-payout",{action,...args});
  async function show(){
@@ -1205,7 +1208,7 @@ function marketerPayoutControls(manager){
     btn.addEventListener("click",async()=>{
      btn.disabled=true;
      try{await call("transition",{award:entry.id,request:crypto.randomUUID(),revision:entry.revision,decision});
-      await show();status.textContent="وضعیت ساختگی ثبت شد؛ هیچ واریزی انجام نشد.";}
+      await show();status.textContent="وضعیت ثبت شد؛ هیچ واریزی انجام نشد.";}
      catch{status.textContent="وضعیت تغییر نکرد؛ فهرست را دوباره بررسی کنید.";btn.disabled=false;}
     });el.append(btn);
    }
@@ -1237,7 +1240,7 @@ function reportScheduleControls(){
   clock.value=item?.scheduleRule?.slice(6)||"08:00";clock.required=true;label.append(clock);
   const check=text("label","گزارش روزانه فعال باشد"),enabled=text("input");enabled.type="checkbox";
   enabled.checked=item?.enabled??false;check.append(enabled);fields.append(label,check);
-  const save=text("button","ذخیرهٔ برنامهٔ آزمایشی");save.type="button";
+  const save=text("button","ذخیرهٔ برنامه");save.type="button";
   const run=text("button","شبیه‌سازی نوبت بعدی");run.type="button";run.disabled=!item?.enabled||data.autoExecution;run.hidden=!!data.autoExecution;
   view.replaceChildren(fields,save,run);
   if(item?.enabled&&item.nextRunUtc){
@@ -1328,9 +1331,9 @@ function compareControls(){
 
 function promoControls(){
  const root=text("section","","module");
- const title=text("h3","کد تخفیف و بودجهٔ آزمایشی");
+ const title=text("h3","کد تخفیف و بودجه");
  const load=text("button","باز کردن مدیریت کدها");load.type="button";
- const status=text("p","فقط مدیر دارای مجوز همین شهر می‌تواند کد آزمایشی بسازد.");status.setAttribute("role","status");
+ const status=text("p","فقط مدیر دارای مجوز همین شهر می‌تواند کد بسازد.");status.setAttribute("role","status");
  const list=text("div",""),workspace=text("div","");
  const ask=(action,payload={})=>api(staffApi+"/growth-v2/promo",{action,...payload});
  root.append(title,load,status,workspace,list);
@@ -1345,11 +1348,11 @@ function promoControls(){
   for(const c of campaigns){
    const box=text("section","","module");box.append(text("h4",c.code));
    row(box,"هزینه و بودجه",amount(c.spentRial)+" از "+amount(c.budgetRial));
-   row(box,"وضعیت",c.enabled?"فعال آزمایشی":"خاموش");
-   const change=text("button",c.enabled?"متوقف‌کردن فروش جدید":"فعال‌کردن آزمایشی");change.type="button";
+   row(box,"وضعیت",c.enabled?"فعال در پیش‌نمایش":"خاموش");
+   const change=text("button",c.enabled?"متوقف‌کردن فروش جدید":"فعال‌کردن");change.type="button";
    change.addEventListener("click",async()=>{
     change.disabled=true;
-    try{await ask("toggle",{id:c.id,active:!c.enabled});status.textContent="وضعیت آزمایشی تغییر کرد. رزروهای قبلی دست‌نخورده‌اند.";render((await ask("list")).campaigns);}
+    try{await ask("toggle",{id:c.id,active:!c.enabled});status.textContent="وضعیت تغییر کرد. رزروهای قبلی دست‌نخورده‌اند.";render((await ask("list")).campaigns);}
     catch{status.textContent="وضعیت تغییر نکرد.";}
     finally{change.disabled=false;}
    });box.append(change);list.append(box);
@@ -1390,7 +1393,7 @@ function promoControls(){
   });
   save.addEventListener("click",async()=>{
    save.disabled=true;
-   try{await ask("create",payload());render((await ask("list")).campaigns);status.textContent="کد آزمایشی خاموش ذخیره شد.";}
+   try{await ask("create",payload());render((await ask("list")).campaigns);status.textContent="کد خاموش ذخیره شد.";}
    catch(error){status.textContent=error.status===409?"این کد در همین شهر تکراری است.":"کد ذخیره نشد؛ مقادیر را بررسی کنید.";}
    finally{save.disabled=false;}
   });
@@ -1403,8 +1406,8 @@ function promoControls(){
 function mediaControls(role,branchId=null){
  const root=text("section","","module");
  root.append(text("h3","ثبت و بررسی مشخصات رسانه"));
- const open=text("button","رسانه‌های آزمایشی");open.type="button";
- const status=text("p","تنها تصویر PNG ساختگی پس از تأیید در همین پیش‌نمایش دیده می‌شود؛ فایل شخصی بارگذاری نکنید.");status.setAttribute("role","status");
+ const open=text("button","رسانه‌های");open.type="button";
+ const status=text("p","تصویر PNG پس از تأیید در پیش‌نمایش دیده می‌شود؛ فایل شخصی بارگذاری نکنید.");status.setAttribute("role","status");
  const pane=text("div",""),rows=text("div","");
  root.append(open,status,pane,rows);
  const call=(action,id,payload={})=>api(staffApi+"/growth-v2/media",{action,branchId:id,...payload});
@@ -1426,14 +1429,14 @@ function mediaControls(role,branchId=null){
     const alt=text("input");alt.maxLength=240;alt.placeholder="توضیح قابل خواندن رسانه";alt.setAttribute("aria-label","توضیح رسانه");
     const time=text("input");time.type="number";time.min="1";time.max="3600";time.placeholder="مدت ویدئو به ثانیه";time.hidden=true;time.setAttribute("aria-label","مدت ویدئو");
     const sample=text("input");sample.type="checkbox";
-    const sampleLabel=text("label","استفاده از ویدئوی نمونهٔ دوثانیه‌ای");sampleLabel.append(sample);sampleLabel.hidden=true;
+    const sampleLabel=text("label","استفاده از ویدئوی پیش‌نمایش دوثانیه‌ای");sampleLabel.append(sample);sampleLabel.hidden=true;
     function videoChoice(){
       sampleLabel.hidden=kind.value!=="2";time.hidden=kind.value!=="2"||sample.checked;
       if(kind.value!=="2")sample.checked=false;
     }
     kind.addEventListener("change",videoChoice);sample.addEventListener("change",videoChoice);
-    const png=text("input");png.type="file";png.accept="image/png";png.setAttribute("aria-label","تصویر PNG نمونه");
-    const pngLabel=text("label","PNG نمونه تا ۱۲۰ کیلوبایت");pngLabel.append(png);
+    const png=text("input");png.type="file";png.accept="image/png";png.setAttribute("aria-label","تصویر PNG");
+    const pngLabel=text("label","تصویر PNG تا ۱۲۰ کیلوبایت");pngLabel.append(png);
     kind.addEventListener("change",()=>{pngLabel.hidden=kind.value==="2";if(kind.value==="2")png.value="";});
     const add=text("button","ثبت مشخصات برای بررسی");add.type="button";grid.append(kind,alt,time,sampleLabel,pngLabel,add);pane.append(grid);
     add.addEventListener("click",async()=>{
@@ -1483,7 +1486,7 @@ function mediaControls(role,branchId=null){
 
 function adControls(branchId){
  const sec=text("section","","module");
- const load=text("button","مدیریت تبلیغ آزمایشی");load.type="button";
+ const load=text("button","مدیریت تبلیغ");load.type="button";
  const status=text("p","تبلیغ از نتیجهٔ طبیعی جداست؛ این بخش پولی برداشت نمی‌کند.");status.setAttribute("role","status");
  const pane=text("div",""),list=text("div","");
  const ad=(action,data={})=>api(staffApi+"/growth-v2/ads",{action,branchId,...data});
@@ -1497,14 +1500,14 @@ function adControls(branchId){
  function render(rows){
   list.replaceChildren();
   for(const x of rows){
-   const box=text("section","","module");box.append(text("h4","تبلیغ · "+(x.enabled?"فعال آزمایشی":"خاموش")));
+   const box=text("section","","module");box.append(text("h4","تبلیغ · "+(x.enabled?"فعال در پیش‌نمایش":"خاموش")));
    row(box,"بودجه",amount(x.spentRial)+" از "+amount(x.budgetRial));row(box,"رویداد تأیید شده / رد شده",num(x.valid)+" / "+num(x.invalid));
    const seen=(value)=>value==null?"در این مدل ثبت نمی‌شود":num(value);
    row(box,"نمایش معتبر",seen(x.impressions));
    row(box,"کلیک معتبر",seen(x.clicks));
    row(box,"خرید تأییدشدهٔ منتسب به این تبلیغ",seen(x.purchases));
    row(box,"در انتظار بررسی",num(x.pending));
-   const toggle=text("button",x.enabled?"توقف تبلیغ آزمایشی":"فعال‌کردن آزمایشی");toggle.type="button";
+   const toggle=text("button",x.enabled?"توقف تبلیغ":"فعال‌کردن");toggle.type="button";
    toggle.addEventListener("click",async()=>{
     toggle.disabled=true;
     try{await ad("toggle",{flight:x.id,enable:!x.enabled,confirmed:!x.enabled});render((await ad("list")).own);}
@@ -1546,20 +1549,20 @@ function adControls(branchId){
 
 function integrationControls(){
  const section=text("section","","module");
- const status=text("p","وضعیت فقط برای سرویس‌های ساختگی و نقشهٔ محلی است.");status.setAttribute("role","status");
- const choice=text("select");choice.setAttribute("aria-label","نوع اتصال آزمایشی");
- for(const [value,title] of [["Payment","درگاه ساختگی"],["Messaging","پیام آزمایشی"],["Map","نقشهٔ محلی"],["Routing","مسیر محلی"]]){
+ const status=text("p","وضعیت مربوط به شبیه‌ساز سرویس‌ها و نقشهٔ محلی است.");status.setAttribute("role","status");
+ const choice=text("select");choice.setAttribute("aria-label","نوع اتصال");
+ for(const [value,title] of [["Payment","شبیه‌ساز درگاه"],["Messaging","پیام"],["Map","نقشهٔ محلی"],["Routing","مسیر محلی"]]){
   const o=text("option",title);o.value=value;choice.append(o);
  }
- const profile=text("select");profile.setAttribute("aria-label","پروفایل اتصال آزمایشی");
+ const profile=text("select");profile.setAttribute("aria-label","پروفایل اتصال");
  for(const [key,title] of [["primary","مسیر اول"],["backup","مسیر پشتیبان"]]){
   const o=text("option",title);o.value=key;profile.append(o);
  }
  const priority=text("input");priority.type="number";priority.min=0;priority.max=99;priority.value=0;
- priority.setAttribute("aria-label","اولویت اتصال آزمایشی");
+ priority.setAttribute("aria-label","اولویت اتصال");
  const timeout=text("input");timeout.type="number";timeout.min=1;timeout.max=45;timeout.value=8;
- timeout.setAttribute("aria-label","حداکثر زمان پاسخ آزمایشی به ثانیه");
- const inspect=text("button","بررسی اتصال آزمایشی");inspect.type="button";
+ timeout.setAttribute("aria-label","حداکثر زمان پاسخ به ثانیه");
+ const inspect=text("button","بررسی اتصال");inspect.type="button";
  const start=text("button","ذخیره و فعال‌کردن پروفایل");start.type="button";
  const stop=text("button","خاموش‌کردن پروفایل");stop.type="button";
  const form=text("div","","edit-grid"),box=text("div","","connect-actions");
@@ -1572,16 +1575,16 @@ function integrationControls(){
   fail.disabled=true;
   try{
    const result=await api(staffApi+"/growth-v2/notify-test",{action:"fail",requestId:crypto.randomUUID()});
-   row(history,"شکست ساختگی اعلان","تلاش "+num(result.attempts)+" · هزینه "+amount(result.costRial));
+   row(history,"خطای شبیه‌سازی‌شدهٔ اعلان","تلاش "+num(result.attempts)+" · هزینه "+amount(result.costRial));
    status.textContent="خطای فرضی ثبت شد؛ اعلان واقعی ارسال نشد.";
   }catch(error){
-   status.textContent=error.reason==="NoConsent"?"حساب نمونه رضایت اعلان داخلی ندارد؛ هیچ اعلانی ایجاد نشد.":
-      error.reason==="Disabled"?"اعلان آزمایشی خاموش است.":"شبیه‌سازی مجاز نیست یا حساب نمونه در دسترس نیست.";
+   status.textContent=error.reason==="NoConsent"?"حساب رضایت اعلان داخلی ندارد؛ هیچ اعلانی ایجاد نشد.":
+      error.reason==="Disabled"?"اعلان خاموش است.":"شبیه‌سازی مجاز نیست یا حساب در دسترس نیست.";
   }finally{fail.disabled=false;}
  });
  const profiles=text("div","","preview-list");
  box.append(fail);
- section.append(text("h3","اتصالات و وضعیت آزمون"),form,box,status,profiles,history);
+ section.append(text("h3","اتصالات و بررسی وضعیت"),form,box,status,profiles,history);
  const setDefaults=()=>{priority.value=profile.value==="backup"?"10":"0";timeout.value="8";};
  async function run(change=null){
   for(const control of [inspect,start,stop,choice,profile,timeout,priority])control.disabled=true;
@@ -1596,11 +1599,11 @@ function integrationControls(){
     row(profiles,name,"اولویت "+num(r.priority)+" · "+(r.enabled?(r.ready?"آمادهٔ آزمایش":"بررسی ناموفق"):"خاموش"));
    }
    status.textContent=p.chosen?(p.chosen.backup?"اتصال انتخاب‌شده: مسیر پشتیبان":"اتصال انتخاب‌شده: مسیر اول")
-    +"؛ اتصال واقعی برقرار نشد.":"مسیر آزمایشی آماده نیست. هیچ اتصال واقعی برقرار نشد.";
+    +"؛ اتصال واقعی برقرار نشد.":"مسیر آماده نیست. هیچ اتصال واقعی برقرار نشد.";
    const current=p.profiles.find(r=>r.backup===(profile.value==="backup"));
    if(current){priority.value=String(current.priority);if(current.timeoutSeconds>=1)timeout.value=String(current.timeoutSeconds);}
   }catch(error){status.textContent=error.status===403?"این نقش اجازهٔ بررسی اتصال را ندارد.":
-     error.status===400?"اولویت باید بین ۰ تا ۹۹ و مهلت پاسخ بین ۱ تا ۴۵ ثانیه باشد.":"بررسی اتصال آزمایشی ناموفق بود.";}
+     error.status===400?"اولویت باید بین ۰ تا ۹۹ و مهلت پاسخ بین ۱ تا ۴۵ ثانیه باشد.":"بررسی اتصال ناموفق بود.";}
   finally{for(const control of [inspect,start,stop,choice,profile,timeout,priority])control.disabled=false;}
  }
  profile.addEventListener("change",()=>{setDefaults();run();});choice.addEventListener("change",()=>{setDefaults();run();});
@@ -1611,9 +1614,9 @@ function integrationControls(){
 
 function birthdayControls(enabled){
  const sec=text("section","","module");
- const status=text("p",enabled?"فقط ماه و روز شمسی، با رضایت شما، در حساب آزمایشی ذخیره می‌شود.":"قابلیت تولد خاموش است؛ تنظیم قبلی را می‌توانید پاک کنید.");
+ const status=text("p",enabled?"فقط ماه و روز شمسی، با رضایت شما، در حساب ذخیره می‌شود.":"قابلیت تولد خاموش است؛ تنظیم قبلی را می‌توانید پاک کنید.");
  status.setAttribute("role","status");
- const show=text("button","مشاهده یا تنظیم تولد آزمایشی");show.type="button";
+ const show=text("button","مشاهده یا تنظیم تولد");show.type="button";
  const area=text("div","","edit-grid");sec.append(text("h3","تنظیم اختیاری روز تولد"),show,status,area);
  const send=(action,payload={})=>api(customerApi+"/growth-v2/birthday",{action,...payload});
  show.addEventListener("click",async()=>{
@@ -1630,7 +1633,7 @@ function birthdayControls(enabled){
     if(!consent.checked){status.textContent="پیش از ذخیره رضایت را انتخاب کنید.";return;}
     save.disabled=true;
     try{await send("save",{month:Number(month.value),day:Number(day.value),consent:true});
-     status.textContent="ماه و روز آزمایشی ذخیره شد؛ هیچ هدیه‌ای صادر نشد.";clear.disabled=false;}
+     status.textContent="ماه و روز ذخیره شد؛ هیچ هدیه‌ای صادر نشد.";clear.disabled=false;}
     catch{status.textContent="تاریخ معتبر نیست یا این قابلیت خاموش شده است.";}
     finally{save.disabled=false;}
    });
@@ -1649,7 +1652,7 @@ function birthdayControls(enabled){
 function seatControls(branchId){
  const sec=text("section","","module");
  const open=text("button","ظرفیت و میزهای شعبه");open.type="button";
- const status=text("p","مدیریت ظرفیت فقط برای همین شعبهٔ آزمایشی است.");status.setAttribute("role","status");
+ const status=text("p","مدیریت ظرفیت فقط برای همین شعبه است.");status.setAttribute("role","status");
  const out=text("div",""),form=text("div","","edit-grid");
  sec.append(text("h3","میزها و ظرفیت آنلاین"),open,status,out,form);
  const path=staffApi+"/owner-workspace?"+new URLSearchParams({branchId});
@@ -1675,13 +1678,13 @@ function seatControls(branchId){
   const online=field("ظرفیت آنلاین",2);
   const minutes=field("زمان استفاده به دقیقه",60);
   const min=field("حداقل خرید به ریال",0);
-  const save=text("button","افزودن میز آزمایشی");save.type="button";form.append(save);
+  const save=text("button","افزودن میز");save.type="button";form.append(save);
   save.addEventListener("click",async()=>{
    save.disabled=true;
    try{
     await api(staffApi+"/new-seat",{branchId,label:label.value,seats:Number(seats.value),onlineSeats:Number(online.value),
         minutes:Number(minutes.value),minimumRial:Number(min.value)});
-    label.value="";await read();status.textContent="میز در شعبهٔ آزمایشی ثبت شد.";
+    label.value="";await read();status.textContent="میز در شعبه ثبت شد.";
    }catch(error){status.textContent=error.status===409?"نام میز تکراری است.":"ظرفیت، زمان و دسترسی شعبه را بررسی کنید.";}
    finally{save.disabled=false;}
   });
@@ -1716,7 +1719,7 @@ function riskControls(){
    if(!x.values.length)result.append(text("p","گزارشی برای بررسی نیست."));
    for(const item of x.values){
     const r=text("div","","data-row");
-    r.append(text("span","گزارش آزمایشی · "+date(item.recordedUtc)),text("span",item.reviewedUtc?"بررسی شده":"در صف بررسی دستی"));
+    r.append(text("span","گزارش · "+date(item.recordedUtc)),text("span",item.reviewedUtc?"بررسی شده":"در صف بررسی دستی"));
     if(!item.reviewedUtc){
      const check=text("button","ثبت بررسی دستی");check.type="button";
      check.addEventListener("click",async()=>{
@@ -1737,7 +1740,7 @@ function roleAndCommissionControls(){
  const sec=text("section","","module");
  const load=text("button","دسترسی بازاریاب و نرخ شعبه");load.type="button";
  const status=text("p","تنظیم هر شعبه جداست. سفارش‌های قبلی تغییر نمی‌کنند.");status.setAttribute("role","status");
- const edit=text("div","");sec.append(text("h3","دسترسی و نرخ آزمایشی شعبه"),load,status,edit);
+ const edit=text("div","");sec.append(text("h3","دسترسی و نرخ شعبه"),load,status,edit);
  load.addEventListener("click",async()=>{
   load.disabled=true;
   try{
@@ -1752,17 +1755,17 @@ function roleAndCommissionControls(){
     const id=select.value;pane.replaceChildren();if(!id)return;
     const who=grants.branches.find(x=>x.id===id);
     if(who){
-     const grant=text("fieldset");grant.append(text("legend","بازاریاب آزمایشی"));
+     const grant=text("fieldset");grant.append(text("legend","بازاریاب"));
      function option(title,checked){
       const label=text("label",title);const toggle=text("input");toggle.type="checkbox";toggle.checked=checked;label.append(toggle);grant.append(label);return toggle;
      }
      const draft=option("اجازهٔ پیش‌نویس پیشنهاد",who.draft);
      const commission=option("اجازهٔ تنظیم کمیسیون",who.commission);
-     const save=text("button","ثبت دسترسی آزمایشی");save.type="button";
+     const save=text("button","ثبت دسترسی");save.type="button";
      save.addEventListener("click",async()=>{
       save.disabled=true;
       try{await api(staffApi+"/manager-access",{requestId:crypto.randomUUID(),branchId:id,draft:draft.checked,commission:commission.checked});
-        status.textContent="دسترسی آزمایشی این شعبه ثبت شد.";}
+        status.textContent="دسترسی این شعبه ثبت شد.";}
       catch{status.textContent="این نقش یا شعبه مجوز تغییر ندارد.";}
       finally{save.disabled=false;}
      });grant.append(save);pane.append(grant);
@@ -1771,12 +1774,12 @@ function roleAndCommissionControls(){
     try{
      const current=await api(staffApi+"/commission/"+encodeURIComponent(id));
      if(id!==select.value)return;
-     const rates=text("textarea");rates.rows=4;rates.setAttribute("aria-label","پلکان کمیسیون آزمایشی");
+     const rates=text("textarea");rates.rows=4;rates.setAttribute("aria-label","پلکان کمیسیون");
      rates.value=current.bands.map(b=>[b.fromRial,b.throughRial??"-",b.basisPoints/100].join(",")).join("\n");
-     const sample=text("input");sample.type="number";sample.min=0;sample.value=500000;sample.setAttribute("aria-label","مبلغ نمونهٔ سفارش");
+     const sample=text("input");sample.type="number";sample.min=0;sample.value=500000;sample.setAttribute("aria-label","مبلغ سفارش برای محاسبه");
      const result=text("p");
      const estimate=text("button","پیش‌نمایش اثر مالی");estimate.type="button";
-     const save=text("button","ذخیره نرخ آزمایشی");save.type="button";save.disabled=true;
+     const save=text("button","ذخیره نرخ");save.type="button";save.disabled=true;
      function parse(){
        const clean=rates.value.replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d));
        const bands=clean.split("\n").filter(x=>x.trim()).map(line=>{
@@ -1804,7 +1807,7 @@ function roleAndCommissionControls(){
        const amountRial=Number(sample.value);
        if(!Number.isSafeInteger(amountRial)||amountRial<0)throw Error("amount");
        reviewed=parse();const prior=cost(amountRial,current.bands);const next=cost(amountRial,reviewed);
-       result.textContent="سهم آزمایشی فعلی "+amount(prior)+"؛ با نرخ جدید "+amount(next)+
+       result.textContent="سهم فعلی "+amount(prior)+"؛ با نرخ جدید "+amount(next)+
            (next<prior?"؛ هشدار: سهم سایت کمتر می‌شود.":"");
        save.disabled=false;
       }catch{reviewed=null;save.disabled=true;result.textContent="پلکان‌ها باید از صفر، پیوسته و با زیر ۲۵ درصد باشند.";}
@@ -1813,14 +1816,14 @@ function roleAndCommissionControls(){
       if(!reviewed)return;
       save.disabled=true;
       try{const x=await api(staffApi+"/commission",{requestId:crypto.randomUUID(),branchId:id,bands:reviewed});
-       result.textContent="نسخهٔ "+num(x.revision)+" در پایگاه آزمایشی ذخیره شد.";
+       result.textContent="نسخهٔ "+num(x.revision)+" در پایگاه پیش‌نمایش ذخیره شد.";
       }catch{result.textContent="ذخیره انجام نشد؛ دسترسی و نرخ را بررسی کنید.";save.disabled=false;}
      });
      box.append(text("h4","پلکان کمیسیون شعبه"),text("p","هر خط: از مبلغ، تا مبلغ یا خط تیره، درصد. نرخ روی مبلغ کامل همان سفارش محاسبه می‌شود."),
        rates,sample,estimate,save,result);
     }catch{box.append(text("p","نرخ این شعبه برای این نقش قابل ویرایش نیست."));}
    });
-   status.textContent=grants.initialized?"فقط شعبه‌های مجاز نمایش داده می‌شوند.":"برای تنظیم دسترسی بازاریاب، ابتدا وارد پنل بازاریاب آزمایشی شوید.";
+   status.textContent=grants.initialized?"فقط شعبه‌های مجاز نمایش داده می‌شوند.":"برای تنظیم دسترسی بازاریاب، ابتدا وارد پنل بازاریاب شوید.";
   }catch{status.textContent="فهرست دسترسی در این اجرا در دسترس نیست.";}
   finally{load.disabled=false;}
  });
@@ -1830,7 +1833,7 @@ function roleAndCommissionControls(){
 
 function tariffControls(){
  const root=text("section","","module");
- const load=text("button","تعرفه‌های تبلیغ آزمایشی");load.type="button";
+ const load=text("button","تعرفه‌های تبلیغ");load.type="button";
  const status=text("p","تعرفهٔ تازه، طرح فعال قبلی را قطع نمی‌کند.");status.setAttribute("role","status");
  const edit=text("div",""), list=text("div","");
  const apiTariff=(action,args={})=>api(staffApi+"/growth-v2/ad-tariff",{action,...args});
@@ -1857,7 +1860,7 @@ function tariffControls(){
   for(const [k,title] of [[1,"زمانی"],[2,"کلیک"],[3,"هزار نمایش"],[4,"خرید موفق"]]){const o=text("option",title);o.value=k;billing.append(o);}
   grid.append(billing);edit.append(grid);
   const preview=text("button","مقایسهٔ نرخ قبل و بعد");preview.type="button";
-  const save=text("button","ثبت نسخهٔ آزمایشی تعرفه");save.type="button";save.disabled=true;
+  const save=text("button","ثبت نسخه تعرفه");save.type="button";save.disabled=true;
   let draft=null;
   for(const f of [code,price,wait,days,billing])f.addEventListener("input",()=>{save.disabled=true;draft=null;});
   edit.append(preview,save);
@@ -1883,5 +1886,13 @@ function tariffControls(){
  return root;
 }
 
-select("customer");
+if(linkedRole){
+ document.body.dataset.linkedRole=linkedRole;
+ for(const a of document.querySelectorAll('a[href="/"]')){
+   a.href=panelHome;a.setAttribute("aria-label","بازگشت به داشبورد");
+   if(!a.classList.contains("brand"))a.textContent="بازگشت به داشبورد";
+ }
+ document.getElementById("mode-label").textContent="پنل "+ui[linkedRole].name;
+}
+select(linkedRole||"customer");
 

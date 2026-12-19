@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ورود {{role}} | کافه‌یاب</title>
+<link rel="stylesheet" href="/discovery.css"><link rel="stylesheet" href="/ops-panels.css">
+<script defer src="/ui13-organization.js"></script></head>
+<body class="ops-page" data-role="{{roleKey}}">
+<main class="ops"><section class="role-signin" aria-labelledby="portal-title">
+<div class="role-story"><img width="56" height="56" src="/cafe-icon.svg" alt="">
+<p>کافه‌یاب · بوشهر</p><h2>حساب همکاران کافه‌یاب</h2><p>برای ورود از حساب و برنامهٔ احراز هویت خود استفاده کنید.</p></div>
+<div class="role-auth"><h1 id="portal-title">ورود {{role}}</h1>
+<form id="portal-form" method="post">
+<label for="portal-login">نام کاربری</label><input id="portal-login" name="login" maxlength="256" dir="ltr" autocomplete="username" required>
+<label for="portal-password">رمز عبور</label><div class="role-secret"><input id="portal-password" name="password" maxlength="256" type="password" dir="ltr" autocomplete="current-password" required>
+<button id="portal-reveal" class="secondary" type="button" aria-controls="portal-password" aria-pressed="false">نمایش رمز</button></div>
+<label for="portal-code">کد برنامهٔ احراز هویت</label><input id="portal-code" name="code" maxlength="6" minlength="6" dir="ltr" inputmode="numeric" autocomplete="one-time-code" required>
+<label><input name="rememberBrowser" type="checkbox">این مرورگر را به خاطر بسپار (حداکثر تا پایان نشست)</label>
+<button id="portal-submit" type="submit">ورود</button></form>
+<details id="portal-recovery">
+<summary>رمز عبور را فراموش کرده‌اید؟</summary>
+<p>برای انتخاب رمز تازه، کد بازیابیِ از قبل دریافت‌شده و کد برنامهٔ احراز هویت را وارد کنید. اگر هر دو در دسترس نیستند، از پشتیبانی رسمی کمک بگیرید.</p>
+<form id="portal-recovery-form" method="post">
+<label for="recovery-login">نام کاربری</label><input id="recovery-login" maxlength="256" dir="ltr" autocomplete="username" required>
+<label for="recovery-backup">کد بازیابی حساب</label><input id="recovery-backup" minlength="64" maxlength="64" type="password" dir="ltr" autocomplete="off" required>
+<label for="recovery-otp">کد برنامهٔ احراز هویت</label><input id="recovery-otp" minlength="6" maxlength="6" dir="ltr" inputmode="numeric" autocomplete="one-time-code" required>
+<label for="recovery-password">رمز جدید (حداقل ۱۴ نویسه)</label><input id="recovery-password" minlength="14" maxlength="128" type="password" dir="ltr" autocomplete="new-password" required>
+<button id="recovery-submit" type="submit">ثبت رمز جدید</button>
+</form></details>
+<section id="portal-account" hidden aria-labelledby="portal-account-title">
+<h2 id="portal-account-title" tabindex="-1">نشست‌های فعال</h2><p>آخرین ورود موفق: <time id="portal-last-login"></time></p><ul id="portal-sessions"></ul>
+<nav id="portal-alternate-roles" hidden aria-labelledby="portal-alternate-title">
+<h3 id="portal-alternate-title">ورود به نقش دیگر</h3>
+<p>برای ورود به نقش دیگر، دوباره رمز و کد ورود را وارد کنید.</p>
+<ul id="portal-role-links"></ul>
+</nav>
+<section id="portal-branches" hidden aria-labelledby="portal-branches-title">
+<h3 id="portal-branches-title">شعبه‌های من</h3>
+<ul id="portal-branch-links"></ul>
+<p id="portal-branch-info" role="status"></p>
+</section>
+<button id="portal-revoke" type="button" disabled>خروج از نشست‌های دیگر</button>
+<button id="portal-logout" class="secondary" type="button">خروج</button>
+</section>
+<p id="portal-status" role="status"></p></div></section></main>
+</body></html>

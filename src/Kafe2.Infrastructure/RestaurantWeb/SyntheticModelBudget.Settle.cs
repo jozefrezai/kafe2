@@ -24,7 +24,7 @@ public sealed partial class SyntheticModelBudget
             IF NOT EXISTS(SELECT 1 FROM dbo.Branches WITH(UPDLOCK,HOLDLOCK) WHERE Id=@branch)
                 BEGIN SELECT 3 AS [Value]; RETURN; END;
             SELECT @usedR=a.ReservedRial,@usedU=a.ReservedUnits,@day=a.UtcDay,
-                @revision=a.ProviderRevisionId,@from=a.ReservedUtc,@old=a.SettledUtc,
+                @revision=a.ProviderRevisionId,@from=COALESCE(a.DispatchClaimedUtc,a.ReservedUtc),@old=a.SettledUtc,
                 @retention=r.RetentionDays,@max=r.MaxRialPerCall
                 FROM v3.SandboxModelBudgetReservations a JOIN v3.ModelProviderRevisions r ON r.Id=a.ProviderRevisionId
                 WHERE a.BranchId=@branch AND a.Id=@id;

@@ -20,7 +20,7 @@
     },
     {
       "path": "src/Kafe2.Web/Program.cs",
-      "sha256": "F0525B3D2C58F54B56FE20C0027BB2079268A8FADF2F437D49BFBAEDD876C463"
+      "sha256": "1B68FCC718BD4283AB1D24B4C080768AE028D83B6C3A8B9EE50E462EB3FBD365"
     },
     {
       "path": "tests/Kafe2.UnitTests/Phase08AcceptanceAmountsTests.cs",

@@ -46,3 +46,46 @@
 
 ### اتصال متن تأییدشده به مسیر مدل (P10-04)
 بازسازی درخواستِ آزمایشی فقط برای مسیر جاری، ارزان و بدون کلید Ollama در شعبهٔ همان مالک مجاز و برای کاربرد ثبت‌شده است. شناسهٔ فایل آزمایشی و چکیدهٔ SHA-256 بایت‌های UTF-8 باید دقیقاً با نسخهٔ متنِ پیوندخورده به مسیر در پایگاه مطابقت کند. متن ورودی کاربر جدا از متن سیستم باقی می‌ماند. هیچ متن یا کلیدی به مدل یا شبکه ارسال نمی‌شود و این آزمون، اتصال واقعی به ارائه‌دهنده را تأیید نمی‌کند.
+
+
+## فاز ۱۰ | آخرین برآورد حدود ۹۹٪ | محافظت از دادهٔ شبیه‌سازی‌شدهٔ کلید مدل
+- بستهٔ رمزگذاری‌شدهٔ کلید ساختگی فقط با گواهی آزمایشی و در همان شعبه، کاربرد، ارائه‌دهنده، شناسهٔ کلید و محل نگهداری قابل تأیید است. پس از بازگشایی حلقهٔ کلید، کنترل برقرار ماند؛ دادهٔ دست‌کاری‌شده، جابه‌جایی دامنه، کلید اشتباه و ورودی نامعتبر رد شدند. هیچ کلید واقعی، مخزن متصل به تولید، ذخیرهٔ عملیاتی یا فراخوانی شبکه‌ای به کار نرفت.
+- شاهد: docs/Reports/Evidence/phase10-protected-model-credentials.txt؛ ۲۵۷ کنترل و یک بازیابی ساختگی؛ ۱۷۵ آزمون قبلی موفق و قرارداد عمومی بدون تغییر. پذیرش رسمی فاز هنوز باز است.
+
+
+### آزمایش حمل‌ونقل سازگار با Chat Completions (P10-04)
+هر شش مسیر پیشنهادی فقط با پاسخ ساختگیِ داخل حافظه و بدون کلید تمرین می‌شوند. هندلر آزمایشی به سوکت، شبکه، تغییر مسیر، یا هندلر دیگری دسترسی ندارد. مقصد از کاتالوگ ثابت اعتبارسنجی می‌شود؛ پاسخ باید JSON UTF-8 معتبر، حداکثر ۱۶ کیلوبایت و در سقف مصرف رزروشده باشد. امهال داخلی نتیجهٔ «در دسترس نیست» می‌دهد؛ لغو کاربر جداگانه منتقل می‌شود. هیچ ارائه‌دهندهٔ واقعی فعال نشده و این آزمایش، استفادهٔ تولیدی نیست.
+
+## فاز ۱۰ | آخرین برآورد کاری ۹۹٪ | اعتبارسنجی متن مدل
+
+سازندهٔ مشترک درخواست، UTF-16 ناقص را قبل از تبدیل به UTF-8 رد می‌کند؛ متن فارسی و نویسه‌های معتبر حفظ می‌شوند. پاسخ دارای جفت ناقص یونیکد یا نویسهٔ کنترلی نامعتبر به مصرف‌کننده نمی‌رسد. ۲۷۵ کنترل فاز به‌علاوه یک بازیابی مستقل LocalDB موفق بودند. شاهد: docs/Reports/Evidence/phase10-model-unicode.txt. هیچ تماس زنده یا پرداختی انجام نشد. مدیریت عملیاتی و اتصال مدل‌ها، دسترسی عمومی به جست‌وجو و راهنمای هوشمند، و پذیرش نهایی قراردادهای عمومی API بازند. این شاهد جایگزین گیت نهایی نیست؛ فاز ۱۱ شروع نشد.
+
+
+### صندوق عملیاتی هنوز غیرفعال (P10-04)
+فرمت داخلی پوشش کلید با کلیدهای رمز‌شده به‌وسیلهٔ گواهی RSA و پوشهٔ مطلق ازپیش‌ساخته پشتیبانی می‌شود. در راه‌اندازی واقعی مجوز پوشه و گواهی باید در میزبان مستقل تأمین و بازیابی آن پیش از استفاده آزموده شود. پوشش به شعبه، کاربرد، ارائه‌دهنده، نسخه و شناسهٔ جایگاه و محل کلید مقید است؛ پوشش پیش‌نمایش مجزا است. بدون اثبات اتصال، یا برای جایگاه بازنشسته، خروجی قابل ارسال صادر نمی‌شود. گذرواژه یا کلید از HTTP دریافت نمی‌شود. این کد به تنظیمات وب، ثبت مصرف عملیاتی، مخزن کلید واقعی یا ارسال بیرونی متصل نیست. وضعیت LIVE_UNVERIFIED و محدودیت SandboxOnly پایگاه بدون تغییرند.
+
+
+
+در دفتر بودجهٔ عملیاتی، دوره‌ها براساس UTC محاسبه می‌شوند؛ رزروِ تسویه‌نشده در سقف حساب می‌شود. سیاست فقط با نسخهٔ تازه تغییر می‌کند، مصرف نسخه‌ها و ارائه‌دهنده‌های همان شعبه/کاربرد مشترک تجمیع می‌شود و تغییر نسخه امکان استفاده از مجوز کهنه را نمی‌دهد. نتیجهٔ نامعلوم به‌صورت محافظه‌کارانه با تمام سقف همان تلاش حساب می‌شود. تلاش جایگزین فقط برای اولین تلاش منقضی و قطعاً ارسال‌نشده مجاز است. سوابق تکمیل‌شده با ویرایش یا نسخه‌بندی بازنویسی نمی‌شوند. این جزء فعلاً داخلی و غیرمتصل است؛ تا اتصال اجزا و تأیید تنظیمات مجاز از آن برای درخواست واقعی استفاده نشود.
+
+
+## فاز ۱۰ | آخرین برآورد کاری ۹۹٪ | بازیابی درخواست نیمه‌تمام مدل
+
+بخش P10-04 و T10-02: فقط وقتی می‌توان سهمیه را پس از وقفه آزاد کرد که ثبت پایگاه نشان بدهد اصلاً مجوز ارسال گرفته نشده و مهلت ارسال گذشته است. اگر مجوز گرفته شده ولی نتیجه نرسیده باشد، سقف رزرو می‌ماند و درخواست از مسیر دوم دوباره فرستاده نمی‌شود. آزمون شش نشست هم‌زمان تأیید کرد هر مورد فقط یک‌بار بسته می‌شود و سابقهٔ تسویه یا شعبهٔ دیگر تغییر نمی‌کند. ساخت Release، شش آزمون هدفمند، بازیابی کپی مستقل و گیت‌های ۱ تا ۹ تأیید شدند. شاهد: docs/Reports/Evidence/phase10-operational-model-recovery.txt. اتصال به زمان‌بند و تنظیمات واقعی ارائه‌دهنده، و پذیرش API باقی‌اند. هیچ اتصال بیرونی فعال نشد.
+
+## فاز ۱۰ | آخرین برآورد کاری ۹۹٪ | زمان‌بند بازیابی در اجرای محلی
+
+P10-04/T10-02: بازیابی نیمه‌تمام در شروع و هر ۱۵ ثانیه، فقط در اجرای آزمایشیِ صریح روی LocalDB نام‌گذاری‌شده متصل شد. میزبان عادی، دموی اصلی و ارائه‌دهنده‌ها تغییر نکردند. میزبان آزمایشی به‌صورت واقعی شروع و متوقف شد؛ رزرو ارسال‌نشده آزاد و موردِ با نتیجهٔ نامعلوم با سقف رزرو بسته شد. ساخت Release، هشت آزمون هدفمند، گیت‌های ۱ تا ۹ و آزمون مستقل فاز با بازیابی دادهٔ ساختگی موفق‌اند. شاهد: docs/Reports/Evidence/phase10-model-recovery-worker.txt. تنظیم و تأیید مسیر واقعی ارائه‌دهنده و پذیرش نهایی API باقی است.
+
+## Phase 10 | 2026-12-16 | Operational route resolution
+
+P10-04: Added a fail-closed resolver for trusted current route revisions and provider connection receipts. The receipt binds the entire route revision, prompt digest and protected credential slot and envelope digest. Missing, revoked, expired, duplicated or mismatched approval is excluded. No-charge preference and no-paid policy use the bounded routing catalog. Local Ollama remains synthetic-only. Resolver is not registered, verification storage is not yet wired and no live provider was called. Release build clean; 3 dedicated tests passed.
+
+## Phase 10 | 2026-12-16 | Persisted route revisions
+
+P10-04: Added durable scoped route revisions and a reader for the latest revision per provider. SQL append-only history prevents edits and deletes; rollback refuses to remove existing history. Tested fresh context reads, expired/mismatched receipts, separate branch/purpose, paid-policy denial, and no fall-through from pending or retired revisions. Latest revision history is not mounted in the app; the trusted configuration/verification entry point remains open. See docs/Reports/Evidence/phase10-operational-route-store.txt.
+
+## Phase 10 | 2026-12-16 | Integrated model and customer entry
+
+P10-04: The internal dispatch coordinator now resolves the selected provider from current SQL settings, opens the scoped credential envelope and reserves the actual SQL budget before transport. At claim, SQL rechecks current revision and receipt expiry; retiring a revision between reservation and claim prevents the send. The isolated acceptance test used only a sealed in-memory transport, an inert token and an independent synthetic database. No live verification or outbound adapter is enabled. The older isolated transport tests do not represent provider activation.
+P10-05: Re-ran the customer journey on the main local web entry in Chromium at 390x844. All 11 checks passed: real catalog and slot reads, calculated budget guidance, clarify/no verified option, stale response handling, return to map and no customer login or checkout mutation. See docs/Reports/Evidence/phase10-customer-entry-acceptance.txt. No hosted parity claim.

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>مصرف مدل‌ها | کافه‌یاب</title>
+  <link rel="stylesheet" href="/restaurant-plan-editor.css">
+  <script type="module" src="/restaurant-manager-models.js"></script>
+</head>
+<body>
+  <main>
+    <header><span>پنل مدیر رستوران</span><h1>مصرف مدل‌ها</h1></header>
+    <section class="card" aria-labelledby="usage-title">
+      <div class="top"><h2 id="usage-title">گزارش روزانهٔ دستیار پیشنهاد</h2>
+      <button id="model-usage-refresh" type="button">به‌روزرسانی</button></div>
+      <p class="notice">این اعداد فقط برای شبیه‌سازی‌اند؛ هزینهٔ واقعی یا صورتحساب ارائه‌دهنده نیستند.</p>
+      <p id="model-usage-status" role="status" aria-live="polite">در حال دریافت گزارش…</p>
+      <ul id="model-usage-list"></ul>
+    </section>
+    <section class="card" aria-labelledby="model-config-title">
+      <h2 id="model-config-title">پیش‌نویس تنظیمات دستیار</h2>
+      <p class="notice">ذخیرهٔ این تنظیمات هیچ اتصال زنده‌ای ایجاد نمی‌کند. رمز، کلید یا دادهٔ مشتری وارد نکنید.</p>
+      <label>ارائه‌دهنده
+        <select id="model-config-provider">
+          <option value="openai">OpenAI</option><option value="gemini">Gemini</option>
+          <option value="cloudflare-workers-ai">Cloudflare Workers AI</option><option value="nvidia">NVIDIA</option>
+          <option value="openrouter">OpenRouter</option>
+        </select>
+      </label>
+      <p><button id="model-config-reload" type="button">خواندن آخرین نسخه</button></p>
+      <form id="model-config-form" hidden>
+        <p><label>نام مدل <input name="model" dir="ltr" maxlength="100" required></label></p>
+        <p><label>متن پایه <textarea name="basePrompt" maxlength="4096" rows="4" required></textarea></label></p>
+        <p><label>سقف روزانهٔ واحد مصرف <input name="dailyUnits" type="number" min="1" max="1000000000" required></label></p>
+        <p><label>سقف هزینهٔ روزانه (ریال) <input name="dailyRial" type="number" min="0" max="1000000000000" required></label></p>
+        <p><label>سقف هزینهٔ ماهانه (ریال) <input name="monthlyRial" type="number" min="0" max="1000000000000" required></label></p>
+        <p><label>سقف هزینهٔ هر درخواست (ریال) <input name="perCallRial" type="number" min="0" max="1000000000000" required></label></p>
+        <button type="submit">ذخیرهٔ پیش‌نویس تنظیمات</button>
+      </form>
+      <p id="model-config-status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+</body>
+</html>

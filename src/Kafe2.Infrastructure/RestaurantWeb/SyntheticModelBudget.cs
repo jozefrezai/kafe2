@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Kafe2.Infrastructure.RestaurantWeb;
 
-public enum SyntheticBudgetDecision { Reserved=1, Duplicate, Invalid, BudgetExceeded, Settled }
+public enum SyntheticBudgetDecision { Reserved=1, Duplicate, Invalid, BudgetExceeded, Settled, DispatchClaimed }
 public sealed record SyntheticBudgetClaim(SyntheticBudgetDecision Decision,Guid ReservationId);
 
 /// <summary>Pre-authorizes only fabricated model calls. Persists counters, never requests, prompts or replies.</summary>

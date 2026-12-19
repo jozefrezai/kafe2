@@ -6,5 +6,7 @@
   "GET /branches/{branchId}": "dd3c816e70c46a164a18c737e97200f83b1c4735add354f9ea2b6efc3b31fa69",
   "GET /branches/{branchId}/menu": "bc26c65d5921aa12d03a2f8489d39fa7043f108bfccb2b360f35e70b4798a371",
   "GET /maps": "f2203e70ef4bd197e875870d648ffb4b07703e9101852738b385e05ba4052c7a",
-  "GET /branches/{branchId}/availability": "21c446563c982ea9553717c9821eecc328c0091b1f4ba886da73c78a6b6e3b36"
+  "GET /branches/{branchId}/availability": "21c446563c982ea9553717c9821eecc328c0091b1f4ba886da73c78a6b6e3b36",
+  "GET /branches/{branchId}/rating": "ee282766573be6300c6b8a32635a930d62306dd9a5f69e6b2356cd3d9a80dcb6",
+  "POST /search/purchase-guidance": "4c9ada4f69bd7628380939de9d0f79be3741b486756350f95439bfa0f17ff7ce"
 }

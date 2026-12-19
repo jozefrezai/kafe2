@@ -62,7 +62,7 @@
     },
     {
       "path": "src/Kafe2.Infrastructure/AssemblyTestAccess.cs",
-      "sha256": "77694095B9A7DB24A3AB57326C5AD369C75AF97554EC76FECF07E6EBCAEA9EF8"
+      "sha256": "ED7A6A27AEB67717316DB2F01CBE1EB9594E58137AC6770E368E6872E7845854"
     },
     {
       "path": "src/Kafe2.Infrastructure/Class1.cs",
@@ -122,7 +122,7 @@
     },
     {
       "path": "src/Kafe2.Infrastructure/Persistence/CheckoutReconciliationWriter.cs",
-      "sha256": "2F2188CAF88BA3F7ED4D9935FC97C5BB714BAA5D124E4977CFDED50833255E75"
+      "sha256": "3DF5EA186C3E645E30AAFBE54B06D2FEB5906B15F715984100349EC9FB4C2A94"
     },
     {
       "path": "src/Kafe2.Infrastructure/Persistence/CheckoutSandboxFlow.cs",
@@ -130,7 +130,7 @@
     },
     {
       "path": "src/Kafe2.Infrastructure/Persistence/CheckoutStarter.cs",
-      "sha256": "927FFD69F3879F2A5125BD003FAFCA9581F16894A6DF13103B9C7A4F980D9D3E"
+      "sha256": "6D592DACE49B30ED89DEC43EF0EC6AE23A3769FC83796D2B44DA1DBA9A771BF3"
     },
     {
       "path": "src/Kafe2.Infrastructure/Persistence/CustomerEngagementWriter.cs",
@@ -142,7 +142,7 @@
     },
     {
       "path": "src/Kafe2.Infrastructure/Persistence/CustomerSessions.cs",
-      "sha256": "281459AB96B5A6E5EB91CDC8610C67FC1781F2FA63ECDEF8BA052FA99600993E"
+      "sha256": "9ABFF39C6CBB58AAE85760B25978D8F863C53219411064F700A26FABC9DD5F46"
     },
     {
       "path": "src/Kafe2.Infrastructure/Persistence/CustomerWalletReader.cs",
@@ -667,6 +667,12 @@
       "path": "docs/Reports/Evidence/phase07-integration-priority-regression.txt",
       "kind": "test",
       "sha256": "A219B40E2C07FB7134E3426AB9EEAA0E301A513E9690FF4364658532B665F295"
+    },
+    {
+      "id": "p11-reviewed-checkout-regression",
+      "kind": "test",
+      "path": "docs/Reports/Evidence/phase02-reviewed-checkout-revalidation.txt",
+      "sha256": "F2025B2EE2A4E378F448B979B590DEAAED56173D556E7D61AAB215A2B745A0B8"
     }
   ],
   "checks": [
@@ -718,7 +724,8 @@
       "result": "VERIFIED",
       "evidenceIds": [
         "full",
-        "matrix"
+        "matrix",
+        "p11-reviewed-checkout-regression"
       ]
     },
     {
@@ -729,7 +736,8 @@
       "evidenceIds": [
         "full",
         "move",
-        "matrix"
+        "matrix",
+        "p11-reviewed-checkout-regression"
       ]
     },
     {
@@ -740,7 +748,8 @@
       "evidenceIds": [
         "full",
         "resume",
-        "matrix"
+        "matrix",
+        "p11-reviewed-checkout-regression"
       ]
     },
     {
@@ -751,7 +760,8 @@
       "evidenceIds": [
         "full",
         "services",
-        "matrix"
+        "matrix",
+        "p11-reviewed-checkout-regression"
       ]
     },
     {

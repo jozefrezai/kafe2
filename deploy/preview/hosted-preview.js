@@ -29,9 +29,9 @@
     const list=b("orders-list");list.replaceChildren();
     b("wallet").textContent=signed?"کیف پول نمایشی: "+cash(records.filter(r=>r.cancelled).reduce((a,r)=>a+Math.floor(r.amount/2),0)):"برای دیدن تاریخچه، وارد حساب نمونه شو.";
     if(!signed)return;
-    if(!records.length)list.append(text("li","هنوز رزرو آزمایشی ثبت نشده."));
+    if(!records.length)list.append(text("li","هنوز رزرو ثبت نشده."));
     for(const r of records){
-      const p=places.find(x=>x.id===r.place), node=text("li",""), copy=text("span",p.name+" · "+r.time+" · "+fa.format(r.party)+" نفر · "+r.code+" · "+(r.cancelled?"لغوشده":"تأیید آزمایشی"));
+      const p=places.find(x=>x.id===r.place), node=text("li",""), copy=text("span",p.name+" · "+r.time+" · "+fa.format(r.party)+" نفر · "+r.code+" · "+(r.cancelled?"لغوشده":"ثبت در پیش‌نمایش"));
       node.append(copy);
       if(!r.cancelled)node.append(btn("لغو",()=>{r.cancelled=true;saved();orders();if(venue)details(false);}));
       list.append(node);
@@ -82,7 +82,7 @@
     if(!signed){b("result-status").textContent="ابتدا وارد حساب نمونه شو؛ انتخابت حفظ می‌شود.";b("signin").focus();return;}
     const r={place:venue.id,item:venue.menu[item][0],party:Number(b("party").value),amount:cost(),time:venue.times[slot][0],code:"D-"+String(1001+records.length),cancelled:false};
     records.unshift(r);saved();slot=-1;details(false);orders();
-    b("result-status").textContent="رزرو آزمایشی ثبت شد. کد "+r.code+"؛ هیچ پرداختی انجام نشد.";
+    b("result-status").textContent="رزرو ثبت شد. کد "+r.code+"؛ هیچ پرداختی انجام نشد.";
   };
   document.querySelectorAll("[data-kind]").forEach(e=>e.onclick=()=>{kind=e.dataset.kind;document.querySelectorAll("[data-kind]").forEach(v=>v.setAttribute("aria-pressed",String(v===e)));showList();});
   b("query").oninput=showList;b("sort").onchange=showList;b("map-home").onclick=()=>{if(map)map.jumpTo({center:loc,zoom:14.5});};

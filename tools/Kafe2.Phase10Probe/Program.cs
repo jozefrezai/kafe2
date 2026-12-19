@@ -5,6 +5,12 @@ using Kafe2.Domain.Trading;
 using Kafe2.Infrastructure.RestaurantWeb;
 using Microsoft.EntityFrameworkCore;
 
+if(args.FirstOrDefault()=="--authorized-client-receipt")
+{
+    await AuthorizedClientPaymentAcceptance.RecordTrustedSyntheticReceipt(args);
+    return;
+}
+
 var factory = new KafeRestaurantWebDesignFactory();
 await using var db = factory.CreateDbContext([]);
 await db.Database.MigrateAsync();
@@ -352,7 +358,10 @@ if(Environment.GetEnvironmentVariable("KAFE2_CUSTOMER_V3_DEMO")=="1")
     await CustomerV3Demo.Run(db.Database.GetConnectionString()!,jobClock,workerB,offer.Id);
     return;
 }
-await PrivateHttpProbe.Run(db.Database.GetConnectionString()!,jobClock,workerB,successor[0].InvitationId,offer.Id);
+
+var operationalDraftOnly=args.Contains("--operational-draft-acceptance",StringComparer.Ordinal);
+await PrivateHttpProbe.Run(db.Database.GetConnectionString()!,jobClock,workerB,successor[0].InvitationId,offer.Id,operationalDraftOnly);
+if(operationalDraftOnly)return;
 
 var targetDate=new DateOnly(2026,12,15);
 var localSlot=new TimeOnly(15,0);
@@ -674,7 +683,7 @@ Check((await reserveQuota.ReserveAsync(b,2,unrelatedQuota,Guid.NewGuid(),1,12,30
       (await new SyntheticModelBudget(db,new FakeClock(quotaTime.AddDays(1)),new(900,600)).ReserveAsync(b,2,quotaNew,Guid.NewGuid(),1,60,90)).Decision==SyntheticBudgetDecision.Reserved,
     "provider scope, released reservations and new UTC day are correctly budgeted");
 
-ModelRoutingCatalogProbe.Run();
+await ModelRoutingCatalogProbe.Run();
 
 var supportPrompt=Guid.NewGuid();var supportArtifact=Guid.NewGuid();
 await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -836,6 +845,9 @@ Check(feesAfter.Current.IncomeRial-feesBefore.Current.IncomeRial==incomeChange &
     feesAfter.Current.BankNetRial==feesBefore.Current.BankNetRial&&feesAfter.Current.WalletLiabilityRial==null,
     "category additions reconcile branch and city profit without treating them as cash or client liabilities");
 
+
+
+await ModelDispatchLedgerProbe.Run(factory,b,cafe);
 
 public sealed record Fixture(Guid BranchId, Guid OwnerId, Guid SeatId, Guid CafeId, Guid CafeOwnerId);
 public sealed class FakeClock(DateTimeOffset now) : TimeProvider

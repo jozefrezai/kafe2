@@ -64,7 +64,7 @@
     },
     {
       "path": "src/Kafe2.Web/CatalogV1.cs",
-      "sha256": "399f0d7084cfe0b6a865de2c3e542becd1f87937fbab14017465febc1db8f154"
+      "sha256": "59E35E5F23654C8B4C56B5BF5DC25A3E417AE957DEB6AF710B3B9D6E14D89813"
     },
     {
       "path": "tests/Kafe2.UnitTests/CustomerSessionLocalDbTests.cs",

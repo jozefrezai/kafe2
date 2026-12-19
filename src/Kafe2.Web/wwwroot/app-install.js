@@ -7,7 +7,7 @@
     const active=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
     function help(){
         install.hidden=!captured||active();
-        if(registration?.waiting)note.textContent="نسخهٔ جدید آماده است. بعد از پایان رزرو آزمایشی، صفحه را به‌روز کنید.";
+        if(registration?.waiting)note.textContent="نسخهٔ جدید آماده است. بعد از پایان رزرو، صفحه را به‌روز کنید.";
         else if(active())note.textContent="کافه‌یاب اکنون به‌شکل برنامه باز است.";
         else if(captured)note.textContent="برای اضافه کردن کافه‌یاب به صفحهٔ اصلی، نصب برنامه را بزنید.";
         else note.textContent="گزینهٔ نصب برنامه یا افزودن به صفحهٔ اصلی را در منوی مرورگر بررسی کنید.";
@@ -39,7 +39,7 @@
         }catch{help();}
     });
     update.addEventListener("click",()=>{
-        if(!$("payment-options").hidden){note.textContent="اول پرداخت آزمایشی باز را تمام کنید؛ بعد صفحه را به‌روز کنید.";return;}
+        if(!$("payment-options").hidden){note.textContent="اول فرایند پرداخت باز را تمام کنید؛ بعد صفحه را به‌روز کنید.";return;}
         if(!registration?.waiting){help();return;}
         acceptingUpdate=true;registration.waiting.postMessage({type:"ACTIVATE_PUBLIC_SHELL"});
         update.disabled=true;note.textContent="در حال بارگذاری نسخهٔ جدید…";

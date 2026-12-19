@@ -11,6 +11,7 @@
 | Cafes | `GET /cafes` | Implemented | `public` | — → OfferList |
 | Restaurants | `GET /restaurants` | Implemented | `public` | — → OfferList |
 | Search | `GET /search` | Implemented | `public` | — → OfferList |
+| Search | `POST /search/purchase-guidance` | Implemented (فقط لوکال) | `public` | PurchaseGuidanceInput → PurchaseGuidanceResult |
 | Branches | `GET /branches/{branchId}` | Implemented | `public` | — → Branch |
 | Menus | `GET /branches/{branchId}/menu` | Implemented | `public` | — → MenuVariantList |
 | Maps | `GET /maps` | Implemented | `public` | — → Maps |
@@ -41,7 +42,7 @@
 | Favorites | `GET /me/favorites` | Planned | `customer` | — → FavoritePage |
 | Favorites | `PUT /me/favorites/{branchId}` | Planned | `customer` | — → Favorite |
 | Favorites | `DELETE /me/favorites/{branchId}` | Planned | `customer` | — → — |
-| Ratings | `GET /branches/{branchId}/rating` | Planned | `public` | — → PublicRating |
+| Ratings | `GET /branches/{branchId}/rating` | Implemented (فقط محلی) | `public` | — → PublicRating |
 | Ratings | `POST /ratings` | Planned | `customer:owns-reservation` | RatingRequest → Rating |
 | Support | `GET /me/support/tickets` | Planned | `customer` | — → TicketPage |
 | Support | `POST /me/support/tickets` | Planned | `customer` | TicketStart → Ticket |
@@ -63,3 +64,8 @@
 - GET `/me/restaurant-invitations`: فهرست حداکثر ۳۰ دعوت معتبر برای همان نشست مرکزی.
 - POST `/me/restaurant-invitations/{invitationId}/accept`: آغاز خرید اعتباری روی همان رزرو نگه‌داشته‌شده. کلاینت شناسه پیشنهاد و اعتبار مدنظر را می‌فرستد؛ مبلغ پرداخت و سهم درگاه از سرور برمی‌گردد. دعوت متعلق به حساب دیگر قابل تشخیص نیست. تکرار همان درخواست همان پرداخت را برمی‌گرداند.
 - وضعیت هر چهار عمل Planned است. آزمون سازگاری OpenAPI تأیید کرد که هشت مسیر فعال بدون تغییر مانده‌اند.
+
+
+### راهنمای خرید فارسی (بدون نشست، فقط پیش‌نمایش لوکال)
+`POST /api/v1/search/purchase-guidance` پنج فیلد دارد: `phrase` (حداکثر ۱۲۰ نویسه)، `cityId`، `localDate` (میلادی)، `startsUtc` (با افست صفر) و `preferredCreditRial` (ریال صحیح بین ۱ و یک میلیارد). بدنه JSON حداکثر ۱۵۳۶ بایت است؛ پارامتر URL، فیلد تکراری یا اضافی پذیرفته نمی‌شود. نتیجه `options`، `clarify` یا `nothing_verified` و حداکثر شش پیشنهاد عمومی دارد. قیمت از تخفیف ثبت‌شده و ظرفیت از جدول وقت و میز می‌آید؛ قیمت تخمینی فاکتور نیست و هیچ رزرو، نشست، سفارش یا پرداختی ساخته نمی‌شود. پاسخ کش نمی‌شود؛ ۴۰۰ ورودی نامعتبر، ۴۰۳ محیط نامجاز، ۴۲۹ مشغول است (دوباره‌کوشی پس از ۲ ثانیه) و ۵۰۳ خطای موقت داده است. هیچ مدل یا سرویس بیرونی صدا زده نمی‌شود. سرور عمومی و مینی‌اپ‌ها هنوز به این مسیر دسترسی ندارند.
+

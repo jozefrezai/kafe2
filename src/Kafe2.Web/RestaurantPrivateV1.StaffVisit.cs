@@ -12,8 +12,8 @@ namespace Kafe2.Web.Api;
 
 public static partial class RestaurantPrivateV1
 {
-    // Called only inside MapPreview. The organization token is never interchangeable with a customer Bearer.
-    private static void MapStaffVisitPreview(WebApplication app)
+    // Organization bearer authentication is distinct from customer authentication in both local profiles.
+    private static void MapStaffVisitPreview(WebApplication app, bool requireNativeHttps=false)
     {
         var limits = PartitionedRateLimiter.Create<Guid, Guid>(actor =>
             RateLimitPartition.GetFixedWindowLimiter(actor, _ => new FixedWindowRateLimiterOptions
@@ -26,7 +26,8 @@ public static partial class RestaurantPrivateV1
         {
             http.Response.Headers.CacheControl = "no-store";
             if (!Equals(http.Connection.RemoteIpAddress, IPAddress.Loopback) ||
-                !string.Equals(http.Request.Host.Host, "127.0.0.1", StringComparison.Ordinal))
+                !string.Equals(http.Request.Host.Host, "127.0.0.1", StringComparison.Ordinal) ||
+                (requireNativeHttps && (!http.Request.IsHttps || http.Request.Headers.ContainsKey("Origin"))))
                 return Error(403, "forbidden");
 
             var headers = http.Request.Headers.Authorization;
@@ -63,7 +64,11 @@ public static partial class RestaurantPrivateV1
                 .Select(b => (Guid?)b.BranchId).SingleOrDefaultAsync(ct);
             if (branch is null) return Error(404, "not_found");
 
-            var result = await new VisitEntryWriter(db, clock, hasher)
+            // Only the guarded synthetic HTTPS profile may inject an isolated appointment clock.
+            var arrivalClock = requireNativeHttps
+                ? http.RequestServices.GetService<Phase10AuthorizedClientProfile.FixtureArrivalClock>() ?? clock
+                : clock;
+            var result = await new VisitEntryWriter(db, arrivalClock, hasher)
                 .RecordAsync(staff.UserId, branch.Value, bookingId, kind.Value, value, new VisitDeadlines(), ct);
             if (result is EntryOutcome.Missing or EntryOutcome.Forbidden) return Error(404, "not_found");
             if (result is not (EntryOutcome.Recorded or EntryOutcome.AlreadyRecorded))
