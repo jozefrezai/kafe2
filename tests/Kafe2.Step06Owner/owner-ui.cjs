@@ -23,7 +23,8 @@ async function checkOwnerPlanSwitch(page) {
     }
     // Handle only synthetic branch calls outside the serialized TestServer bridge.
     const calls = [];
-    await page.route("https://localhost" + root + "**", route => {
+    const branchRoutes = "https://localhost" + root + "**";
+    await page.route(branchRoutes, route => {
         const req = route.request(), url = new URL(req.url()), path = url.pathname + url.search;
         calls.push([req.method(),path]);
         if (req.method() !== "GET" || !responses.has(path)) return route.abort();
@@ -70,6 +71,7 @@ async function checkOwnerPlanSwitch(page) {
     assert.equal(await panel.getByRole("combobox",{name:"انتخاب سالن"}).inputValue(),b.hallId);
     assert.equal(await panel.locator("[data-plan-map]").getAttribute("viewBox"),"0 0 8000 6000");
     assert.equal(await panel.locator("button,input,textarea,form").count(),0);
+    await page.unroute(branchRoutes);
     assert.deepEqual(calls,[root,a.detail,a.halls,a.plan,b.detail,b.halls,b.plan].map(path => ["GET",path]));
 }
 
@@ -183,13 +185,16 @@ let queue = Promise.resolve();
         // protected hall endpoint and handles its real 404 without displaying a plan.
         await page.locator("[data-owner-halls][data-halls-state=error]").waitFor();
         await page.getByText("پلان سالن‌های رستوران",{exact:true}).click();
+        await checkOwnerPlanSwitch(page);
         if (role === "owner-imports") {
-            await checkOwnerPlanSwitch(page);
             assert.equal(posts.length,0);
             assert.deepEqual(errors,[]);
             await queue;
             return;
         }
+        // Restore the signed-in café fixture and its native fetch before exercising writes.
+        await page.reload();
+        await branch.click();
         const label = page.locator("#owner-label");
         await page.getByText("افزودن میز",{exact:true}).click();
         const fill = async values => {
