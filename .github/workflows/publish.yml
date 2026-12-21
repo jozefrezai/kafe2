@@ -49,6 +49,15 @@ jobs:
           if (!$localDbPath) { throw 'SQL Server LocalDB is required on the test runner' }
           & $localDbPath start MSSQLLocalDB
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Synthetic single-portal organization sign-in on disposable LocalDB
+        shell: pwsh
+        run: |
+          dotnet build tools/Kafe2.Demo/Kafe2.Demo.csproj -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build tests/Kafe2.Step03A/Kafe2.Step03A.csproj -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet tests/Kafe2.Step03A/bin/Release/net10.0/Kafe2.Step03A.dll --single-portal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Unit tests on the release build
         run: dotnet test Kafe2.sln -c Release --no-build --no-restore --verbosity normal
       - name: Synthetic HTTP, role and Chrome regression
