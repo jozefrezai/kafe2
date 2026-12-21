@@ -146,7 +146,23 @@ foreach ($c in $cases) {
     $testDll = Join-Path $build "bin/$name/release/$name.dll"
     $options = $c.Options
     & dotnet $testDll @options 2>&1 > $log
-    if ($LASTEXITCODE -ne 0) { throw "Test failed: $log" }
+    $fixtureExit = $LASTEXITCODE
+    if ($fixtureExit -ne 0) {
+        if ($label -eq 'Kafe2.Step04Reports.Browser' -and (Test-Path -LiteralPath $log -PathType Leaf)) {
+            # Report only fixed categories and numeric source positions, never the fixture log.
+            $pattern = '(?<timeout>Unhandled exception\. System\.(OperationCanceledException|TaskCanceledException):)|(?<scope>Chrome test failed: (?<portal>global|regional|A|B|none)\s*$)|report-browser\.cjs:(?<line>[0-9]{1,4}):[0-9]{1,4}(?:\)|\s|$)'
+            $signals = @(Select-String -LiteralPath $log -Pattern $pattern -AllMatches | ForEach-Object {
+                foreach ($entry in $_.Matches) {
+                    if ($entry.Groups['timeout'].Success) { 'fixture-timeout' }
+                    elseif ($entry.Groups['scope'].Success) { 'chrome-scope=' + $entry.Groups['portal'].Value }
+                    elseif ($entry.Groups['line'].Success) { 'browser-source-line=' + $entry.Groups['line'].Value }
+                }
+            } | Select-Object -Unique -First 8)
+            if (!$signals.Count) { $signals = @('unclassified') }
+            Write-Host ("Synthetic reports browser failure: exit={0}; {1}" -f $fixtureExit, ($signals -join ", "))
+        }
+        throw "Test failed: $log"
+    }
     "$label passed (Windows; synthetic; Chrome where applicable)."
 }
 $after = @(SourceManifest)
