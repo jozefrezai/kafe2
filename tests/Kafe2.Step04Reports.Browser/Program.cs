@@ -139,6 +139,8 @@ try
     Post(purchaseB, midnight.AddMinutes(-1), prepaid.Id, revenue.Id, 35_000);
     Post(purchaseB, midnight, prepaid.Id, revenue.Id, 80_000);
     Post(purchaseB, midnight.AddDays(1), revenue.Id, prepaid.Id, 20_000);
+    // Separate period: five rials must render as negative half a toman, not zero.
+    Post(purchaseB, midnight.AddDays(-9), revenue.Id, prepaid.Id, 5);
     Post(purchaseB, midnight.AddTicks(-1), wallet.Id, prepaid.Id, 2501, "checkout:increase:");
     Post(purchaseB, midnight.AddTicks(-1), wallet.Id, prepaid.Id, 9999, "checkout:increase-late:");
     Post(purchaseB, midnight, wallet.Id, prepaid.Id, 12_345, "checkout:initial:");

@@ -2,6 +2,7 @@
 const assert=require("node:assert/strict"),path=require("node:path");
 const { chromium }=require("playwright-core");
 const dates={
+ "2026-12-10":"۱۴۰۵/۰۹/۱۹",
  "2026-12-19":"۱۴۰۵/۰۹/۲۸","2026-12-20":"۱۴۰۵/۰۹/۲۹","2026-12-21":"۱۴۰۵/۰۹/۳۰",
  "2024-03-19":"۱۴۰۲/۱۲/۲۹","2024-03-20":"۱۴۰۳/۰۱/۰۱",
  "2025-03-20":"۱۴۰۳/۱۲/۳۰","2025-03-21":"۱۴۰۴/۰۱/۰۱",
@@ -523,6 +524,11 @@ if(!output)throw Error("Evidence directory is required");
     assert.equal(await timeline.count(),0);
     await filter("2026-12-20","2026-12-20",200);
     assert.equal(await financeValue.textContent(),"−۲٬۰۰۰ تومان");
+    await filter("2026-12-10","2026-12-10",200);
+    assert.equal(await financeValue.textContent(),"−۰٫۵ تومان");
+    await filter("2026-12-20","2026-12-20",200);
+    assert.equal(await financeValue.textContent(),"−۲٬۰۰۰ تومان");
+    console.error("PASS fractional negative toman in the manager KPI "+width+"px");
    }else { assert.equal(await financeValue.textContent(),""); assert.equal(await page.locator("#manager-finance-trend li").count(),0); }
 
    await layout.waitFor();
