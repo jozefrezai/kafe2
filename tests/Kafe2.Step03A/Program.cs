@@ -43,7 +43,7 @@ try
 {
     Check(await db.Cities.AnyAsync(c=>c.Name=="بوشهر نمونه"),"Catalog fixture missing");
     var hasher=new PasswordHasher<KafeUser>();
-    var names=args is ["--single-portal"] ? new[]{"admin","marketer","owner","multiple"} : new[]{"admin","marketer","owner"};
+    var names=args is ["--single-portal"] ? new[]{"admin","marketer","owner","multiple","none"} : new[]{"admin","marketer","owner"};
     var accounts=names.Select(path=>new Actor(path,Guid.NewGuid(),Guid.NewGuid().ToString("N").ToUpperInvariant(),
         Convert.ToHexString(RandomNumberGenerator.GetBytes(24)),RandomNumberGenerator.GetBytes(20))).ToArray();
     var city=new City { Id=Guid.NewGuid(),Name="Synthetic-"+Guid.NewGuid().ToString("N") };
@@ -72,6 +72,13 @@ try
         if(args is ["--single-portal"])
             db.Add(new ScopedRoleAssignment {Id=Guid.NewGuid(),RoleId=role.Id,UserId=accounts[3].Id,CityId=city.Id});
     }
+    if(args is ["--single-portal"])
+    {
+        // Organizational membership without any portal grant or accepted branch.
+        var memberRole=new IdentityRole<Guid> { Id=Guid.NewGuid() };
+        db.AddRange(memberRole,new IdentityUserRole<Guid> {
+            RoleId=memberRole.Id,UserId=accounts.Single(a=>a.Path=="none").Id });
+    }
     await db.SaveChangesAsync();
     foreach (var a in accounts)
     {
@@ -98,11 +105,11 @@ try
                     (await refused.Content.ReadAsByteArrayAsync()).Length==0,"generic denial without cookie or role");
             }
             var proof=new {actor.Login,actor.Password,code=CurrentCode(actor.Secret)};
-            if(actor.Path=="multiple")
+            if(actor.Path is "multiple" or "none")
             {
                 await Denied(proof);
                 Check(!await db.Database.SqlQuery<int>($"SELECT 1 AS [Value] FROM dbo.OrganizationSessions WHERE UserId={actor.Id}").AnyAsync(),
-                    "ambiguous account has no issued session");
+                    $"{actor.Path} account has no issued session");
                 continue;
             }
             if(actor.Path=="admin")
@@ -123,7 +130,7 @@ try
             Check(active.StatusCode==HttpStatusCode.OK,"role session accepted");
             await Denied(proof);
         }
-        Console.WriteLine("PASS single portal, generic denial, replay and ambiguous roles");
+        Console.WriteLine("PASS single portal, generic denial, replay, zero and multiple eligible roles");
         return;
     }
 
