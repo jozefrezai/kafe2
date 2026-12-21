@@ -90,6 +90,10 @@
   try{
     if(!window.maplibregl)return;
     maplibregl.setWorkerUrl("/vendor/maplibre-5.24.0/maplibre-gl-csp-worker.js");
+    // Map labels are rendered on canvas by the worker, not by the page's RTL styles.
+    if (maplibregl.getRTLTextPluginStatus?.() === "unavailable") {
+        void maplibregl.setRTLTextPlugin("/vendor/mapbox-rtl-0.2.3/mapbox-gl-rtl-text.min.js", true).catch(error=>console.warn("Map RTL text unavailable",error));
+    }
     map=new maplibregl.Map({container:"map",center:loc,zoom:14.5,minZoom:11,maxZoom:18,style:"https://tiles.openfreemap.org/styles/liberty",dragRotate:false,renderWorldCopies:false,attributionControl:false});
     map.addControl(new maplibregl.NavigationControl({showCompass:false}),"bottom-right");
     map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:"OpenFreeMap · © OpenStreetMap"}),"bottom-left");
