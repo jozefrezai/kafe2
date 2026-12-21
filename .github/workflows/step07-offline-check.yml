@@ -1,0 +1,38 @@
+name: Step 07 isolated offline customers
+on:
+  push:
+    branches: ['release/kafe2-step07-offline-check-42fd957e']
+permissions:
+  contents: read
+jobs:
+  offline-customers:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build disposable fixture
+        run: dotnet build tests/Kafe2.NormalBootstrap1255/Kafe2.NormalBootstrap1255.csproj -c Release
+      - name: Start hosted LocalDB
+        shell: pwsh
+        run: |
+          $exe = (Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue).Source
+          if (!$exe) {
+            $exe = Get-ChildItem (Join-Path $env:ProgramFiles 'Microsoft SQL Server') -Filter SqlLocalDB.exe -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (!$exe) { throw 'LocalDB unavailable' }
+          & $exe start MSSQLLocalDB
+          if ($LASTEXITCODE) { throw 'LocalDB startup failed' }
+      - name: Verify offline sessions and database removal
+        shell: pwsh
+        run: |
+          $output = & dotnet tests/Kafe2.NormalBootstrap1255/bin/Release/net10.0/Kafe2.NormalBootstrap1255.dll --offline-customer 2>&1
+          $code = $LASTEXITCODE
+          if ($output -notcontains "Removed this run's isolated LocalDB") { throw 'Fixture cleanup not confirmed' }
+          Write-Host 'Disposable database removal verified'
+          if ($code -ne 0 -or $output -notcontains 'PASS two offline customers have independent sessions and logout') { throw 'Offline fixture did not pass' }
+          Write-Host 'Two offline customer sessions and independent logout verified'
