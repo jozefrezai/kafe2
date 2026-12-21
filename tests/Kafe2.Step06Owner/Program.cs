@@ -312,6 +312,30 @@ try
             db.Add(incomplete);
             await db.SaveChangesAsync();
             Need((await client.PostAsJsonAsync(publication + "/" + incomplete.Id, publish)).StatusCode == HttpStatusCode.Conflict, "Missing price");
+            // The owner loaded an eligible draft before the manager suspended the branch.
+            var beforeSuspend = await client.GetFromJsonAsync<JsonElement>(publication);
+            Need(beforeSuspend.GetProperty("isPublic").GetBoolean() &&
+                beforeSuspend.GetProperty("items").EnumerateArray().Any(row =>
+                    row.GetProperty("id").GetGuid() == item.Id && !row.GetProperty("isActive").GetBoolean()),
+                "Expected a public branch with the priced draft");
+            async Task SetSuspension(bool suspended)
+            {
+                using var transition = await admin.PostAsJsonAsync("/ui13/organization/manager/admission/" + own + "/suspension",
+                    new { suspended, expectedSuspended = !suspended, reason = suspended ? "temporary-review" : "operations-resumed" });
+                Need(transition.StatusCode == HttpStatusCode.OK &&
+                    (await transition.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString() == "changed",
+                    "Manager suspension transition");
+            }
+            await SetSuspension(true);
+            using var blockedPublish = await client.PostAsJsonAsync(target, publish);
+            Need(blockedPublish.StatusCode == HttpStatusCode.Conflict &&
+                (await blockedPublish.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("reason").GetString() == "branch",
+                "Suspension must block publication from the earlier owner view");
+            Need(await db.Set<MenuItem>().AnyAsync(x => x.Id == item.Id && !x.IsActive) &&
+                !await db.Set<AuditRecord>().AnyAsync(x => x.TargetId == item.Id && x.Action == "MenuItemPublished") &&
+                (await reader.PublicMenuAsync(own)).Count == 0, "Suspended draft changed or became visible");
+            await SetSuspension(false);
+            // Publish the same draft with the same owner session after resumption.
             foreach (var active in new[] { true, false })
             {
                 foreach (var change in new[] { true, false })
