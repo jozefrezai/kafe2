@@ -103,3 +103,7 @@
         window.addEventListener("offline",fallback,{once:true});
     } catch {fallback();}
 })();
+            // Map labels are rendered on canvas by the worker, not by the page's RTL styles.
+            if (library.getRTLTextPluginStatus?.() === "unavailable") {
+                void library.setRTLTextPlugin("/vendor/mapbox-rtl-0.2.3/mapbox-gl-rtl-text.min.js", true).catch(error=>console.warn("Map RTL text unavailable",error));
+            }
