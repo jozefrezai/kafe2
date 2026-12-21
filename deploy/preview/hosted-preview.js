@@ -19,7 +19,7 @@
   const btn=(title,fn,cls)=>{const e=text("button",title,cls);e.type="button";e.addEventListener("click",fn);return e;};
   const cost=()=>venue?Math.round(venue.menu[item][1]*Number(b("party").value)*(100-venue.discount)/100):0;
   function account(){
-    b("signin").textContent=signed?"خروج از حساب نمونه":"ورود به حساب نمونه";
+    b("signin").textContent=signed?"خروج از حساب نمونه":"ورود آزمایشی";
     b("account-status").textContent=signed?"وارد حساب نمایشی این تب شدی.":"شماره یا رمز لازم نیست.";
   }
   b("signin").onclick=()=>{signed=!signed;saved();account();orders();if (venue) b("result-status").textContent=signed?"حساب نمونه فعال شد. انتخابت حفظ شده.":"";};
