@@ -67,6 +67,10 @@
     window.KafeOpenMap={render,select,zoom,reset(){if(!active)return false;focusHome();return true;}};
     try {
         library.setWorkerUrl("/vendor/maplibre-5.24.0/maplibre-gl-csp-worker.js");
+        // Map labels are rendered on canvas by the worker, not by the page's RTL styles.
+        if (library.getRTLTextPluginStatus?.() === "unavailable") {
+            void library.setRTLTextPlugin("/vendor/mapbox-rtl-0.2.3/mapbox-gl-rtl-text.min.js", true).catch(error=>console.warn("Map RTL text unavailable",error));
+        }
         map=new library.Map({
             container:host,center:home,zoom:cityZoom(),minZoom:3,maxZoom:19,
             style:"https://tiles.openfreemap.org/styles/liberty",
@@ -103,7 +107,3 @@
         window.addEventListener("offline",fallback,{once:true});
     } catch {fallback();}
 })();
-            // Map labels are rendered on canvas by the worker, not by the page's RTL styles.
-            if (library.getRTLTextPluginStatus?.() === "unavailable") {
-                void library.setRTLTextPlugin("/vendor/mapbox-rtl-0.2.3/mapbox-gl-rtl-text.min.js", true).catch(error=>console.warn("Map RTL text unavailable",error));
-            }
