@@ -58,7 +58,7 @@ await using(var off = new BootstrapHost(null,null))
     foreach(var role in new[]{"admin","marketer","owner","customer"})
     {
         var page=role=="customer"?"/login":"/"+role+"/login";
-        Check((await client.GetStringAsync(page)).Contains("<input disabled"),"disabled "+page);
+        Check(CustomerWiring.IsClosedLogin(await client.GetStringAsync(page)),"disabled "+page);
         var area=role=="customer"?"/ui13/customer/challenge":"/ui13/organization/"+(role=="admin"?"manager":role)+"/signin";
         using var r=await client.PostAsJsonAsync(area,new {});
         Check(r.StatusCode==HttpStatusCode.ServiceUnavailable&&!r.Headers.Contains("Set-Cookie"),"closed "+area);
@@ -74,7 +74,7 @@ foreach(var (flag,sql) in new (string?,string?)[]{
 {
     await using var closed=new BootstrapHost(flag,sql);
     using var c=Client(closed);
-    Check((await c.GetStringAsync("/admin/login")).Contains("<input disabled"),"incomplete configuration");
+    Check(CustomerWiring.IsClosedLogin(await c.GetStringAsync("/admin/login")),"incomplete configuration");
     Check(!closed.Services.GetRequiredService<IServiceProviderIsService>().IsService(typeof(KafeDbContext)),"unexpected database");
 }
 Console.WriteLine("Closed: missing opt-in, missing SQL, malformed SQL, optional encryption");
@@ -93,7 +93,7 @@ Check((await browser.PostAsJsonAsync("/ui13/customer/challenge",new {})).StatusC
 Console.WriteLine("Customer: no delivery provider or session service, form disabled, challenge 503");
 }
 using var http=app.CreateClient(new WebApplicationFactoryClientOptions{BaseAddress=new Uri("http://localhost")});
-Check((await http.GetStringAsync("/admin/login")).Contains("<input disabled"),"plaintext login page");
+Check(CustomerWiring.IsClosedLogin(await http.GetStringAsync("/admin/login")),"plaintext login page");
 Check((await http.GetAsync("/ui13/organization/manager/sessions")).StatusCode==HttpStatusCode.ServiceUnavailable,"plaintext sessions");
 var discovery=await browser.GetFromJsonAsync<JsonElement>("/api/discovery");
 Check(!discovery.GetProperty("preview").GetBoolean(),"discovery preview");

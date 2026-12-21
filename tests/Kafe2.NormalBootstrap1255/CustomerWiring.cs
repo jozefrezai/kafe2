@@ -18,6 +18,22 @@ internal static class CustomerWiring
             ["OtpProofKeyBase64"]=Key(32),["IdentityKeyBase64"]=Key(48)
         };
 
+    internal static bool IsClosedLogin(string html)
+    {
+        const string status = """<p role="status">ورود امن در این محیط فعلاً در دسترس نیست. می‌توانید بدون ورود نقشه را ببینید.</p>""";
+        const string fallback = """<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">""" +
+            """<meta name="viewport" content="width=device-width, initial-scale=1"><title>ورود | کافه‌یاب</title></head>""" +
+            "<body><main><h1>ورود به کافه‌یاب</h1>" + status + "</main></body></html>";
+        if(html == fallback)return true;
+        if(!html.Contains(status) || html.Contains("<script",StringComparison.OrdinalIgnoreCase) ||
+           !html.Contains("<input disabled ") || !html.Contains("<button disabled ") ||
+           !html.Contains("</form>"))return false;
+        return System.Text.RegularExpressions.Regex.IsMatch(html,
+            @"<form id=""portal-(?:form|customer-phone)"" method=""post"">") &&
+            !System.Text.RegularExpressions.Regex.IsMatch(html,
+                @"(?i)<(?:input|button|select|textarea)\b(?!\s+disabled(?:\s|>))|\son[a-z]+\s*=|javascript:|<(?:iframe|object|embed)\b");
+    }
+
     internal static async Task Verify(string local, bool incompleteOnly)
     {
         var valid=Valid();
@@ -27,7 +43,7 @@ internal static class CustomerWiring
             using var c=off.CreateClient(new(){BaseAddress=new Uri("https://localhost")});
             var registry=off.Services.GetRequiredService<IServiceProviderIsService>();
             if(registry.IsService(typeof(ICustomerCodeSender)) || registry.IsService(typeof(CustomerOtpCodes)) ||
-                registry.IsService(typeof(CustomerSessions)) || !(await c.GetStringAsync("/login")).Contains("<input disabled"))
+                registry.IsService(typeof(CustomerSessions)) || !CustomerWiring.IsClosedLogin(await c.GetStringAsync("/login")))
                 throw new InvalidOperationException("Configuration alone must never activate customer delivery");
             Console.WriteLine("Complete settings without fixture: customer disabled, no sender or OTP services");
         }
@@ -51,7 +67,7 @@ internal static class CustomerWiring
                 services.IsService(typeof(CustomerOtpCodes))||services.IsService(typeof(CustomerSessions))||
                 services.IsService(typeof(Ui13CustomerAcceptanceDelivery)))
                 throw new InvalidOperationException("Incomplete registration: "+field);
-            if(!(await client.GetStringAsync("/login")).Contains("<input disabled") ||
+            if(!CustomerWiring.IsClosedLogin(await client.GetStringAsync("/login")) ||
                 !(await client.GetStringAsync("/owner/login")).Contains("ui13-organization.js"))
                 throw new InvalidOperationException("Incomplete form: "+field);
             using var response=await client.PostAsJsonAsync("/ui13/customer/challenge",new {});
