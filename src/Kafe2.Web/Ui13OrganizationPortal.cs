@@ -51,6 +51,20 @@ internal static class Ui13OrganizationPortal
         });
         app.Lifetime.ApplicationStopped.Register(recoveryLimiter.Dispose);
 
+        if (!acceptance)
+        {
+            app.MapGet("/enter", (HttpContext http) =>
+            {
+                http.Response.Headers.CacheControl = "private, no-store";
+                if (!http.Request.IsHttps) return PortalAvailability.Unavailable();
+                using var entryStream = app.Environment.WebRootFileProvider.GetFileInfo("ui13-enter.html").CreateReadStream();
+                using var entryReader = new StreamReader(entryStream);
+                var entry = entryReader.ReadToEnd();
+                return Results.Content(ready ? entry.Replace("data-ready=\"false\"", "data-ready=\"true\"", StringComparison.Ordinal) : entry,
+                    "text/html; charset=utf-8");
+            });
+        }
+
         if (!ready)
             routes.MapPost("/signin", () => PortalAvailability.Unavailable());
         else

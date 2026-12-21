@@ -92,6 +92,15 @@ try
     if(args is ["--single-portal"])
     {
         await using var singleHost=new NormalFactory(connection,protector,sender,otpKey,identityKey);
+        using (var pageClient=singleHost.CreateClient(new WebApplicationFactoryClientOptions {
+            BaseAddress=new Uri("https://localhost"),AllowAutoRedirect=false}))
+        {
+            using var entry=await pageClient.GetAsync("/enter");
+            Check(entry.StatusCode==HttpStatusCode.OK && entry.Headers.CacheControl is {Private:true,NoStore:true} &&
+                (await entry.Content.ReadAsStringAsync()).Contains("data-ready=\"true\""),"HTTPS shared entry");
+            using var raw=await pageClient.GetAsync("/ui13-enter.html");
+            Check(raw.StatusCode==HttpStatusCode.NotFound,"no static entry template");
+        }
         const string endpoint="/ui13/organization/signin";
         foreach(var actor in accounts)
         {

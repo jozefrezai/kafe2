@@ -58,6 +58,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet tests/Kafe2.Step03A/bin/Release/net10.0/Kafe2.Step03A.dll --single-portal
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Synthetic shared entry keyboard and destination checks
+        run: node tests/Kafe2.Step03A/entry.cjs
       - name: Unit tests on the release build
         run: dotnet test Kafe2.sln -c Release --no-build --no-restore --verbosity normal
       - name: Synthetic HTTP, role and Chrome regression

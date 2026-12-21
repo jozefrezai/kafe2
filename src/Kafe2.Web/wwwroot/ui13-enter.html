@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ورود | کافه‌یاب</title>
+<link rel="stylesheet" href="/typography.css?v=controls-1">
+<link rel="stylesheet" href="/ui13-enter.css">
+<script src="/ui13-enter.js" defer></script>
+</head>
+<body data-ready="false">
+<main>
+<a href="/">بازگشت به نقشه</a>
+<h1>ورود به کافه‌یاب</h1>
+<a class="customer" href="/login">ورود مشتری با شمارهٔ همراه و کد پیامکی</a>
+<section aria-labelledby="team">
+<h2 id="team">ورود سازمانی</h2>
+<p>برای مدیر، بازاریاب و کافه‌دار</p>
+<form hidden method="post" action="/ui13/organization/signin">
+<label for="login">نام کاربری</label>
+<input id="login" dir="ltr" maxlength="256" autocomplete="username" required>
+<label for="password">رمز عبور</label>
+<input id="password" type="password" dir="ltr" maxlength="256" autocomplete="current-password" required>
+<label for="code">کد شش‌رقمی برنامهٔ احراز هویت</label>
+<input id="code" dir="ltr" inputmode="numeric" minlength="6" maxlength="6" autocomplete="one-time-code" required>
+<label class="remember"><input id="remember" type="checkbox">این مرورگر را به خاطر بسپار</label>
+<button type="submit">ورود سازمانی</button>
+</form>
+<p role="status" id="status" tabindex="-1"></p>
+<noscript>برای ورود سازمانی جاوااسکریپت مرورگر را فعال کنید.</noscript>
+</section>
+</main>
+</body>
+</html>

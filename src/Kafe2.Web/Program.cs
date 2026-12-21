@@ -74,7 +74,8 @@ app.Use(async (http, next) =>
 });
 app.Use(async (http,next) =>
 {
-    if(http.Request.Path.Value is "/ui13-organization.html" or "/ui13-customer.html" ||
+    if(http.Request.Path.Equals(new PathString("/ui13-enter.html"), StringComparison.OrdinalIgnoreCase) ||
+       http.Request.Path.Value is "/ui13-organization.html" or "/ui13-customer.html" ||
        (!ui13Browser && (sandbox || authorized is not null) && (http.Request.Path.Value is "/ui13-organization.js" or "/ui13-customer.js")))
     { http.Response.StatusCode=404; return; }
     await next();
