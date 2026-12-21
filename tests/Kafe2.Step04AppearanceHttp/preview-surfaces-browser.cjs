@@ -42,6 +42,7 @@ const loginLogo=page=>page.locator(".role-story .ui13-login-monogram");
         for(const [width,scheme,forced] of [[390,"light","none"],[1366,"dark","none"],[1366,"dark","active"]]){
             const rows=new Map(["owner","manager","marketer","customer"].map(role=>[role,roleDefault(role)]));
             let assetReads=0;
+            const managerSaveRevisions=[];
             const context=await browser.newContext({viewport:{width,height:900},colorScheme:scheme,forcedColors:forced,serviceWorkers:"block"});
             try{
                 await context.route("**/*",route=>{
@@ -58,6 +59,9 @@ const loginLogo=page=>page.locator(".role-story .ui13-login-monogram");
                     if(action==="settings")return route.fulfill({json:{settings:[...rows.values()].map(colorResponse)}});
                     if(action){
                         const input=request.postDataJSON(),old=rows.get(input.surface);
+                        if(action==="save" && input.surface==="manager") managerSaveRevisions.push(input.revision);
+                        if(action!=="preview" && input.revision!==old.revision)
+                            return route.fulfill({status:409,json:{error:"appearance_revision_conflict"}});
                         const next=action==="reset"?{...roleDefault(input.surface),revision:old.revision+1}
                             :{...old,...input,palette,revision:action==="preview"?old.revision:old.revision+1};
                         if(action!=="preview")rows.set(input.surface,next);
@@ -101,7 +105,23 @@ const loginLogo=page=>page.locator(".role-story .ui13-login-monogram");
                     assert.equal((await bgfg(surfaces))[0],tokens.bg);
                     assert.notEqual(tokens.card[0],tokens.bg);
                 }else{assert.deepEqual(tokens.forced,["2px","1px"]);}
-                await manager.locator("#manager-appearance-save").click();
+                // Another editor saves while this form still holds revision zero.
+                rows.set("manager",{...rows.get("manager"),primaryPreset:"plum",revision:1});
+                const primary=manager.locator("#manager-appearance-primary");
+                const save=manager.locator("#manager-appearance-save");
+                const waitStatus=text=>manager.waitForFunction(text=>document.getElementById("manager-appearance-status").textContent.includes(text),text);
+                await save.click();
+                await waitStatus("نسخهٔ تازه بارگیری شد");
+                assert.deepEqual(managerSaveRevisions,[0]);
+                assert.equal(rows.get("manager").revision,1);
+                assert.equal(await primary.inputValue(),"plum");
+                await sample.getByText("ظاهر ذخیره‌شده",{exact:false}).waitFor();
+                if(forced==="none") assert.equal((await bgfg(menu))[0],rgb(stock.plum[scheme==="light"?0:1][0]));
+                await primary.selectOption("emerald");
+                await save.click();
+                await waitStatus("رنگ ذخیره شد.");
+                assert.deepEqual(managerSaveRevisions,[0,1]);
+                assert.equal(rows.get("manager").revision,2);
                 const eventually=expected=>manager.waitForFunction(([expected,forced])=>{
                     const button=document.querySelector("#manager-appearance-open");
                     return !document.querySelector("#manager-appearance-save").disabled && (forced||getComputedStyle(button).backgroundColor===expected);
@@ -117,7 +137,7 @@ const loginLogo=page=>page.locator(".role-story .ui13-login-monogram");
                 await manager.locator("#manager-appearance-surface").selectOption("manager");
                 await manager.locator("#manager-appearance-reset").click();await eventually(startMenu[0]);
                 assert.equal(rows.get("manager").primaryPreset,"base");assert.equal(rows.get("owner").revision,0);
-                console.log("PASS "+width+" "+scheme+"/"+forced+" menu/card preview, isolation, save/reload and reset");
+                console.log("PASS "+width+" "+scheme+"/"+forced+" menu/card preview, isolation, 409 recovery, save/reload and reset");
             }finally{await context.close();}
         }
     }finally{await browser.close();}
