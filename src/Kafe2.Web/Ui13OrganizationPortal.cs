@@ -51,6 +51,38 @@ internal static class Ui13OrganizationPortal
         });
         app.Lifetime.ApplicationStopped.Register(recoveryLimiter.Dispose);
 
+        if (!ready)
+            routes.MapPost("/signin", () => PortalAvailability.Unavailable());
+        else
+            routes.MapPost("/signin", async (Credentials value, OrganizationSessions sessions, HttpContext http, CancellationToken ct) =>
+            {
+                using var permit = limiter.AttemptAcquire();
+                if (!permit.IsAcquired) return Results.StatusCode(429);
+                if (value.Login is not { Length: >=1 and <=256 } ||
+                    value.Password is not { Length: >=1 and <=256 } || value.Code is not { Length: 6 })
+                    return Results.Unauthorized();
+                var result = await sessions.SignInForSinglePortalAsync(value.Login.Trim().ToUpperInvariant(),
+                    value.Password, value.Code, ct);
+                if (result.Bearer is null || result.ExpiresUtc is not { } expiration) return Results.Unauthorized();
+                var destination = result.SinglePortal switch
+                {
+                    OrganizationPortalRole.Manager => "manager",
+                    OrganizationPortalRole.Marketer => "marketer",
+                    OrganizationPortalRole.Owner => "owner",
+                    _ => null
+                };
+                var remaining = expiration - TimeProvider.System.GetUtcNow();
+                if (destination is null || remaining <= TimeSpan.Zero) return Results.Unauthorized();
+                var cookieName = destination == "marketer" ? MarketerCookie : "__Host-kafe2-ui13-" + destination;
+                await sessions.RevokeAsync(http.Request.Cookies[cookieName], ct);
+                http.Response.Cookies.Append(cookieName, result.Bearer, new CookieOptions
+                {
+                    Path = "/", Secure = true, HttpOnly = true, SameSite = SameSiteMode.Strict,
+                    MaxAge = value.RememberBrowser ? remaining : null
+                });
+                return Results.Ok(new { role = destination });
+            });
+
         foreach (var (key, path, title, role) in new[]
         {
             ("manager", "/admin/login", "مدیر", OrganizationPortalRole.Manager),

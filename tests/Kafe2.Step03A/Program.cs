@@ -43,7 +43,7 @@ try
 {
     Check(await db.Cities.AnyAsync(c=>c.Name=="بوشهر نمونه"),"Catalog fixture missing");
     var hasher=new PasswordHasher<KafeUser>();
-    var names=new[]{"admin","marketer","owner"};
+    var names=args is ["--single-portal"] ? new[]{"admin","marketer","owner","multiple"} : new[]{"admin","marketer","owner"};
     var accounts=names.Select(path=>new Actor(path,Guid.NewGuid(),Guid.NewGuid().ToString("N").ToUpperInvariant(),
         Convert.ToHexString(RandomNumberGenerator.GetBytes(24)),RandomNumberGenerator.GetBytes(20))).ToArray();
     var city=new City { Id=Guid.NewGuid(),Name="Synthetic-"+Guid.NewGuid().ToString("N") };
@@ -69,6 +69,8 @@ try
         if(!await db.Set<Permission>().AsNoTracking().AnyAsync(p=>p.Key==key)) db.Add(new Permission{Key=key});
         db.AddRange(role,new RolePermission { RoleId=role.Id,PermissionKey=key },
             new ScopedRoleAssignment {Id=Guid.NewGuid(),RoleId=role.Id,UserId=a.Id,CityId=city.Id});
+        if(args is ["--single-portal"])
+            db.Add(new ScopedRoleAssignment {Id=Guid.NewGuid(),RoleId=role.Id,UserId=accounts[3].Id,CityId=city.Id});
     }
     await db.SaveChangesAsync();
     foreach (var a in accounts)
@@ -78,6 +80,51 @@ try
             INSERT dbo.OrganizationMfa(UserId,ProtectedSecret,LastCounter,FailedCount)
             VALUES ({a.Id},{value},-1,0)
             """);
+    }
+
+    if(args is ["--single-portal"])
+    {
+        await using var singleHost=new NormalFactory(connection,protector,sender,otpKey,identityKey);
+        const string endpoint="/ui13/organization/signin";
+        foreach(var actor in accounts)
+        {
+            using var browser=singleHost.CreateClient(new WebApplicationFactoryClientOptions {
+                BaseAddress=new Uri("https://localhost"),AllowAutoRedirect=false,HandleCookies=true});
+            browser.DefaultRequestHeaders.Add("Origin","https://localhost");
+            async Task Denied(object input)
+            {
+                using var refused=await browser.PostAsJsonAsync(endpoint,input);
+                Check(refused.StatusCode==HttpStatusCode.Unauthorized && !refused.Headers.Contains("Set-Cookie") &&
+                    (await refused.Content.ReadAsByteArrayAsync()).Length==0,"generic denial without cookie or role");
+            }
+            var proof=new {actor.Login,actor.Password,code=CurrentCode(actor.Secret)};
+            if(actor.Path=="multiple")
+            {
+                await Denied(proof);
+                Check(!await db.Database.SqlQuery<int>($"SELECT 1 AS [Value] FROM dbo.OrganizationSessions WHERE UserId={actor.Id}").AnyAsync(),
+                    "ambiguous account has no issued session");
+                continue;
+            }
+            if(actor.Path=="admin")
+            {
+                await Denied(new {actor.Login});
+                await Denied(new {Login=Guid.NewGuid().ToString("N"),actor.Password,proof.code});
+                await Denied(new {actor.Login,Password="wrong",proof.code});
+            }
+            var key=actor.Path=="admin"?"manager":actor.Path;
+            using var accepted=await browser.PostAsJsonAsync(endpoint,proof);
+            Check(accepted.StatusCode==HttpStatusCode.OK &&
+                (await accepted.Content.ReadFromJsonAsync<Dictionary<string,string>>()) is {Count:1} body &&
+                body["role"]==key,"single role returned after both factors");
+            var issued=accepted.Headers.GetValues("Set-Cookie").Single().ToLowerInvariant();
+            Check(issued.StartsWith("__host-kafe2-ui13-"+key+"=") && issued.Contains("secure") &&
+                issued.Contains("httponly") && issued.Contains("samesite=strict"),"secure role cookie");
+            using var active=await browser.GetAsync("/ui13/organization/"+key+"/sessions");
+            Check(active.StatusCode==HttpStatusCode.OK,"role session accepted");
+            await Denied(proof);
+        }
+        Console.WriteLine("PASS single portal, generic denial, replay and ambiguous roles");
+        return;
     }
 
     if(args is ["--03c-shared-client"])
