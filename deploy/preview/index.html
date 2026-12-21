@@ -4,8 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>کافه‌یاب بوشهر | پیش‌نمایش کافه‌یاب</title><link rel="icon" href="/cafe-icon.svg">
 <link rel="stylesheet" href="/typography.css"><link rel="stylesheet" href="/vendor/maplibre-5.24.0/maplibre-gl.css">
-<link rel="stylesheet" href="/hosted-preview.css?v=1">
-<script src="/vendor/maplibre-5.24.0/maplibre-gl-csp.js" defer></script><script src="/hosted-preview.js?v=2" defer></script>
+<link rel="stylesheet" href="/hosted-preview.css?v=2">
+<script src="/vendor/maplibre-5.24.0/maplibre-gl-csp.js" defer></script><script src="/hosted-preview.js?v=3" defer></script>
 </head>
 <body>
 <main class="shell">
@@ -21,6 +21,7 @@
       </svg><div id="schematic-pins"></div>
     </div>
     <div class="map-caption"><strong>بوشهر</strong><span id="map-mode">نمای شماتیک</span></div>
+    <button id="signin" class="map-entry" type="button" aria-describedby="account-status">ورود آزمایشی</button>
     <button id="map-home" class="map-home" type="button" aria-label="بازگشت به مرکز بوشهر">مرکز بوشهر</button>
   </section>
   <section class="panel" aria-label="کافه‌ها و رزروها">
@@ -30,7 +31,7 @@
       <button id="orders-toggle" type="button" aria-controls="orders" aria-expanded="false">رزروهای من</button>
     </header>
     <p class="notice">همهٔ نام‌ها، منوها و قیمت‌های این صفحه نمونه‌اند. رزرو فقط در همین تب ثبت می‌شود و هیچ مبلغی پرداخت نمی‌شود.</p>
-    <div class="demo-access"><button id="signin" type="button">ورود</button><span id="account-status">شماره یا رمز لازم نیست.</span></div>
+    <p id="account-status" class="muted" role="status">برای ورود آزمایشی شماره یا رمز لازم نیست.</p>
     <section id="orders" aria-labelledby="orders-title" hidden><div class="bar"><h2 id="orders-title">رزروهای همین تب</h2><button type="button" id="orders-close">بستن</button></div><p id="wallet"></p><ul id="orders-list"></ul></section>
     <div class="filters">
       <label for="query">جست‌وجوی کافه یا رستوران</label><input id="query" type="search" maxlength="80" placeholder="نام یا محله" autocomplete="off">
