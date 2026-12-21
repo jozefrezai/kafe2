@@ -351,10 +351,39 @@ if(!output)throw Error("Evidence directory is required");
       assert.deepEqual((await rows.allTextContents()).sort(),["Browser City",...expected].sort());
       assert.equal(await renameButton.isEnabled(),true);
       console.error("PASS Chrome global duplicate city rename rejected; list unchanged and retry available");
+      // A separate same-origin edit commits while this form still holds Browser City.
+      const existingCity=page.locator("#manager-region-existing");
+      const cityId=await existingCity.inputValue();
+      assert.ok(cityId);
+      const renamePath="/ui13/organization/manager/regions/cities/"+encodeURIComponent(cityId)+"/rename";
+      const independentStatus=await page.evaluate(async url=>{
+        const result=await fetch(url,{method:"POST",credentials:"same-origin",redirect:"error",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({expectedName:"Browser City",name:"Browser Updated"})});
+        return result.status;
+      },renamePath);
+      assert.equal(independentStatus,204);
+      await page.locator("#manager-region-name").fill("Browser Stale");
+      const staleRename=page.waitForResponse(r=>r.request().method()==="POST"&&r.url()===origin+renamePath);
+      await renameButton.click();
+      const staleResponse=await staleRename;
+      assert.deepEqual(staleResponse.request().postDataJSON(),{expectedName:"Browser City",name:"Browser Stale"});
+      assert.equal(staleResponse.status(),409);
+      await page.getByText("نام تکراری است یا فهرست تغییر کرده؛ دوباره فهرست را باز کنید.",{exact:true}).waitFor();
+      assert.equal(await pressHeld("?access","Space",holdLoading),204);
+      await page.locator("#manager-region-status").filter({hasText:/^$/}).waitFor();
+      assert.equal(await pressHeld("","Enter",holdLoading),200);
+      await rows.getByText("Browser Updated",{exact:true}).waitFor();
+      assert.deepEqual((await rows.allTextContents()).sort(),["Browser Updated",...expected].sort());
+      await existingCity.selectOption(cityId);
+      assert.equal(await page.locator("#manager-region-name").inputValue(),"Browser Updated");
       await page.locator("#manager-region-name").fill("Browser Renamed");
       const renamed=page.waitForResponse(r=>r.url().endsWith("/rename"));
       await page.locator("#manager-region-update").click();
-      assert.equal((await renamed).status(),204);
+      const retryResponse=await renamed;
+      assert.equal(retryResponse.url(),origin+renamePath);
+      assert.deepEqual(retryResponse.request().postDataJSON(),{expectedName:"Browser Updated",name:"Browser Renamed"});
+      assert.equal(retryResponse.status(),204);
       await rows.getByText("Browser Renamed",{exact:true}).waitFor();
       assert.deepEqual((await rows.allTextContents()).sort(),["Browser Renamed",...expected].sort());
       await page.getByText("نام شهر ذخیره شد.",{exact:true}).waitFor();
