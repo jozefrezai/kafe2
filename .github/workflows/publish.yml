@@ -53,6 +53,8 @@ jobs:
         run: dotnet test Kafe2.sln -c Release --no-build --no-restore --verbosity normal
       - name: Persian map label regression
         run: node tests/Kafe2.MapRtl/persian-labels.cjs
+      - name: Hosted preview map entry in Chrome
+        run: node tests/Kafe2.MapRtl/hosted-entry.cjs
       - name: Synthetic HTTP, role and Chrome regression
         shell: pwsh
         run: |
