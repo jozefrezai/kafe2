@@ -323,6 +323,15 @@ try
     using (var hasPolicyAccess = await managerLimited.GetAsync(policyAccess))
         Need(hasPolicyAccess.StatusCode == HttpStatusCode.NoContent && hasPolicyAccess.Headers.CacheControl is { NoStore: true, Private: true },
             "Separate platform scope is recognized live; no policy body is returned");
+    // Configuring presentation never grants access to financial rows or their exports.
+    foreach (var reportQuery in new[] { day, day + "&format=xlsx", day + "&format=print" })
+    {
+        using var privateReport = await managerLimited.GetAsync(path + reportQuery);
+        Need(privateReport.StatusCode == HttpStatusCode.Forbidden &&
+            privateReport.Content.Headers.ContentDisposition is null,
+            "An active global chart-policy grant does not authorize financial data, XLSX or print");
+    }
+    Console.WriteLine("PASS 04-C chart configuration remains separate from finance rows, Excel and print");
     Need((await managerLimited.GetAsync(policyAccess + "?role=owner")).StatusCode == HttpStatusCode.BadRequest &&
         (await managerB.GetAsync(policyAccess + "?role=owner")).StatusCode == HttpStatusCode.Forbidden &&
         (await managerLimited.PutAsync(policyAccess, JsonContent.Create(new { role = "owner" }))).StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotFound,
