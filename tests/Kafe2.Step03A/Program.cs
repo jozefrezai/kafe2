@@ -44,7 +44,13 @@ try
     Check(await db.Cities.AnyAsync(c=>c.Name=="بوشهر نمونه"),"Catalog fixture missing");
     var hasher=new PasswordHasher<KafeUser>();
     var names=args is ["--single-portal"] ? new[]{"admin","marketer","owner","multiple","none"} : new[]{"admin","marketer","owner"};
-    var accounts=names.Select(path=>new Actor(path,Guid.NewGuid(),Guid.NewGuid().ToString("N").ToUpperInvariant(),
+    string FixtureLogin(string path) => path switch
+    {
+        "admin" when args is ["--single-portal"] => "Admin",
+        "marketer" when args is ["--single-portal"] => "b",
+        _ => Guid.NewGuid().ToString("N").ToUpperInvariant()
+    };
+    var accounts=names.Select(path=>new Actor(path,Guid.NewGuid(),FixtureLogin(path),
         Convert.ToHexString(RandomNumberGenerator.GetBytes(24)),RandomNumberGenerator.GetBytes(20))).ToArray();
     var city=new City { Id=Guid.NewGuid(),Name="Synthetic-"+Guid.NewGuid().ToString("N") };
     var business=new Business { Id=Guid.NewGuid(),OwnerId=accounts[2].Id,Type=VenueType.Cafe };
@@ -57,7 +63,7 @@ try
     db.AddRange(city,business,ownBranch,foreignOwner,foreignBusiness,foreignBranch);
     foreach (var a in accounts)
     {
-        var u=new KafeUser { Id=a.Id, UserName=a.Login, NormalizedUserName=a.Login, TwoFactorEnabled=true,
+        var u=new KafeUser { Id=a.Id, UserName=a.Login, NormalizedUserName=a.Login.ToUpperInvariant(), TwoFactorEnabled=true,
             SecurityStamp=Guid.NewGuid().ToString("N") };
         u.PasswordHash=hasher.HashPassword(u,a.Password);
         db.Add(u);
@@ -91,6 +97,9 @@ try
 
     if(args is ["--single-portal"])
     {
+        Check(accounts[0].Login=="Admin" && accounts[1].Login=="b" &&
+            accounts[0].Password!=accounts[1].Password && !accounts[0].Secret.SequenceEqual(accounts[1].Secret),
+            "single-portal identities use independent disposable credentials");
         await using var singleHost=new NormalFactory(connection,protector,sender,otpKey,identityKey);
         using (var pageClient=singleHost.CreateClient(new WebApplicationFactoryClientOptions {
             BaseAddress=new Uri("https://localhost"),AllowAutoRedirect=false}))
