@@ -11,7 +11,7 @@ public sealed record NoShowRefundResult(NoShowRefundOutcome Outcome, Guid? CaseI
 
 public sealed class NoShowRefundWriter(KafeDbContext db, TimeProvider clock)
 {
-    internal const string Permission = "Finance.NoShowRefund";
+    public const string Permission = "Finance.NoShowRefund";
     private sealed class Terms
     {
         public Guid BookingId { get; set; }
@@ -37,7 +37,8 @@ public sealed class NoShowRefundWriter(KafeDbContext db, TimeProvider clock)
         var order = await db.Set<Purchase>().AsNoTracking().SingleAsync(p => p.Id == terms.PurchaseId, ct);
         var b = await db.Bookings.AsNoTracking().SingleAsync(b => b.Id == bookingId, ct);
         if (order.PayerId != customer || b.CustomerId != customer) return new(NoShowRefundOutcome.Forbidden);
-        if (b.State != BookingState.NoShow || terms.RefundRate == 0) return new(NoShowRefundOutcome.Ineligible);
+        if (b.State != BookingState.NoShow || terms.RefundRate == 0 || !await HasMatchingClosingDocumentAsync(terms, order, b, ct))
+            return new(NoShowRefundOutcome.Ineligible);
         var prior = await db.Set<PurchaseCase>().AsNoTracking().SingleOrDefaultAsync(c => c.Kind == CaseKind.NoShowRefund &&
             c.PurchaseId == order.Id, ct);
         if (prior is not null) return new(NoShowRefundOutcome.Replayed, prior.Id);
@@ -73,7 +74,8 @@ public sealed class NoShowRefundWriter(KafeDbContext db, TimeProvider clock)
             """).SingleOrDefaultAsync(ct);
         var b = await db.Bookings.AsNoTracking().SingleAsync(b => b.Id == order.BookingId, ct);
         if (terms is null || b.State != BookingState.NoShow || b.CustomerId != request.RequestedById ||
-            order.PayerId != request.RequestedById) return new(NoShowRefundOutcome.Ineligible);
+            order.PayerId != request.RequestedById || terms.RefundRate == 0 || !await HasMatchingClosingDocumentAsync(terms, order, b, ct))
+            return new(NoShowRefundOutcome.Ineligible);
         var now = clock.GetUtcNow();
         var credit = 0L;
         if (approve)
@@ -104,6 +106,17 @@ public sealed class NoShowRefundWriter(KafeDbContext db, TimeProvider clock)
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return new(approve ? NoShowRefundOutcome.Approved : NoShowRefundOutcome.Declined, caseId, credit);
+    }
+
+
+    // The policy snapshot must identify this exact booking and the immutable journal of its no-show closure.
+    private Task<bool> HasMatchingClosingDocumentAsync(Terms terms, Purchase purchase, Booking booking, CancellationToken ct)
+    {
+        if (terms.PurchaseId != purchase.Id || terms.BookingId != booking.Id || purchase.BookingId != booking.Id ||
+            purchase.BranchId != booking.BranchId) return Task.FromResult(false);
+        var key = $"reservation-terminal:{(int)ReservationTerminalKind.NoShow}:{booking.Id:N}";
+        return db.Set<LedgerDocument>().AsNoTracking()
+            .AnyAsync(d => d.Id == terms.DocumentId && d.PurchaseId == purchase.Id && d.EventKey == key, ct);
     }
 
     private void Event(string name, PurchaseCase c, Guid branch, DateTimeOffset now) => db.Add(new OutboxEvent

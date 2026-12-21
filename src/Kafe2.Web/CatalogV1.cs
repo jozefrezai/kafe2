@@ -12,6 +12,7 @@ internal static class CatalogV1
     {
         // Called only for the loopback LocalDB sandbox. Do not mount preview identity,
         // fake payments, or role routes here. Production requires separate verified wiring.
+        CatalogGuidanceV1.MapLocal(endpoints,SandboxElapsedClock.Instance);
         var api = endpoints.MapGroup("/api/v1");
         api.AddEndpointFilter(async (request, next) =>
         {
@@ -59,6 +60,14 @@ internal static class CatalogV1
             if (result is null) return Missing();
             return Results.Ok(new AvailabilityDto(result.LocalDate, result.TimeZone, result.Slots.Take(96)
                 .Select(s => new SlotDto(s.StartsUtc, s.Tables.Count, s.Tables.Min(t => t.MinimumRial))).ToArray()));
+        });
+        api.MapGet("/branches/{branchId}/rating", async Task<IResult>
+            (string branchId, HttpContext http, KafeDbContext db, CancellationToken ct) =>
+        {
+            if (http.Request.Query.Count != 0 || !ReadGuid(branchId, out var id)) return Bad();
+            var aggregate = await new CustomerEngagementWriter(db, SandboxElapsedClock.Instance).PublicStarsAsync(id, ct);
+            if (aggregate is null) return Missing();
+            return Results.Ok(new BranchRatingDto(id, aggregate.Count, aggregate.Average));
         });
         api.MapGet("/maps", () => Results.Ok(new MapDto("bushehr-osm-local", "walking", "web-local",
             "/maps/bushehr-streets.json", "https://www.openstreetmap.org/copyright")));
@@ -121,5 +130,6 @@ internal static class CatalogV1
         long PriceRial, int PreparationMinutes, bool InStock);
     private sealed record SlotDto(DateTimeOffset StartsUtc, int Tables, long MinimumRial);
     private sealed record AvailabilityDto(DateOnly LocalDate, string TimeZone, SlotDto[] Slots);
+    private sealed record BranchRatingDto(Guid BranchId, int Count, decimal? Average);
     private sealed record MapDto(string Provider, string RouteMode, string Routing, string StreetDataUrl, string AttributionUrl);
 }

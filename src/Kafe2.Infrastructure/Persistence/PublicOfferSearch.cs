@@ -33,7 +33,7 @@ public sealed class PublicOfferSearch(KafeDbContext db, TimeProvider clock)
         var candidates = await (from branch in db.Branches.AsNoTracking()
             join business in db.Businesses.AsNoTracking() on branch.BusinessId equals business.Id
             join offer in db.Set<BranchOffer>().AsNoTracking() on branch.Id equals offer.BranchId
-            where branch.CityId == search.CityId && branch.BusinessReview == ReviewState.Accepted &&
+            where branch.CityId == search.CityId && !branch.IsSuspended && branch.BusinessReview == ReviewState.Accepted &&
                 branch.OwnerAcceptance == ReviewState.Accepted && branch.MapReview == ReviewState.Accepted &&
                 branch.Latitude != null && branch.Longitude != null &&
                 (search.VenueType == null || business.Type == search.VenueType) &&

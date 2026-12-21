@@ -18,9 +18,9 @@ async function call(path,payload){
     return await reply.json();
 }
 async function run(action){
-    if(busy)return;busy=true;$("ops-status").textContent="";
+    if(busy)return;busy=true;const controls=[$("ops-logout"),...document.querySelectorAll("button[data-role]")];for(const control of controls)control.disabled=true;$("ops-status").textContent="";
     try{await action();}catch(e){$("ops-status").textContent=e instanceof TypeError?"ارتباط محلی برقرار نیست.":e.message;}
-    finally{busy=false;}
+    finally{busy=false;for(const control of controls)control.disabled=false;}
 }
 function btn(text, action){
     const button=node("button",text,"secondary");button.type="button";button.addEventListener("click",()=>run(action));return button;
@@ -94,7 +94,7 @@ $("commission-form").addEventListener("submit",e=>{e.preventDefault();run(async(
 });});
 async function marketerAccess(){
     const area=$("manager-access"),r=await call("/manager-access");area.replaceChildren();
-    if(!r?.initialized){area.append(node("p","ابتدا یک‌بار بازاریاب نمونه وارد شود."));return;}
+    if(!r?.initialized){area.append(node("p","ابتدا یک‌بار بازاریاب وارد شود."));return;}
     if(!r.branches.length)area.append(node("p","شعبهٔ دیگری برای تخصیص پیدا نشد."));
     for(const b of r.branches){
         const row=node("div","","result");row.append(node("strong",b.name));
@@ -116,7 +116,7 @@ async function managerWorkspace(){
     if(part.hidden)return;
     const r=await call("/manager-workspace");if(!r)return;
     $("manager-report").replaceChildren(...r.reports.map(b=>node("li",b.name+" · رزرو "+number.format(b.report.bookings)+
-        " · اعتراض باز "+number.format(b.report.openDisputes)+" · تسویهٔ نمونه "+number.format(b.report.paidSettlementRial/10)+" تومان")));
+        " · اعتراض باز "+number.format(b.report.openDisputes)+" · تسویه بدون واریز بانکی "+number.format(b.report.paidSettlementRial/10)+" تومان")));
     const cases=$("manager-cases");cases.replaceChildren();
     if(!r.cases.length)cases.append(node("p","پروندهٔ باز برای بررسی نیست."));
     $("manager-ratings").replaceChildren(...(r.ratings??[]).map(x=>node("li",x.branch+" · "+number.format(x.stars)+
@@ -130,7 +130,7 @@ async function managerWorkspace(){
         if(entry.kind==="NoShowRefund"){
             for(const [text,approve] of [["تأیید برگشت به کیف پول",true],["رد درخواست",false]])row.append(btn(text,async()=>{
                 await call("/manager-refund",{caseId:entry.id,approve});await managerWorkspace();
-                $("ops-status").textContent="تصمیم آزمایشی دربارهٔ درخواست ثبت شد.";
+                $("ops-status").textContent="تصمیم دربارهٔ درخواست ثبت شد.";
             }));
         } else {
             const amount=document.createElement("input");amount.type="number";amount.step="1";amount.min="0";
@@ -171,13 +171,13 @@ $("manager-offer-rules").addEventListener("submit",event=>{
 $("integration-form").addEventListener("submit",e=>{e.preventDefault();run(async()=>{
     const r=await call("/manager-integration",{requestId:crypto.randomUUID(),kind:$("integration-kind").value,
         enable:$("integration-enable").checked,timeout:Number($("integration-timeout").value)});
-    $("ops-status").textContent="نسخهٔ آزمایشی "+number.format(r.revision)+" ثبت شد؛ هیچ اتصال زنده‌ای فعال نشد.";
+    $("ops-status").textContent="نسخهٔ "+number.format(r.revision)+" ثبت شد؛ هیچ اتصال زنده‌ای فعال نشد.";
 });});
 $("integration-kind").addEventListener("change",()=>{$("integration-result").textContent="";});
 $("integration-probe").addEventListener("click",()=>run(async()=>{
     const r=await call("/manager-integration-probe?kind="+encodeURIComponent($("integration-kind").value));
     if(!r)throw new Error("لطفاً دوباره وارد پنل شوید.");
-    const names={ready:"تنظیمات آزمایشی آماده است",disabled:"اتصال آزمایشی فعال نشده است",missing:"یکی از داده‌های محلی لازم آماده نیست"};
+    const names={ready:"تنظیمات آماده است",disabled:"اتصال فعال نشده است",missing:"یکی از داده‌های محلی لازم آماده نیست"};
     $("integration-result").textContent=(names[r.status]??"وضعیت نامشخص")+
         (r.revision?"؛ نسخهٔ "+number.format(r.revision):"")+". هیچ پیامی ارسال نشد و هیچ درگاهی فراخوانی نشد.";
 }));
@@ -219,7 +219,7 @@ async function ownerWorkspace(){
     const noteList=$("owner-notices");noteList.replaceChildren();
     for(const n of r.notices??[]){
         const template=n.template??n.templateKey;
-        if(template==="onsite-increase-funded")noteList.append(node("li","یک افزایش خرید آزمایشی توسط مشتری پرداخت شد."));
+        if(template==="onsite-increase-funded")noteList.append(node("li","یک افزایش خرید توسط مشتری پرداخت شد."));
     }
     const bookings=$("owner-bookings");bookings.replaceChildren();
     const localStart=new Intl.DateTimeFormat("fa-IR",{timeZone:"Asia/Tehran",hour:"2-digit",minute:"2-digit"});
@@ -238,7 +238,7 @@ async function ownerWorkspace(){
             row.append(fmt,pin,btn("اسکن QR مشتری",async()=>{await scanVisit(pin,fmt);$("ops-status").textContent="کد QR خوانده شد؛ ثبت حضور را بزنید.";}),btn("ثبت حضور در ساعت رزرو",async()=>{
                 const code=pin.value.trim().replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776)).replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632));
                 await call("/owner-arrival",{bookingId:entry.bookingId,pin:code,format:fmt.value});await ownerWorkspace();
-                $("ops-status").textContent="حضور آزمایشی مشتری ثبت شد.";
+                $("ops-status").textContent="حضور مشتری ثبت شد.";
             }));
         } else if (entry.invoiceState) {
             const invoiceText={Issued:"فاکتور ارسال شد؛ در انتظار پاسخ مشتری",Accepted:"فاکتور تأیید شده است",
@@ -247,7 +247,7 @@ async function ownerWorkspace(){
         } else {
             const amount=document.createElement("input");amount.type="number";amount.min="0";amount.step="1";
             amount.max=String(Math.floor(entry.nominalRial/10));amount.placeholder="مصرف به تومان";amount.setAttribute("aria-label","مصرف فاکتور به تومان");
-            row.append(amount,btn("ارسال فاکتور آزمایشی",async()=>{
+            row.append(amount,btn("ارسال فاکتور",async()=>{
                 if(amount.value===""||!amount.checkValidity())throw new Error("مبلغ مصرف را به تومان وارد کنید.");
                 await call("/owner-invoice",{requestId:crypto.randomUUID(),purchaseId:entry.purchaseId,consumedRial:Number(amount.value)*10});
                 await ownerWorkspace();
@@ -256,8 +256,8 @@ async function ownerWorkspace(){
         }
         bookings.append(row);
     }
-    const stats=r.today;
-    $("owner-summary").textContent=stats?"رزرو: "+number.format(stats.bookings)+" · حضور: "+number.format(stats.arrivals):"";
+    document.dispatchEvent(new CustomEvent("kafe:owner-workspace",{detail:{...r,branchName:$("owner-branch").selectedOptions[0]?.textContent}}));
+    const stats=r.today;$("owner-summary").textContent=stats?"رزرو: "+number.format(stats.bookings)+" · حضور: "+number.format(stats.arrivals):"";
     $("hours-open").value=r.opening[0]?.opensAt.slice(0,5)??"08:00";
     $("hours-close").value=r.opening[0]?.closesAt.slice(0,5)??"22:00";
     $("owner-menu-list").replaceChildren();
@@ -299,7 +299,7 @@ async function ownerWorkspace(){
 }
 $("owner-hours").addEventListener("submit",e=>{e.preventDefault();run(async()=>{
     await call("/weekly-hours",{branchId:ownerBranch,opens:$("hours-open").value,closes:$("hours-close").value});
-    await ownerWorkspace();$("ops-status").textContent="ساعت کاری نمونه به‌روز شد.";
+    await ownerWorkspace();$("ops-status").textContent="ساعت کاری شعبه به‌روز شد.";
 });});
 $("owner-calendar").addEventListener("submit",e=>{e.preventDefault();run(async()=>{
     const seatId=$("calendar-seat").value||null, walkIn=$("calendar-kind").value==="walkin";
@@ -325,14 +325,126 @@ for(const [id,path] of [["owner-new-item","/new-menu-item"],["owner-new-seat","/
     });});
 }
 $("owner-branch").addEventListener("change",()=>run(async()=>{ownerBranch=$("owner-branch").value;await ownerWorkspace();}));
+const openCafes=new Set(), pinned=new Map();
+let cafeMetrics=null;
+function parkCafeForms(){
+    for(const id of ["offer-draft","commission-workspace"]){
+        const form=$(id), list=$("offer-list");
+        if(list.contains(form))list.before(form);
+        form.removeAttribute("data-cafe-inline");
+    }
+}
+async function cafeTool(host,b,id,selectId,update){
+    const select=$(selectId),form=$(id);
+    if(!Array.from(select.options).some(o=>o.value===b.id))return;
+    if(pinned.get(id)!==b.id){
+        form.querySelectorAll("form").forEach(f=>f.reset());
+        if(form instanceof HTMLFormElement)form.reset();
+    }
+    pinned.set(id,b.id);select.value=b.id;form.dataset.cafeInline="";host.append(form);
+    if(update)await update();
+    form.querySelector("input")?.focus();
+}
+function updateCafeCards(){
+    if(role!=="Marketer")return;
+    const metrics=new Map((cafeMetrics?.branchMetrics||[]).map(x=>[x.branchId,x]));
+    const venues=new Map((cafeMetrics?.cafes||[]).map(x=>[x.id,x]));
+    for(const card of $("offer-list").querySelectorAll("[data-cafe-card]")){
+        const id=card.dataset.cafeCard, box=card.querySelector("[data-cafe-finance]");
+        const venue=venues.get(id), source=card.querySelector("[data-cafe-source]");
+        source.textContent=venue?.introduced===true?"معرفی تو":venue?.introduced===false?"شعبهٔ واگذارشده":"در دسترس تو";
+        const r=metrics.get(id);
+        if(!r?.enabled){box.replaceChildren(node("p","آمار درآمد برای این شعبه در دسترس نیست."));continue;}
+        const grid=node("dl","","cafe-metrics"), price=x=>commissionMoney.format(x/10)+" تومان";
+        for(const [name,value] of [
+            ["پورسانت "+number.format(cafeMetrics.days)+" روزه",price(r.earnedRial)],
+            ["ثبت‌های پورسانت",number.format(r.earnedCount)],
+            ["تسویه‌نشده",price(r.pendingRial)],
+            ["تسویه بدون واریز بانکی",price(r.simulatedPaidRial)]]){
+            const cell=node("div","");cell.append(node("dt",name),node("dd",value));grid.append(cell);
+        }
+        box.replaceChildren(grid);
+    }
+}
+document.addEventListener("kafe:ops-insights",event=>{cafeMetrics=event.detail;updateCafeCards();});
+async function issueCafeOwner(branchId,login,temporary){
+    login=login.trim();
+    if(!/^[A-Za-z][A-Za-z0-9._-]{3,47}$/.test(login))
+        throw new Error("نام کاربری باید ۴ تا ۴۸ نویسه باشد، با حرف انگلیسی شروع شود و فقط از حروف انگلیسی، رقم، نقطه، خط تیره یا زیرخط تشکیل شود.");
+    if(temporary.length<12 || temporary.length>128 || !temporary.trim())
+        throw new Error("رمز عبور باید ۱۲ تا ۱۲۸ نویسه باشد.");
+    const result=await call("/cafe-enrollment/issue",{branchId,login,temporary});
+    if(!result?.saved)throw new Error("نشست بازاریاب پایان یافته یا حساب ثبت نشده است.");
+}
+function cafeOwnerLink(){
+    const a=node("a","صفحهٔ ورود مالک برای تکمیل پرونده","dash-jump");
+    a.href="/cafe-owner-enrollment.html";a.target="_blank";a.rel="noopener noreferrer";return a;
+}
+function marketerOwnerForm(b){
+    const wrap=node("details","","cafe-owner-credentials");
+    wrap.append(node("summary","ساخت حساب مالک کافه"));
+    const form=node("form","","ops-form");
+    for(const [name,title,min,max,type] of [
+        ["login","نام کاربری مالک",4,48,"text"],["temporary","رمز عبور",12,128,"password"]]){
+        const field=node("label",title),input=node("input","");
+        input.name=name;input.minLength=min;input.maxLength=max;input.type=type;
+        input.autocomplete=type==="password"?"new-password":"off";input.dir="ltr";input.required=true;
+        field.append(input);form.append(field);
+    }
+    const note=node("p","نام کاربری با حرف انگلیسی شروع شود (۴ تا ۴۸ نویسه). رمز حداقل ۱۲ نویسه باشد و بعد از ثبت نمایش داده نمی‌شود.");
+    const status=node("p","");status.setAttribute("role","status");
+    const save=node("button","ساخت حساب مالک");save.type="submit";
+    form.append(save,note,status);
+    form.addEventListener("submit",async e=>{
+        e.preventDefault();if(save.disabled)return;
+        save.disabled=true;const temp=form.elements.temporary.value;form.elements.temporary.value="";
+        status.textContent="";
+        try{
+            await issueCafeOwner(b.id,form.elements.login.value,temp);
+            wrap.replaceChildren(node("summary","حساب مالک ساخته شد"),cafeOwnerLink());
+        }catch(e){status.textContent=e.message||"ساخت حساب انجام نشد.";}
+        finally{save.disabled=false;}
+    });
+    wrap.append(form);return wrap;
+}
+function marketerCafe(b){
+    const card=node("details","","ops-branch marketer-cafe-card");
+    card.dataset.cafeCard=b.id;card.open=openCafes.has(b.id);
+    card.addEventListener("toggle",()=>{if(card.open)openCafes.add(b.id);else openCafes.delete(b.id);});
+    const head=node("summary","","cafe-card-summary"), info=node("div","","cafe-card-title");
+    const symbol=node("span","","cafe-card-symbol");symbol.setAttribute("aria-hidden","true");
+    const source=node("small","در دسترس تو");source.dataset.cafeSource="";
+    info.append(node("strong",b.name),source);
+    head.append(symbol,info,node("span",state[b.business]??b.business,"dash-badge "+(b.business==="Accepted"?"dash-ok":b.business==="Rejected"?"dash-stop":"dash-wait")));
+    const inside=node("div","","cafe-card-content"), finance=node("div","","cafe-card-finance");
+    finance.dataset.cafeFinance="";
+    const manage=node("section","","cafe-card-tools");manage.append(node("h3","مدیریت این کافه"),node("p","مالک: "+(state[b.owner]??b.owner)+" · موقعیت: "+(state[b.map]??b.map)));
+    if(b.ownerLoginReady)manage.append(node("p","حساب ورود کافه‌دار ثبت شده است."),cafeOwnerLink());else if(b.canIssueOwnerLogin)manage.append(marketerOwnerForm(b)); if(b.canReviewMap&&b.map!=="Accepted")manage.append(btn("تأیید مختصات",async()=>{
+        await call("/review-branch",{branchId:b.id,decision:"ApproveMap"});await read();$("ops-status").textContent="وضعیت پرونده ثبت شد.";
+    }));
+    if(b.business==="Accepted"&&b.canDraft)manage.append(btn("پیشنهاد تخفیف",()=>cafeTool(manage,b,"offer-draft","ops-branch")));
+    if(b.business==="Accepted"&&b.canConfigureCommission)manage.append(btn("پلکان پورسانت",()=>cafeTool(manage,b,"commission-workspace","commission-branch",readCommission)));
+    const offers=node("details","","cafe-offer-history");
+    offers.append(node("summary","پیگیری تخفیف‌های این کافه"));
+    if(!b.offers.length) offers.append(node("p","پیشنهادی برای نمایش نیست."));
+    for(const v of b.offers)offers.append(node("p",number.format(v.discountBasisPoints/100)+"٪ · مالک: "+(state[v.owner]??v.owner)+" · مدیر: "+(state[v.manager]??v.manager)+(v.stopped?" · متوقف‌شده":"")));
+    inside.append(node("h3","آمار این کافه"),finance,manage,offers);card.append(head,inside);return card;
+}
+
 async function read(){
     const view=await call("/dashboard");
-    role=view?.role??null;
-    $("role-title").textContent=role?label[role]:"یک نقش آزمایشی را انتخاب کنید";
+    const expected={owner:"Owner",marketer:"Marketer"}[document.body.dataset.dedicated];
+    const visible=!!view&&(!expected||view.role===expected);
+    role=visible?view.role:null;
+    document.dispatchEvent(new CustomEvent("kafe:ops-session",{detail:role?view:null}));
+    $("role-title").textContent=role?label[role]:"یک نقش را انتخاب کنید";
+    parkCafeForms();
     $("offer-list").replaceChildren();
     $("ops-logout").hidden=!role;
     $("offer-draft").hidden=!(role==="Owner"||role==="Marketer");
     $("branch-register").hidden=!(role==="Owner"||role==="Marketer");
+    $("branch-owner-login").hidden=role!=="Marketer";
+    $("branch-owner-login").disabled=role!=="Marketer";
     $("ops-branch").replaceChildren();
     if(role==="Owner"){
         if(!view.branches.some(b=>b.id===ownerBranch))ownerBranch=view.branches[0]?.id??null;
@@ -350,44 +462,45 @@ async function read(){
         if(Array.from(commission.options).some(o=>o.value===before))commission.value=before;
         try{await readCommission();}catch(e){$("commission-current").textContent="پلکان هنوز برای این شعبه قابل‌خواندن نیست.";}
     }
-    if(!role)return;
+    if(!role){cafeMetrics=null;openCafes.clear();pinned.clear();return;}
     for(const b of view.branches) {
         if(b.business==="Accepted"){const option=node("option",b.name);option.value=b.id;$("ops-branch").append(option);}
+        if(role==="Marketer"){$("offer-list").append(marketerCafe(b));continue;}
         const block=node("section","","ops-branch");block.append(node("h2",b.name));
         block.append(node("p","پرونده: تأیید مالک "+(state[b.owner]??b.owner)+" · نقشه "+(state[b.map]??b.map)+
             " · نتیجهٔ مدیر "+(state[b.business]??b.business),"status"));
-        const admissions=node("div","","filters");
+        const admissions=node("div","","filters owner-branch-management");
         const actions=[];
         if(role==="Owner"&&b.owner!=="Accepted")actions.push(["پذیرش پروندهٔ شعبه","AcceptAsOwner"]);
-        if((role==="Manager"||role==="Marketer")&&b.map!=="Accepted")actions.push(["تأیید مختصات","ApproveMap"]);
-        if(role==="Manager"&&b.business!=="Accepted")actions.push(["بررسی نهایی شعبه","ApproveBusiness"],
+        if(role==="Manager"&&b.canApproveMap&&b.map!=="Accepted")actions.push(["تأیید مختصات","ApproveMap"]);
+        if(role==="Manager"&&b.canReviewAdmission&&b.business!=="Accepted")actions.push(["بررسی نهایی شعبه","ApproveBusiness"],
             ["نیاز به اصلاح پرونده","RequestCorrections"],["رد پرونده","RejectBusiness"]);
         for(const [text,decision] of actions)admissions.append(btn(text,async()=>{
             await call("/review-branch",{branchId:b.id,decision});await read();$("ops-status").textContent="وضعیت پرونده ثبت شد.";
         }));
-        if(role==="Owner")admissions.append(btn("افزودن میز و منوی نمونه",async()=>{
-            await call("/sample-venue",{branchId:b.id});await read();$("ops-status").textContent="میز و منوی ساختگی آماده شد.";
+        if(role==="Owner")admissions.append(btn("افزودن منو و میز از الگو",async()=>{
+            await call("/sample-venue",{branchId:b.id});await read();$("ops-status").textContent="میزها و منو از الگو اضافه شدند.";
         }));
-        if(role==="Owner"&&b.business!=="Accepted")admissions.append(btn("افزودن مدارک کاملاً ساختگی",async()=>{
+        if(role==="Owner"&&b.business!=="Accepted")admissions.append(btn("افزودن مدارک پیش‌نمایش",async()=>{
             const x=await call("/sample-evidence",{branchId:b.id});await read();
-            $("ops-status").textContent=number.format(x.count)+" مدرک نمونه ذخیره شد؛ هیچ مدرک واقعی وارد نشد.";
+            $("ops-status").textContent=number.format(x.count)+" مدرک پیش‌نمایش اضافه شد؛ هیچ مدرک واقعی بارگذاری نشد.";
         }));
-        if(role==="Owner"||role==="Manager"){
-            const evidence=node("ul","","private-evidence");
-            admissions.append(btn("مشاهدهٔ مدارک خصوصی نمونه",async()=>{
+        if(role==="Owner"||role==="Manager"&&b.canReviewAdmission){
+            const evidence=node("ul","","private-evidence owner-branch-management");
+            admissions.append(btn("مشاهدهٔ مدارک خصوصی",async()=>{
                 const result=await call("/private-evidence/"+encodeURIComponent(b.id));
                 evidence.replaceChildren();
                 if(!result.references.length){evidence.append(node("li","مدرکی ثبت نشده."));return;}
                 for(const ref of result.references){
                     const item=node("li","");
-                    const a=node("a",ref.kind===1?"تصویر نمونه کارت ملی":"تصویر نمونه جواز");
+                    const a=node("a",ref.kind===1?"تصویر کارت ملی":"تصویر جواز کسب");
                     a.href=api+"/private-evidence/"+encodeURIComponent(b.id)+"/"+encodeURIComponent(ref.assetId);
                     a.target="_blank";a.rel="noopener noreferrer";item.append(a);evidence.append(item);
                 }
             }));
             block.append(admissions,evidence);
         }else block.append(admissions);
-        if(!b.offers.length)block.append(node("p","پیشنهادی برای نمایش نیست."));
+        const offerGroup=node("div","","owner-offers");block.append(offerGroup);if(!b.offers.length)offerGroup.append(node("p","پیشنهادی برای نمایش نیست."));
         for(const v of b.offers){
             const row=node("article","","result");
             row.append(node("strong",number.format(v.discountBasisPoints/100)+"٪ تخفیف کل منو"),
@@ -405,13 +518,17 @@ async function read(){
                     await call("/manager",{offerId:v.id,decision});await read();$("ops-status").textContent="تصمیم مدیر ثبت شد.";
                 }));
             }
-            row.append(controls);block.append(row);
+            row.append(controls);offerGroup.append(row);
         }
         $("offer-list").append(block);
     }
+    if(role==="Marketer"){
+        if(!$("offer-list").children.length)$("offer-list").append(node("p","هنوز کافه‌ای در دسترس نیست."));
+        updateCafeCards();
+    }
 }
 for(const button of document.querySelectorAll("button[data-role]"))button.addEventListener("click",()=>run(async()=>{
-    await call("/signin",{role:button.dataset.role});await read();$("ops-status").textContent="نشست آزمایشی نقش باز شد.";
+    await call("/signin",{role:button.dataset.role});await read();$("ops-status").textContent="وارد پنل شدید.";
 }));
 $("ops-logout").addEventListener("click",()=>run(async()=>{await call("/logout",{});await read();}));
 $("offer-draft").addEventListener("submit",e=>{
@@ -421,10 +538,27 @@ $("offer-draft").addEventListener("submit",e=>{
 $("branch-register").addEventListener("submit",e=>{
     e.preventDefault();run(async()=>{
         const lat=$("branch-lat").value,lon=$("branch-lon").value;
-        await call("/register-branch",{requestId:crypto.randomUUID(),name:$("branch-name").value,address:$("branch-address").value,
+        const login=role==="Marketer"?$("branch-owner-username").value.trim():"";
+        const temporary=role==="Marketer"?$("branch-owner-temporary").value:"";
+        if(!!login!==!!temporary)throw new Error("برای ساخت حساب، نام کاربری و رمز عبور را هر دو وارد کنید.");
+        $("branch-owner-temporary").value="";
+        const registered=await call("/register-branch",{requestId:crypto.randomUUID(),name:$("branch-name").value,address:$("branch-address").value,
             latitude:lat===""?null:Number(lat),longitude:lon===""?null:Number(lon)});
-        $("branch-name").value="";$("branch-address").value="";await read();
-        $("ops-status").textContent="پروندهٔ نمونه ثبت شد؛ هنوز عمومی نیست.";
+        if(!registered?.branchId)throw new Error("پرونده ثبت نشد؛ دوباره وارد پنل شوید.");
+        let issueError=null;
+        if(login){try{await issueCafeOwner(registered.branchId,login,temporary);}catch(e){issueError=e;}}
+        $("branch-register").reset();await read();
+        if(issueError){
+            $("ops-status").textContent="پرونده ثبت شد، اما حساب مالک ساخته نشد. از کارت همان کافه دوباره امتحان کنید. "+issueError.message;
+            return;
+        }
+        if(login){
+            $("ops-status").replaceChildren(document.createTextNode("پرونده و حساب مالک ثبت شدند. "),cafeOwnerLink());
+            return;
+        }
+                $("ops-status").textContent=role==="Marketer"
+            ?"پرونده ثبت شد؛ هنوز حساب ورود کافه‌دار ندارد. از کارت همان کافه حساب بسازید."
+            :"پروندهٔ شعبه ثبت شد و هنوز منتشر نشده است.";
     });
 });
-run(read);
+window.kafeOpsRead=read;run(read);

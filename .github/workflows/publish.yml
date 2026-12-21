@@ -2,6 +2,8 @@ name: Build and deploy KAFE2 to MonsterASP
 
 on:
   push:
+    branches: [main, 'release/kafe2-*']
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -9,12 +11,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: kafe2-monsterasp
+  group: kafe2-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   publish:
-    runs-on: windows-latest
+    runs-on: windows-2025
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,7 +29,34 @@ jobs:
         run: dotnet restore Kafe2.sln
       - name: Build
         run: dotnet build Kafe2.sln -c Release --no-restore
+      - name: Prepare disposable test dependencies
+        shell: pwsh
+        run: |
+          npm ci --prefix tests/Kafe2.Step04Reports.Browser --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $browserModules = 'artifacts/ui13-gate01/playwright/node_modules'
+          New-Item -ItemType Directory -Path $browserModules -Force | Out-Null
+          Copy-Item -LiteralPath 'tests/Kafe2.Step04Reports.Browser/node_modules/playwright-core' -Destination $browserModules -Recurse
+          foreach ($case in @('Kafe2.Step04AdmissionHttp','Kafe2.Step04AppearanceHttp','Kafe2.Step04Reports','Kafe2.Step04Regions','Kafe2.Step05Operations','Kafe2.Step05Login','Kafe2.Step06Owner','Kafe2.Step04Reports.Browser')) {
+            dotnet restore "tests/$case/$case.csproj"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          $localDb = Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue
+          if ($localDb) { $localDbPath = $localDb.Source }
+          else {
+            $localDbPath = Get-ChildItem (Join-Path $env:ProgramFiles 'Microsoft SQL Server') -Filter SqlLocalDB.exe -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (!$localDbPath) { throw 'SQL Server LocalDB is required on the test runner' }
+          & $localDbPath start MSSQLLocalDB
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Unit tests on the release build
+        run: dotnet test Kafe2.sln -c Release --no-build --no-restore --verbosity normal
+      - name: Synthetic HTTP, role and Chrome regression
+        shell: pwsh
+        run: |
+          ./scripts/Test-Ui13Step04Combined.ps1 -IncludeMarketerSmoke -IncludeReportBrowser -IncludeOwnerSmoke -BuildDirectoryRoot $env:RUNNER_TEMP
       - name: Publish web project only
+        if: github.ref == 'refs/heads/main'
         shell: pwsh
         run: |
           dotnet publish src/Kafe2.Web/Kafe2.Web.csproj -c Release --no-build --no-restore -o "${{ runner.temp }}/kafe2-web"

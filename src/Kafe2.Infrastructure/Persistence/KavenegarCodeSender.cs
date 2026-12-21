@@ -15,11 +15,16 @@ public sealed class KavenegarCodeSender(HttpClient http, string? apiKey = null, 
     public static KavenegarCodeSender ForConfiguredProvider(string? key, string? approvedTemplate, bool explicitlyEnabled = false) =>
         new(Direct, key, approvedTemplate, explicitlyEnabled);
 
-    public async Task SendAsync(Guid deliveryId, string destination, string code, CancellationToken cancellationToken)
+    public static bool IsValidConfiguration(string? key, string? approvedTemplate)
     {
         static bool Token(string? value, int min, int max) => value is not null && value.Length >= min &&
             value.Length <= max && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
-        if (!enabled || !Token(apiKey, 10, 160) || !Token(template, 1, 60) || deliveryId == Guid.Empty ||
+        return Token(key, 10, 160) && Token(approvedTemplate, 1, 60);
+    }
+
+    public async Task SendAsync(Guid deliveryId, string destination, string code, CancellationToken cancellationToken)
+    {
+        if (!enabled || !IsValidConfiguration(apiKey, template) || deliveryId == Guid.Empty ||
             destination is not { Length: 13 } || !destination.StartsWith("+989", StringComparison.Ordinal) ||
             !destination[3..].All(char.IsAsciiDigit) || code is not { Length: 6 } || !code.All(char.IsAsciiDigit))
             throw NotConfirmed();

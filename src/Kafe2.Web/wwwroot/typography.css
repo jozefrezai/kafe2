@@ -1,3 +1,4 @@
+@import url("/ui13-ocean.css?v=1");
 /* One local, variable Persian typeface for KAFE2. License: /fonts/OFL-Vazirmatn.txt. */
 @font-face {
   font-family: Vazirmatn;
@@ -11,7 +12,18 @@
   --kafe-font-leading: 1.75;
   --kafe-title-leading: 1.45;
 }
+/* Per-role presets use fixed, local stacks and relative sizes; browser zoom remains available. */
+:is(:root,.ui13-brand-sample)[data-brand-font=vazir] { --kafe-font-ui: Vazirmatn, Tahoma, Arial, sans-serif; }
+:is(:root,.ui13-brand-sample)[data-brand-font=system] { --kafe-font-ui: Tahoma, Vazirmatn, Arial, sans-serif; }
+:root { --kafe-brand-preview-base: 1rem; }
+:root[data-brand-text-size=large] { font-size: 112.5%; --kafe-brand-preview-base: calc(1rem / 1.125); }
+.ui13-brand-sample[data-brand-font] { font-family: var(--kafe-font-ui); }
+.ui13-brand-sample[data-brand-text-size=standard] { font-size: var(--kafe-brand-preview-base); }
+.ui13-brand-sample[data-brand-text-size=large] { font-size: calc(var(--kafe-brand-preview-base) * 1.125); }
+.ui13-brand-sample[data-brand-text-size=standard][data-brand-readability=spacious] { font-size: calc(var(--kafe-brand-preview-base) * 1.125); }
+.ui13-brand-sample[data-brand-text-size=large][data-brand-readability=spacious] { font-size: calc(var(--kafe-brand-preview-base) * 1.265625); }
 body { font-family: var(--kafe-font-ui); font-synthesis: none; }
+:root[data-brand-text-size=large] body { font-size: 1rem; }
 :where(button,input,select,textarea,optgroup,option) { font-family: inherit; }
 :where(h1,h2,h3,h4) { font-weight: 750; line-height: var(--kafe-title-leading); }
 :where(button,summary) { font-weight: 620; }
@@ -19,3 +31,20 @@ body { font-family: var(--kafe-font-ui); font-synthesis: none; }
 
 /* Shared blue brand palette. */
 :root{--kafe-blue:#0b57d0;--kafe-blue-deep:#0842a0;--kafe-blue-ink:#174ea6;--kafe-blue-tint:#e8f0fe;--kafe-blue-soft:#d3e3fd;--kafe-blue-line:#c9d7ed;--kafe-neutral:#f8fafd;--kafe-ink:#202124;--kafe-muted:#475569;--kafe-white:#ffffff;}
+
+/* Shared control boundaries; keep native widgets and existing semantic states. */
+:root{--kafe-control-border:#7b8fa8;--kafe-control-button-border:#9bacc3;--kafe-control-hover:#43658e;--kafe-control-focus:#0b57d0;--kafe-control-invalid:#a52732}
+:root[data-theme=dark]{--kafe-control-border:#8298b8;--kafe-control-button-border:#667e9f;--kafe-control-hover:#abc6ec;--kafe-control-focus:#9bc3ff;--kafe-control-invalid:#ff9eaa}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--kafe-control-border:#8298b8;--kafe-control-button-border:#667e9f;--kafe-control-hover:#abc6ec;--kafe-control-focus:#9bc3ff;--kafe-control-invalid:#ff9eaa}}
+:root body :where(input:not([type=hidden],[type=checkbox],[type=radio],[type=range],[type=submit],[type=button],[type=reset]),select,textarea){
+  border:1px solid var(--kafe-control-border);border-radius:8px;
+}
+:root body :where(button,input[type=submit],input[type=button],input[type=reset]):not(:where(.pin,.venue-choice,.skip,[class^="maplibregl-"],.maplibregl-ctrl *,[aria-pressed=true],[aria-selected=true])){
+  border-color:var(--kafe-control-button-border);
+}
+:root body :where(input[type=checkbox],input[type=radio],input[type=range]){accent-color:var(--kafe-control-focus)}
+:root body :where(input:not([type=hidden]),select,textarea):not(:disabled,[aria-invalid=true]):hover{border-color:var(--kafe-control-hover)}
+:root body :where(input:not([type=hidden]),select,textarea):not(:disabled,[aria-invalid=true]):focus{border-color:var(--kafe-control-focus);outline:2px solid var(--kafe-control-focus);outline-offset:1px}
+:root body :where(input,select,textarea,button,summary,[role=button]):focus-visible{outline:2px solid var(--kafe-control-focus);outline-offset:2px}
+:root body :where(input,select,textarea)[aria-invalid=true]{border-color:var(--kafe-control-invalid)}
+@media(forced-colors:active){:root body :where(input,select,textarea,button,summary,[role=button]):focus-visible{outline-color:Highlight}}

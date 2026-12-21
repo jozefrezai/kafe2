@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>کافه‌یاب | تکمیل پروندهٔ کافه</title>
+<link rel="stylesheet" href="/discovery.css?v=controls-1">
+<link rel="stylesheet" href="/ops-panels.css?v=role-workspaces-2">
+<link rel="stylesheet" href="/cafe-owner-enrollment.css?v=3">
+<script defer src="/theme.js?v=1"></script><script defer src="/cafe-owner-enrollment.js?v=5"></script>
+</head>
+<body class="ops-page enrollment-page">
+<main class="ops enrollment-layout">
+<section class="enrollment-card">
+<header class="enrollment-intro"><img src="/cafe-icon.svg" width="56" height="56" alt=""><span>کافه‌یاب · بوشهر</span><h1>تکمیل پروندهٔ کافه</h1><p class="enrollment-tagline">یک قدم تا معرفی کافه‌تان</p>
+<p>با حسابی که بازاریاب برای کافه‌تان ساخته وارد شوید و اطلاعات مالک را ثبت کنید. این اطلاعات تا بررسی نهایی به مشتری نمایش داده نمی‌شود.</p></header>
+<div class="enrollment-content"><form id="enroll-login" method="post" hidden>
+<label>نام کاربری<input name="login" dir="ltr" autocomplete="username" minlength="4" maxlength="48" required></label>
+<div class="enrollment-password"><label>رمز عبور<input id="enroll-password" name="password" dir="ltr" autocomplete="current-password" type="password" maxlength="128" required></label><button class="secondary" type="button" id="enroll-reveal" aria-controls="enroll-password" aria-pressed="false">نمایش رمز</button></div>
+<button type="submit">ورود و تکمیل پرونده</button>
+</form>
+<form id="enroll-profile" method="post" hidden>
+<h2 id="enroll-cafe"></h2>
+<label>نام مالک<input name="ownerName" autocomplete="name" maxlength="120" required></label>
+<label>شمارهٔ تماس<input name="contactPhone" inputmode="tel" autocomplete="tel" dir="ltr" maxlength="24" required></label>
+<label>معرفی کوتاه کافه<textarea name="description" rows="4" maxlength="800"></textarea></label>
+<button type="submit">ذخیرهٔ پیش‌نویس</button><button type="button" class="secondary" id="enroll-logout">خروج</button>
+</form>
+<noscript>برای تکمیل پرونده، جاوااسکریپت را فعال کنید.</noscript>
+<p id="enroll-status" role="status" aria-live="polite"></p>
+</div></section>
+</main></body></html>

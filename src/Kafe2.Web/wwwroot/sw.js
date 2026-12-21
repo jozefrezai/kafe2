@@ -1,6 +1,6 @@
 "use strict";
-const version = "kafe2-public-shell-v20";
-const paths = ["/offline.html","/typography.css?v=blue-1","/discovery.css?v=blue-offline","/discovery.css?v=my-bookings-1","/theme.js?v=1","/discovery.js?v=my-bookings-1","/street-map.js","/fonts/Vazirmatn.woff2","/manifest.webmanifest?v=blue-1","/cafe-icon.svg?v=blue-1","/cafe-192.png?v=blue-1","/cafe-512.png","/app-install.js","/form-feedback.js"];
+const version = "kafe2-public-shell-v25";
+const paths = ["/offline.html","/typography.css?v=controls-1","/discovery.css?v=guide-1","/theme.js?v=1","/discovery.js?v=ui13-portal-1","/street-map.js","/fonts/Vazirmatn.woff2","/manifest.webmanifest?v=blue-1","/cafe-icon.svg?v=blue-1","/cafe-192.png?v=blue-1","/cafe-512.png","/app-install.js","/form-feedback.js"];
 self.addEventListener("install", event => {
     event.waitUntil(caches.open(version).then(cache => cache.addAll(paths)));
 });

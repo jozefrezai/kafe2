@@ -11,7 +11,7 @@ public sealed class PublicBranchReader(KafeDbContext db)
     public Task<PublicBranch?> FindAsync(Guid branchId, CancellationToken cancellationToken = default) =>
         (from branch in db.Branches.AsNoTracking()
          join business in db.Businesses.AsNoTracking() on branch.BusinessId equals business.Id
-         where branch.Id == branchId && branch.BusinessReview == ReviewState.Accepted
+         where branch.Id == branchId && !branch.IsSuspended && branch.BusinessReview == ReviewState.Accepted
              && branch.OwnerAcceptance == ReviewState.Accepted && branch.MapReview == ReviewState.Accepted
              && branch.Latitude.HasValue && branch.Longitude.HasValue
          select new PublicBranch(branch.Id, branch.CityId, branch.Name, branch.Address,

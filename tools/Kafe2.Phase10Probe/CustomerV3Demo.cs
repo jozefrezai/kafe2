@@ -25,6 +25,10 @@ internal static class CustomerV3Demo
 
         var b=WebApplication.CreateBuilder(new WebApplicationOptions{EnvironmentName="V3LocalProbe"});
         b.Logging.ClearProviders();
+        var recovery=Environment.GetEnvironmentVariable("KAFE2_MODEL_RECOVERY_PROBE");
+        if(recovery is not null && !OperationalModelRecoveryProbe.TryRegister(b.Services,b.Environment.EnvironmentName,
+            connection,recovery,Environment.GetEnvironmentVariable("KAFE2_MODEL_RECOVERY_PROBE_DATABASE"),time))
+            throw new InvalidOperationException("For model recovery explicitly identify the isolated probe database.");
         b.Services.AddSingleton<TimeProvider>(time);
         b.WebHost.ConfigureKestrel(k=>k.Listen(IPAddress.Loopback,port));
         b.Services.AddDbContext<KafeDbContext>(o=>o.UseSqlServer(connection));

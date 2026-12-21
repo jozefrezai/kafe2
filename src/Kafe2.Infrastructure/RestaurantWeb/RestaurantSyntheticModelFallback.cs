@@ -115,6 +115,11 @@ public sealed class RestaurantSyntheticModelFallback(KafeRestaurantWebDbContext 
                     _=>SyntheticSuggestionState.Invalid
                 });
 
+            var dispatch=await meter.ClaimDispatchAsync(branch,purpose,c.Id,requestId,reservation.ReservationId,ct);
+            if(dispatch!=SyntheticBudgetDecision.DispatchClaimed)
+                return end(dispatch==SyntheticBudgetDecision.Duplicate
+                    ? SyntheticSuggestionState.Duplicate : SyntheticSuggestionState.Invalid);
+
             SandboxModelOutcome outcome=SandboxModelOutcome.Unavailable;byte? error=1;
             int? used=null;long? spent=null;T? result=null;
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);

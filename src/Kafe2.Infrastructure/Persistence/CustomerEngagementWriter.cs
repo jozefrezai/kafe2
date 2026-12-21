@@ -36,7 +36,7 @@ public sealed class CustomerEngagementWriter(KafeDbContext db, TimeProvider cloc
 
     public Task<List<Guid>> ListFavoritesAsync(Guid customer, CancellationToken ct = default) =>
         (from f in db.Set<FavoriteBranch>().AsNoTracking() join b in db.Branches.AsNoTracking() on f.BranchId equals b.Id
-         where f.CustomerId == customer && b.BusinessReview == ReviewState.Accepted && b.OwnerAcceptance == ReviewState.Accepted &&
+         where f.CustomerId == customer && !b.IsSuspended && b.BusinessReview == ReviewState.Accepted && b.OwnerAcceptance == ReviewState.Accepted &&
              b.MapReview == ReviewState.Accepted && b.Latitude != null && b.Longitude != null
          orderby f.AddedUtc descending, f.BranchId select f.BranchId).Take(100).ToListAsync(ct);
 
@@ -73,13 +73,18 @@ public sealed class CustomerEngagementWriter(KafeDbContext db, TimeProvider cloc
             ?? new PublicStarSummary(0, null);
     }
 
-    public async Task<IReadOnlyList<ManagerRating>?> ReviewCommentsAsync(Guid actor, Guid branch, CancellationToken ct = default)
+    public Task<IReadOnlyList<ManagerRating>?> ReviewCommentsAsync(Guid actor, Guid branch, CancellationToken ct = default) =>
+        ReviewCommentsAsync(actor, branch, null, ct);
+
+    public async Task<IReadOnlyList<ManagerRating>?> ReviewCommentsAsync(Guid actor, Guid branch, int? stars, CancellationToken ct)
     {
+        if (stars is < 1 or > 5) throw new ArgumentOutOfRangeException(nameof(stars));
         if (actor == Guid.Empty || !await new BranchAccessReader(db).HasScopedPermissionAsync(actor, branch, "Ratings.Review", ct)) return null;
         return await (from rating in db.Set<VisitRating>().AsNoTracking()
             join visit in db.Set<Visit>().AsNoTracking() on rating.VisitId equals visit.Id
             join b in db.Bookings.AsNoTracking() on visit.BookingId equals b.Id
-            where b.BranchId == branch orderby visit.ArrivedUtc descending, rating.Id
+            where b.BranchId == branch && (!stars.HasValue || rating.Stars == stars.Value)
+            orderby visit.ArrivedUtc descending, rating.Id
             select new ManagerRating(rating.Id, rating.Stars, rating.ManagerOnlyComment)).Take(100).ToListAsync(ct);
     }
 

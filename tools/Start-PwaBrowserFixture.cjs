@@ -6,7 +6,7 @@ if (!Number.isInteger(port) || port < 5210 || port > 5219) throw new Error("Use 
 const host = "127.0.0.1:" + port, origin = "http://" + host;
 const root = path.resolve(__dirname, "../src/Kafe2.Web/wwwroot");
 const assets = new Set(["index.html","offline.html","discovery.css","discovery.js","google-map.js",
-    "street-map.js","theme.js","maps/bushehr-streets.json","manifest.webmanifest","cafe-icon.svg","cafe-192.png",
+    "street-map.js","theme.js","typography.css","maps/bushehr-streets.json","manifest.webmanifest","cafe-icon.svg","cafe-192.png",
     "cafe-512.png","app-install.js","form-feedback.js","fonts/Vazirmatn.woff2","sw.js"]);
 const types = {".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"application/javascript; charset=utf-8",
     ".svg":"image/svg+xml",".webmanifest":"application/manifest+json",".png":"image/png",".woff2":"font/woff2",

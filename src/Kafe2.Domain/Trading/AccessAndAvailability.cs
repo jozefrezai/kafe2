@@ -33,7 +33,8 @@ public sealed class Branch
     public ReviewState BusinessReview { get; set; }
     public ReviewState OwnerAcceptance { get; set; }
     public ReviewState MapReview { get; set; }
-    public bool IsPublished => BusinessReview == ReviewState.Accepted &&
+    public bool IsSuspended { get; set; }
+    public bool IsPublished => !IsSuspended && BusinessReview == ReviewState.Accepted &&
         OwnerAcceptance == ReviewState.Accepted && MapReview == ReviewState.Accepted;
 }
 public sealed class BranchVerification

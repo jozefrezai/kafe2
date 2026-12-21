@@ -1,4 +1,4 @@
-@import url("/typography.css?v=blue-1");
+@import url("/typography.css?v=controls-1");
 :root{color-scheme:light;--text:#142c26;--muted:#456359;--border:#c4d6ce;--soft:#ecf5ef;--cream:#fbf9f3;--white:#fff;--green:#006552;--deep:#0d312a;--focus:#aa4d00}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -111,3 +111,5 @@ body{background:linear-gradient(180deg,var(--kafe-neutral),var(--kafe-white) 75%
 .role-hero{background:var(--soft);border-color:var(--border)}
 .role-hero p,.module ul{color:var(--muted)}
 .module button{background:var(--soft);color:var(--kafe-blue-ink);border-color:var(--border)}
+
+body[data-linked-role] .tabs,body[data-linked-role] .grid[hidden]{display:none!important}

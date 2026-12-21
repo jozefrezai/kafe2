@@ -1,0 +1,4 @@
+@font-face{font-family:Vazir;src:url('/fonts/Vazirmatn.woff2') format('woff2');font-display:swap}
+html{font-family:Vazir,Tahoma,sans-serif;color:#102334}main{max-width:48rem;margin:auto;padding:1rem}table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #8a9dab;padding:.35rem;text-align:right}td{direction:ltr;text-align:left}thead{display:table-header-group}
+@page{size:A4;margin:14mm}@media print{button{display:none}main{padding:0}tr{break-inside:avoid}}

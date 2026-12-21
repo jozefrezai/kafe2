@@ -96,6 +96,144 @@ public sealed class OrganizationSessionsLocalDbTests
             .SignInAsync("SYNTHETIC-PAIR", password, AuthenticatorCode(begin.PairingKey, next.GetUtcNow()))).Outcome);
     }
 
+    [LocalDbFact]
+    public async Task SessionManagementKeepsCurrentAndOtherUsersAndRejectsRevokedCaller()
+    {
+        var first = new Phase02SqlFixture.FixedClock(DateTimeOffset.FromUnixTimeSeconds(59));
+        var next = new Phase02SqlFixture.FixedClock(first.GetUtcNow().AddSeconds(30));
+        var protection = new EphemeralDataProtectionProvider();
+        var hasher = new PasswordHasher<KafeUser>();
+        var password = Guid.NewGuid().ToString("N");
+        const string testVectorKey = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        await using var seed = Phase02SqlFixture.Context();
+        var role = new IdentityRole<Guid> { Id = Guid.NewGuid() };
+        seed.Add(role);
+        var users = Enumerable.Range(0, 2).Select(_ => new KafeUser
+        {
+            Id = Guid.NewGuid(), NormalizedUserName = Guid.NewGuid().ToString("N").ToUpperInvariant(),
+            TwoFactorEnabled = true, SecurityStamp = Guid.NewGuid().ToString("N")
+        }).ToArray();
+        foreach (var user in users)
+        {
+            user.UserName = user.NormalizedUserName;
+            user.PasswordHash = hasher.HashPassword(user, password);
+            seed.AddRange(user, new ScopedRoleAssignment { Id = Guid.NewGuid(), UserId = user.Id, RoleId = role.Id });
+        }
+        await seed.SaveChangesAsync();
+        foreach (var user in users)
+        {
+            var protectedFactor = OrganizationSessions.ProtectProvisionedSecret(protection, user.Id,
+                Encoding.ASCII.GetBytes("12345678901234567890"));
+            await seed.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT dbo.OrganizationMfa(UserId,ProtectedSecret,LastCounter,FailedCount)
+                VALUES ({user.Id},{protectedFactor},-1,0)
+                """);
+        }
+
+        async Task<string> SignIn(KafeUser user, TimeProvider time)
+        {
+            await using var db = Phase02SqlFixture.Context();
+            var issued = await new OrganizationSessions(db, time, protection, hasher).SignInAsync(
+                user.NormalizedUserName!, password, AuthenticatorCode(testVectorKey, time.GetUtcNow()));
+            Assert.Equal(OrganizationSignInOutcome.Issued, issued.Outcome);
+            return Assert.IsType<string>(issued.Bearer);
+        }
+
+        var prior = await SignIn(users[0], first);
+        var current = await SignIn(users[0], next);
+        var other = await SignIn(users[1], next);
+        await using var action = Phase02SqlFixture.Context();
+        var sessions = new OrganizationSessions(action, next, protection, hasher);
+        Assert.Null(await sessions.ListActiveAsync(null));
+        Assert.Null(await sessions.RevokeOthersAsync(null));
+        var listed = Assert.IsAssignableFrom<IReadOnlyList<OrganizationSessionSummary>>(await sessions.ListActiveAsync(current));
+        Assert.Equal(2, listed.Count);
+        Assert.True(listed[0].IsCurrent);
+        Assert.Equal(next.GetUtcNow(), listed[0].IssuedUtc);
+        Assert.False(listed[1].IsCurrent);
+        Assert.Equal(first.GetUtcNow(), listed[1].IssuedUtc);
+        Assert.Equal(1, await sessions.RevokeOthersAsync(current));
+        Assert.Equal(0, await sessions.RevokeOthersAsync(current));
+        Assert.Null(await sessions.AuthenticateAsync(prior));
+        Assert.Null(await sessions.ListActiveAsync(prior));
+        Assert.Null(await sessions.RevokeOthersAsync(prior));
+        Assert.Equal(users[0].Id, (await sessions.AuthenticateAsync(current))?.UserId);
+        Assert.Equal(users[1].Id, (await sessions.AuthenticateAsync(other))?.UserId);
+        Assert.Single((await sessions.ListActiveAsync(other))!);
+        Assert.Single((await sessions.ListActiveAsync(current))!);
+    }
+
+    [LocalDbFact]
+    public async Task PortalCredentialsUseServerGrantsAndPendingOwnerCannotOpenOperationalPortal()
+    {
+        var clock = new Phase02SqlFixture.FixedClock(DateTimeOffset.FromUnixTimeSeconds(59));
+        var protector = new EphemeralDataProtectionProvider();
+        var hasher = new PasswordHasher<KafeUser>();
+        var users = Enumerable.Range(0, 3).Select(_ => new KafeUser
+        {
+            Id = Guid.NewGuid(), NormalizedUserName = Guid.NewGuid().ToString("N").ToUpperInvariant(),
+            TwoFactorEnabled = true, SecurityStamp = Guid.NewGuid().ToString("N")
+        }).ToArray();
+        var passwords = users.Select(_ => Guid.NewGuid().ToString("N")).ToArray();
+        var managerRole = new IdentityRole<Guid> { Id = Guid.NewGuid() };
+        var marketerRole = new IdentityRole<Guid> { Id = Guid.NewGuid() };
+        var city = new City { Id = Guid.NewGuid(), Name = "Synthetic-" + Guid.NewGuid().ToString("N") };
+        var business = new Business { Id = Guid.NewGuid(), OwnerId = users[2].Id, Type = VenueType.Cafe };
+        var branch = new Branch { Id = Guid.NewGuid(), BusinessId = business.Id, CityId = city.Id };
+        var marketing = new ScopedRoleAssignment { Id = Guid.NewGuid(), RoleId = marketerRole.Id, UserId = users[1].Id, CityId = city.Id };
+        await using var seed = Phase02SqlFixture.Context();
+        for (var i = 0; i < users.Length; i++)
+        {
+            users[i].UserName = users[i].NormalizedUserName;
+            users[i].PasswordHash = hasher.HashPassword(users[i], passwords[i]);
+            seed.Add(users[i]);
+        }
+        foreach (var key in new[] { "Branch.Admission", "Branch.RegisterMarketer" })
+            if (!await seed.Set<Permission>().AsNoTracking().AnyAsync(p => p.Key == key)) seed.Add(new Permission { Key = key });
+        seed.AddRange(city, business, branch, managerRole, marketerRole, marketing,
+            new ScopedRoleAssignment { Id = Guid.NewGuid(), RoleId = managerRole.Id, UserId = users[0].Id, CityId = city.Id },
+            new RolePermission { RoleId = managerRole.Id, PermissionKey = "Branch.Admission" },
+            new RolePermission { RoleId = marketerRole.Id, PermissionKey = "Branch.RegisterMarketer" });
+        await seed.SaveChangesAsync();
+        foreach (var user in users)
+        {
+            var protectedFactor = OrganizationSessions.ProtectProvisionedSecret(protector, user.Id,
+                Encoding.ASCII.GetBytes("12345678901234567890"));
+            await seed.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT dbo.OrganizationMfa(UserId,ProtectedSecret,LastCounter,FailedCount)
+                VALUES ({user.Id},{protectedFactor},-1,0)
+                """);
+        }
+        async Task<OrganizationSignInResult> Enter(int index, OrganizationPortalRole role)
+        {
+            await using var db = Phase02SqlFixture.Context();
+            return await new OrganizationSessions(db, clock, protector, hasher)
+                .SignInForPortalAsync(users[index].NormalizedUserName!, passwords[index], "287082", role);
+        }
+
+        Assert.Equal(OrganizationSignInOutcome.Prohibited, (await Enter(1, OrganizationPortalRole.Manager)).Outcome);
+        Assert.Equal(OrganizationSignInOutcome.Prohibited, (await Enter(0, OrganizationPortalRole.Owner)).Outcome);
+        Assert.Equal(OrganizationSignInOutcome.Prohibited, (await Enter(2, OrganizationPortalRole.Owner)).Outcome);
+        branch.OwnerAcceptance = ReviewState.Accepted;
+        await seed.SaveChangesAsync();
+        var roles = new[] { OrganizationPortalRole.Manager, OrganizationPortalRole.Marketer, OrganizationPortalRole.Owner };
+        var granted = new List<string>();
+        await using var read = Phase02SqlFixture.Context();
+        var sessions = new OrganizationSessions(read, clock, protector, hasher);
+        for (var i = 0; i < roles.Length; i++)
+        {
+            var outcome = await Enter(i, roles[i]);
+            Assert.Equal(OrganizationSignInOutcome.Issued, outcome.Outcome);
+            granted.Add(Assert.IsType<string>(outcome.Bearer));
+            Assert.Equal(users[i].Id, (await sessions.AuthenticateForPortalAsync(granted[i], roles[i]))?.UserId);
+            Assert.Null(await sessions.AuthenticateForPortalAsync(granted[i], roles[(i + 1) % roles.Length]));
+        }
+        seed.Remove(marketing);
+        await seed.SaveChangesAsync();
+        Assert.Null(await sessions.AuthenticateForPortalAsync(granted[1], OrganizationPortalRole.Marketer));
+        Assert.NotNull(await sessions.AuthenticateForPortalAsync(granted[0], OrganizationPortalRole.Manager));
+    }
+
     private sealed class CaptureSender : Kafe2.Application.Auth.ICustomerCodeSender
     {
         public string? Code { get; private set; }

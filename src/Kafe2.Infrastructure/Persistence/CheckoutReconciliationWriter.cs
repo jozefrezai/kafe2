@@ -64,7 +64,8 @@ public sealed class CheckoutReconciliationWriter(KafeDbContext db, TimeProvider 
 
         var now = clock.GetUtcNow();
         var honor = booking.State == BookingState.Held && booking.CustomerId == purchase.PayerId &&
-            booking.StartsUtc > now && !await HasCapacityConflictAsync(booking, ct);
+            booking.StartsUtc > now && !await IsExpiredRestaurantInvitationAsync(booking, now, ct) &&
+            !await HasCapacityConflictAsync(booking, ct);
         var stockChanges = new List<(MenuVariant Variant, int Quantity)>();
         if (honor && purchase.Kind == PurchaseKind.Preorder)
         {
@@ -185,6 +186,24 @@ public sealed class CheckoutReconciliationWriter(KafeDbContext db, TimeProvider 
                 .SetProperty(j => j.LeaseExpiresUtc, (DateTimeOffset?)null), ct);
         await tx.CommitAsync(ct);
         return new(honor ? CheckoutReconciliationOutcome.Confirmed : CheckoutReconciliationOutcome.RefundedAfterRelease, documentId);
+    }
+
+    private async Task<bool> IsExpiredRestaurantInvitationAsync(Booking booking, DateTimeOffset now, CancellationToken ct)
+    {
+        if (booking.HoldExpiresUtc is null || booking.HoldExpiresUtc > now)
+            return false;
+        // V1/V2 have no waitlist schema; preserve their ordinary held checkout behavior.
+        var exists = await db.Database.SqlQueryRaw<int>(
+            "SELECT CASE WHEN OBJECT_ID(N'v3.RestaurantWaitInvitations',N'U') IS NULL THEN 0 ELSE 1 END AS [Value]")
+            .ToListAsync(ct);
+        if (exists.Single() == 0) return false;
+        return (await db.Database.SqlQuery<int>($"""
+            SELECT CASE WHEN EXISTS(
+                SELECT 1 FROM v3.RestaurantWaitInvitations
+                WHERE SourceHoldBookingId={booking.Id} AND BranchId={booking.BranchId} AND SeatId={booking.SeatResourceId}
+                  AND ExpiresUtc<={now}
+            ) THEN 1 ELSE 0 END AS [Value]
+            """).ToListAsync(ct)).Single() == 1;
     }
 
     private Task<Guid?> AccountAsync(LedgerAccountKind kind, CancellationToken ct) =>

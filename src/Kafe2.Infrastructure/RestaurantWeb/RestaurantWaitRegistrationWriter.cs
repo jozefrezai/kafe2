@@ -36,7 +36,7 @@ public sealed class RestaurantWaitRegistrationWriter(KafeRestaurantWebDbContext 
               BEGIN SELECT 4 AS [Value]; RETURN; END;
             IF NOT EXISTS(SELECT 1 FROM dbo.Branches b WITH(UPDLOCK,HOLDLOCK)
                 JOIN dbo.Businesses z WITH(HOLDLOCK) ON z.Id=b.BusinessId
-                WHERE b.Id=@branch AND z.Type=2 AND b.BusinessReview=1 AND b.OwnerAcceptance=1 AND b.MapReview=1
+                WHERE b.Id=@branch AND z.Type=2 AND b.IsSuspended=0 AND b.BusinessReview=1 AND b.OwnerAcceptance=1 AND b.MapReview=1
                   AND b.Latitude IS NOT NULL AND b.Longitude IS NOT NULL)
               BEGIN SELECT 4 AS [Value]; RETURN; END;
             IF EXISTS(SELECT 1 FROM v3.RestaurantWaitEntries WHERE BranchId=@branch AND CustomerId=@customer AND RequestKey=@key)

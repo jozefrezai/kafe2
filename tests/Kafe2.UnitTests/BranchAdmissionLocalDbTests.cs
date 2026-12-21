@@ -63,6 +63,22 @@ public sealed class BranchAdmissionLocalDbTests
             BranchEvidenceKind.BusinessLicensePhoto, privateAssets.License));
         Assert.Null(await documents.ReadPrivateAsync(marketer.Id, branch.Id));
         Assert.Equal(2, (await documents.ReadPrivateAsync(manager.Id, branch.Id))!.Count);
+        async Task SetLocation(decimal? latitude, decimal? longitude, ReviewState mapReview)
+        {
+            await using var update = Phase02SqlFixture.Context();
+            var target = (await update.Branches.FindAsync(branch.Id))!;
+            target.Latitude = latitude;
+            target.Longitude = longitude;
+            target.MapReview = mapReview;
+            await update.SaveChangesAsync();
+        }
+        await Assert.ThrowsAsync<DbUpdateException>(() => SetLocation(null, null, ReviewState.Accepted));
+        await Assert.ThrowsAsync<DbUpdateException>(() => SetLocation(91m, 50.8m, ReviewState.Pending));
+        await SetLocation(null, null, ReviewState.Pending);
+        Assert.Equal(BranchDecisionOutcome.PrerequisiteMissing, await Decide(marketer.Id, BranchDecisionKind.ApproveMap));
+        Assert.Equal(BranchDecisionOutcome.PrerequisiteMissing, await Decide(manager.Id, BranchDecisionKind.ApproveBusiness));
+        Assert.Null(await new PublicBranchReader(query).FindAsync(branch.Id));
+        await SetLocation(28.9m, 50.8m, ReviewState.Accepted);
         Assert.Equal(BranchDecisionOutcome.Changed, await Decide(manager.Id, BranchDecisionKind.ApproveBusiness));
         Assert.NotNull(await new PublicBranchReader(query).FindAsync(branch.Id));
         Assert.Equal(5, await query.Set<AuditRecord>().CountAsync(x=>x.TargetId==branch.Id));

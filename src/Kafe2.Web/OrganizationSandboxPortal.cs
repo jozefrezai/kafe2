@@ -7,6 +7,7 @@ using Kafe2.Application.Finance;
 using Kafe2.Domain.Trading;
 using Kafe2.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,7 +17,7 @@ internal static class OrganizationSandboxPortal
     private const string GroupPath = "/api/discovery/ops";
     private enum Role { Owner = 1, Marketer, Manager }
     private sealed record Fixture(Guid Actor, Role Role, string Login, string Pass, byte[] Secret, Guid City, Guid Branch);
-    private sealed record RoleRequest(string Role, int? Alias);
+    private sealed record RoleRequest(string Role, int? Alias, string? Username, string? Password);
     private sealed record DraftRequest(Guid BranchId, int Discount, string Starts, string Ends);
     private sealed record OwnerRequest(Guid OfferId, bool Approve);
     private sealed record ManagerRequest(Guid OfferId, string Decision);
@@ -51,6 +52,12 @@ internal static class OrganizationSandboxPortal
     internal static void Map(WebApplication app, VisitCredentialHasher visitHasher)
     {
         // This method is registered only for the loopback preview after the application has enforced a Demo LocalDB name.
+        var marketerGate = new Kafe2.Web.LocalMarketerGate(
+            Environment.GetEnvironmentVariable("KAFE2_LOCAL_MARKETER_ONLY"),
+            Environment.GetEnvironmentVariable("KAFE2_LOCAL_MARKETER_PASSWORD_SHA256"),
+            Environment.GetEnvironmentVariable("KAFE2_LOCAL_OWNER_ONLY"),
+            Environment.GetEnvironmentVariable("KAFE2_LOCAL_OWNER_PASSWORD_SHA256"));
+        var scopedActorKey = new object();
         var fixtures = new ConcurrentDictionary<(Role Role, int Alias), Fixture>();
         var initializer = new SemaphoreSlim(1, 1);
         var authClock = new StaffPreviewClock();
@@ -60,13 +67,92 @@ internal static class OrganizationSandboxPortal
         var roleCookie = Cookie + "-" + RandomNumberGenerator.GetHexString(12);
         var publicRoot = app.Environment.WebRootPath;
         var vaultRoot = Path.Combine(Path.GetTempPath(), "kafe2-preview-evidence", Guid.NewGuid().ToString("N"));
+        var localGoogle=marketerGate.DedicatedRole=="Marketer"?app.Services.GetService<Kafe2.Web.LocalMarketerGoogleLogin>():null;
+        if(localGoogle is not null)
+            localGoogle.IssueLocalSession=(http,ct)=>IssueLogin(Role.Marketer,1,
+                http.RequestServices.GetRequiredService<KafeDbContext>(),http,ct);
+        app.MapGet(GroupPath + "/google/status",(HttpContext http)=>
+        {
+            http.Response.Headers.CacheControl="no-store";
+            return Results.Ok(new {enabled=localGoogle?.CanUse(http)==true});
+        });
+        app.MapGet(GroupPath + "/google/start",async (HttpContext http)=>
+        {
+            http.Response.Headers.CacheControl="no-store";
+            if(localGoogle?.CanUse(http)!=true)
+            { http.Response.StatusCode=404; return; }
+            await http.ChallengeAsync(Kafe2.Web.LocalMarketerGoogleLogin.Scheme,
+                new AuthenticationProperties { RedirectUri=Kafe2.Web.LocalMarketerGoogleLogin.BrowserReturn });
+        });
+        var sharedJourney=!marketerGate.RestrictsSessions &&
+            Environment.GetEnvironmentVariable("KAFE2_UI13_SHARED_JOURNEY") == "1";
+        var enrollmentCookie="kafe2-owner-enroll-"+RandomNumberGenerator.GetHexString(12);
+        Kafe2.Web.CafeOwnerEnrollmentPreview.Map(app,enrollmentCookie,sharedJourney,async (db,http,ct)=>{
+            // Staff cookie is scoped below the enrollment path; the browser can
+            // explicitly sign out from the staff panel when it changes roles.
+            await Sessions(db).RevokeAsync(http.Request.Cookies[roleCookie],ct);
+            http.Response.Cookies.Delete(roleCookie,new CookieOptions { Path=GroupPath });
+        });
+        if(sharedJourney)
+            app.MapGet("/shared-demo", (HttpContext http) =>
+            {
+                http.Response.Headers.CacheControl="no-store";
+                return Results.Content("""
+                    <!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
+                    <meta name="viewport" content="width=device-width,initial-scale=1">
+                    <title>دموی چهار نقش کافه‌یاب</title><link rel="stylesheet" href="/discovery.css">
+                    <main class="ops"><h1>دموی چهار نقش کافه‌یاب</h1>
+                    <p>چهار نقش، یک پایگاه آزمایشی. برای پیگیری، به کافهٔ تازه نامی منحصربه‌فرد بدهید.</p>
+                    <ol><li><a href="/ops.html?panel=marketer">ورود بازاریاب</a> و ثبت کافه و حساب کافه‌دار</li>
+                    <li><a href="/cafe-owner-enrollment.html">ورود کافه‌دار</a> با حسابی که بازاریاب ساخت</li>
+                    <li><a href="/ops.html?panel=manager">ورود مدیر</a> برای بررسی همان پرونده و پیشنهاد</li>
+                    <li><a href="/?customer=login">ورود مشتری</a> با کد نمایشی، سپس جست‌وجوی کافه روی نقشه</li></ol>
+                    <p>برای جابه‌جایی، از پنل نقش قبلی خارج شوید. اطلاعات واقعی وارد نکنید.</p></main></html>
+                    ""","text/html; charset=utf-8");
+            });
+        var ownerPaths=new HashSet<string>(StringComparer.Ordinal)
+        {
+            "/dashboard","/owner-workspace","/sample-evidence","/review-branch","/sample-venue",
+            "/new-menu-item","/new-seat","/owner-menu","/menu-price","/weekly-hours","/owner-calendar",
+            "/draft","/owner"
+        };
         var routes = app.MapGroup(GroupPath);
+        routes.MapPost("/cafe-enrollment/issue", async Task<IResult> (Kafe2.Web.CafeOwnerEnrollmentPreview.Invitation input,
+            KafeDbContext db,HttpContext http,CancellationToken ct)=>
+        {
+            if(!Kafe2.Web.CafeOwnerEnrollmentPreview.IsSameLocalPost(http))return Results.StatusCode(403);
+            var actor=await Actor(db,http,ct);
+            if(actor is null)return Results.Unauthorized();
+            if(actor.Role!=Role.Marketer)return Results.StatusCode(403);
+            var result=await new CafeOwnerEnrollmentStore(db,TimeProvider.System)
+                .IssueAsync(actor.Actor,input.BranchId,input.Login,input.Temporary,ct);
+            return result switch {
+                CafeEnrollmentResult.Saved=>Results.Ok(new{saved=true}),
+                CafeEnrollmentResult.Forbidden=>Results.StatusCode(403),
+                CafeEnrollmentResult.Conflict=>Results.Conflict(new {message="برای این کافه حسابی تعریف شده یا نام کاربری در دسترس نیست."}),
+                _=>Results.BadRequest(new {message="نام کاربری یا رمز عبور معتبر نیست."})
+            };
+        });
         routes.AddEndpointFilter(async (execution, next) =>
         {
             var http = execution.HttpContext;
             http.Response.Headers.CacheControl = "no-store";
             if (!HttpMethods.IsGet(http.Request.Method) && http.Request.Headers.Origin.ToString() != $"http://{http.Request.Host.Value}")
                 return Results.StatusCode(403);
+            if (marketerGate.RestrictsSessions)
+            {
+                if (!Kafe2.Web.LocalMarketerGate.IsLoopbackRequest(http)) return Results.StatusCode(403);
+                var isSignIn = HttpMethods.IsPost(http.Request.Method) &&
+                    string.Equals(http.Request.Path.Value, GroupPath + "/signin", StringComparison.OrdinalIgnoreCase);
+                if (!isSignIn)
+                {
+                    if (!http.Request.Cookies.ContainsKey(roleCookie)) return Results.Unauthorized();
+                    var db = http.RequestServices.GetRequiredService<KafeDbContext>();
+                    var actor = await Actor(db,http,http.RequestAborted);
+                    if (actor is null) return Results.Unauthorized();
+                    http.Items[scopedActorKey]=actor;
+                }
+            }
             return await next(execution);
         });
 
@@ -75,6 +161,30 @@ internal static class OrganizationSandboxPortal
             if (!Enum.TryParse<Role>(input.Role, true, out var role) || !Enum.IsDefined(role)) return Results.BadRequest();
             var alias = input.Alias ?? 1;
             if (alias != 1 && (alias != 2 || role != Role.Owner || !GrowthSandboxUi.Enabled)) return Results.BadRequest();
+            if (sharedJourney)
+            {
+                var demoUser=role==Role.Marketer ? "market-demo" : role==Role.Manager ? "admin-demo" : null;
+                var configured=Environment.GetEnvironmentVariable(role==Role.Marketer ?
+                    "KAFE2_UI13_DEMO_MARKETER_PASSWORD" : "KAFE2_UI13_DEMO_MANAGER_PASSWORD");
+                if (!Kafe2.Web.LocalMarketerGate.IsLoopbackRequest(http) || alias!=1 ||
+                    demoUser is null || input.Username!=demoUser ||
+                    configured is not {Length:>=12 and <=128} || input.Password is not {Length:>=12 and <=128} ||
+                    !CryptographicOperations.FixedTimeEquals(
+                        SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(configured)),
+                        SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(input.Password))))
+                    return Results.Unauthorized();
+                await new CafeOwnerEnrollmentStore(db,TimeProvider.System).LogoutAsync(http.Request.Cookies[enrollmentCookie],ct);
+                http.Response.Cookies.Delete(enrollmentCookie,new CookieOptions { Path="/" });
+            }
+            if (!marketerGate.AuthorizeSignIn(http,input.Role,input.Alias,input.Username,input.Password))
+                return Results.Unauthorized();
+            if (!await IssueLogin(role,alias,db,http,ct))
+                return Results.Json(new { message = "ورود نقش آزمایشی فعلاً ممکن نیست؛ چند لحظه بعد تکرار کنید." }, statusCode: 409);
+            return Results.Ok(new { role = role.ToString(), preview = true });
+        });
+
+        async Task<bool> IssueLogin(Role role,int alias,KafeDbContext db,HttpContext http,CancellationToken ct)
+        {
             var identity = (role, alias);
             await initializer.WaitAsync(ct);
             OrganizationSignInResult signIn;
@@ -82,7 +192,15 @@ internal static class OrganizationSandboxPortal
             {
                 if (!fixtures.TryGetValue(identity, out var f))
                 {
-                    f = await Setup(db, role, protect, hasher, alias, ct);
+                    Guid? resumed = null;
+                    if (marketerGate.DedicatedRole == "Marketer" && role == Role.Marketer && alias == 1 &&
+                        Environment.GetEnvironmentVariable("KAFE2_LOCAL_MARKETER_RESUME_ID") is { Length: >0 } resume)
+                    {
+                        if (!Guid.TryParseExact(resume,"D",out var id) || id == Guid.Empty)
+                            return false;
+                        resumed = id;
+                    }
+                    f = await Setup(db, role, protect, hasher, alias, ct, resumed);
                     fixtures[identity] = f;
                     db.ChangeTracker.Clear();
                 }
@@ -90,20 +208,28 @@ internal static class OrganizationSandboxPortal
                 signIn = await Sessions(db).SignInAsync(f.Login, f.Pass, Code(f.Secret, authClock.GetUtcNow()), ct);
             }
             finally { initializer.Release(); }
-            if (signIn.Bearer is null)
-                return Results.Json(new { message = "ورود نقش آزمایشی فعلاً ممکن نیست؛ چند لحظه بعد تکرار کنید." }, statusCode: 409);
+            if (signIn.Bearer is null) return false;
             await Sessions(db).RevokeAsync(http.Request.Cookies[roleCookie], ct);
             http.Response.Cookies.Append(roleCookie, signIn.Bearer, new CookieOptions
             {
                 Path = GroupPath, HttpOnly = true, SameSite = SameSiteMode.Strict, MaxAge = TimeSpan.FromMinutes(90)
             });
-            return Results.Ok(new { role = role.ToString(), preview = true });
-        });
+            return true;
+        }
 
         async Task<Fixture?> Actor(KafeDbContext db, HttpContext http, CancellationToken ct)
         {
+            if (http.Items.TryGetValue(scopedActorKey,out var cached) && cached is Fixture saved) return saved;
             var principal = await Sessions(db).AuthenticateAsync(http.Request.Cookies[roleCookie], ct);
-            return principal is null ? null : fixtures.Values.FirstOrDefault(x => x.Actor == principal.UserId);
+            if (principal is not null)
+                return fixtures.Values.FirstOrDefault(x => x.Actor == principal.UserId && marketerGate.AcceptsAuthenticatedRole(x.Role.ToString()));
+            if (!sharedJourney || !Kafe2.Web.LocalMarketerGate.IsLoopbackRequest(http) ||
+                !http.Request.Path.StartsWithSegments(GroupPath,out var endpoint) ||
+                !ownerPaths.Contains(endpoint.Value ?? "")) return null;
+            var enrolled=await new CafeOwnerEnrollmentStore(db,TimeProvider.System,sharedJourney)
+                .ReadDemoOwnerAsync(http.Request.Cookies[enrollmentCookie],ct);
+            return enrolled is { } owner
+                ? new Fixture(owner.UserId,Role.Owner,"","",Array.Empty<byte>(),owner.CityId,owner.BranchId) : null;
         }
 
         if (GrowthSandboxUi.Enabled)
@@ -223,12 +349,39 @@ internal static class OrganizationSandboxPortal
                 var actor = await Actor(db, http, ct);
                 return actor is null ? Results.Unauthorized() : await GrowthSandboxUi.AdTariff(db, actor.Actor, actor.Role.ToString(), actor.City, input, ct);
             });
+        routes.MapGet("/account/sessions", async (KafeDbContext db, HttpContext http, CancellationToken ct) =>
+        {
+            if (await Actor(db, http, ct) is null) return Results.Unauthorized();
+            var active = await Sessions(db).ListActiveAsync(http.Request.Cookies[roleCookie], ct);
+            return active is null ? Results.Unauthorized() : Results.Ok(new { sessions = active });
+        });
+        routes.MapPost("/account/sessions/revoke-others", async (KafeDbContext db, HttpContext http, CancellationToken ct) =>
+        {
+            if (await Actor(db, http, ct) is null) return Results.Unauthorized();
+            var revoked = await Sessions(db).RevokeOthersAsync(http.Request.Cookies[roleCookie], ct);
+            return revoked is null ? Results.Unauthorized() : Results.Ok(new { revoked = revoked.Value });
+        });
+
         routes.MapPost("/logout", async (KafeDbContext db, HttpContext http, CancellationToken ct) =>
         {
             await Sessions(db).RevokeAsync(http.Request.Cookies[roleCookie], ct);
             http.Response.Cookies.Delete(roleCookie, new CookieOptions { Path = GroupPath });
+            if (sharedJourney)
+            {
+                await new CafeOwnerEnrollmentStore(db,TimeProvider.System).LogoutAsync(http.Request.Cookies[enrollmentCookie],ct);
+                http.Response.Cookies.Delete(enrollmentCookie,new CookieOptions { Path="/" });
+            }
             return Results.Ok(new { signedIn = false });
         });
+        routes.MapGet("/marketer-insights", async (KafeDbContext db,HttpContext http,CancellationToken ct)=>
+        {
+            var actor=await Actor(db,http,ct);
+            if(actor is null)return Results.Unauthorized();
+            if(!Kafe2.Web.MarketerInsightsRange.MayReadRole(actor.Role.ToString()))return Results.StatusCode(403);
+            if(!Kafe2.Web.MarketerInsightsRange.ReadDays(http.Request.Query,out var days))return Results.BadRequest();
+            return await GrowthSandboxUi.MarketerInsights(db,actor.Actor,actor.City,days,TimeProvider.System.GetUtcNow(),ct);
+        });
+
         routes.MapGet("/dashboard", async (KafeDbContext db, HttpContext http, CancellationToken ct) =>
         {
             var actor = await Actor(db, http, ct);
@@ -240,31 +393,41 @@ internal static class OrganizationSandboxPortal
                 where assignment.UserId == actor.Actor && assignment.BranchId != null &&
                     (permission.PermissionKey == "Offers.Draft" || permission.PermissionKey == "Commission.Configure")
                 select assignment.BranchId;
+            var managerBranches = access.ScopedBranchIds(actor.Actor, "Branch.Admission", "Offers.Review", "Branch.MapApprove");
             var ids = await (from b in db.Branches.AsNoTracking() join v in db.Businesses.AsNoTracking()
                 on b.BusinessId equals v.Id where b.CityId == actor.City &&
-                (actor.Role == Role.Manager || actor.Role == Role.Owner && v.OwnerId == actor.Actor ||
+                (actor.Role == Role.Manager && managerBranches.Contains(b.Id) || actor.Role == Role.Owner && v.OwnerId == actor.Actor ||
                     actor.Role == Role.Marketer && (v.RecruitedById == actor.Actor || delegated.Contains(b.Id)))
-                orderby b.Name select new { b.Id, b.Name, b.OwnerAcceptance, b.MapReview, b.BusinessReview })
+                orderby b.Name select new { b.Id, b.Name, b.OwnerAcceptance, b.MapReview, b.BusinessReview, v.RecruitedById })
                 .Take(40).ToListAsync(ct);
             foreach (var b in ids)
             {
+                var canDraft=actor.Role==Role.Marketer && await access.HasScopedPermissionAsync(actor.Actor,b.Id,"Offers.Draft",ct);
+                var canConfigureCommission=actor.Role==Role.Marketer && await access.HasScopedPermissionAsync(actor.Actor,b.Id,"Commission.Configure",ct);
+                var canReviewMap=actor.Role==Role.Marketer && await access.HasScopedPermissionAsync(actor.Actor,b.Id,"Branch.MapMarketer",ct);
+                var canIssueOwnerLogin=actor.Role==Role.Marketer && b.RecruitedById==actor.Actor &&
+                    b.OwnerAcceptance==ReviewState.Pending && b.BusinessReview==ReviewState.Pending;
+                var ownerLoginReady=canIssueOwnerLogin && await new CafeOwnerEnrollmentStore(db,TimeProvider.System)
+                    .HasUsableAccountAsync(actor.Actor,b.Id,ct);
+                var canReviewAdmission = actor.Role == Role.Manager && await access.HasScopedPermissionAsync(actor.Actor, b.Id, "Branch.Admission", ct);
+                var canReviewOffers = actor.Role == Role.Manager && await access.HasScopedPermissionAsync(actor.Actor, b.Id, "Offers.Review", ct);
+                var canApproveMap = actor.Role == Role.Manager && await access.HasScopedPermissionAsync(actor.Actor, b.Id, "Branch.MapApprove", ct);
                 var allowed = actor.Role switch
                 {
                     Role.Owner => await access.CanOwnerReadAsync(actor.Actor, b.Id, ct),
-                    Role.Marketer => await access.HasScopedPermissionAsync(actor.Actor, b.Id, "Offers.Draft", ct) ||
-                        await access.HasScopedPermissionAsync(actor.Actor, b.Id, "Commission.Configure", ct) ||
-                        ids.Any(x => x.Id == b.Id) && await access.HasScopedPermissionAsync(actor.Actor, b.Id, "Branch.MapMarketer", ct),
-                    Role.Manager => await access.HasScopedPermissionAsync(actor.Actor, b.Id, "Offers.Review", ct),
+                    Role.Marketer => canDraft || canConfigureCommission || canReviewMap,
+                    Role.Manager => canReviewAdmission || canReviewOffers || canApproveMap,
                     _ => false
                 };
                 if (!allowed) continue;
                 var offers = await db.Set<BranchOffer>().AsNoTracking().Where(o => o.BranchId == b.Id &&
+                    (actor.Role != Role.Manager || canReviewOffers) &&
                     (actor.Role != Role.Marketer || o.DraftedById == actor.Actor)).OrderByDescending(o => o.DiscountBasisPoints)
                     .Select(o => new { o.Id, o.DiscountBasisPoints, owner = o.OwnerApproval.ToString(),
                         manager = o.ManagerApproval.ToString(), stopped = o.StoppedUtc.HasValue }).Take(25).ToListAsync(ct);
-                view.Add(new { b.Id, b.Name, owner = b.OwnerAcceptance.ToString(), map = b.MapReview.ToString(), business = b.BusinessReview.ToString(), offers });
+                view.Add(new { b.Id, b.Name, owner = b.OwnerAcceptance.ToString(), map = b.MapReview.ToString(), business = b.BusinessReview.ToString(), offers, canDraft, canConfigureCommission, canReviewMap, canApproveMap, canReviewAdmission, canIssueOwnerLogin, ownerLoginReady });
             }
-            return Results.Ok(new { preview = true, role = actor.Role.ToString(), branches = view });
+            return Results.Ok(new { preview = true, role = actor.Role.ToString(), growthEnabled = GrowthSandboxUi.Enabled, branches = view });
         });
         routes.MapPost("/register-branch", async (BranchRequest input, KafeDbContext db, HttpContext http, CancellationToken ct) =>
         {
@@ -920,15 +1083,24 @@ internal static class OrganizationSandboxPortal
     };
 
     private static async Task<Fixture> Setup(KafeDbContext db, Role role, IDataProtectionProvider protection,
-        IPasswordHasher<KafeUser> hashes, int alias, CancellationToken ct)
+        IPasswordHasher<KafeUser> hashes, int alias, CancellationToken ct, Guid? resumedMarketer = null)
     {
         var anchorName = alias == 2 ? "کافه ماهور" : "کافه موج";
         var anchor = await (from b in db.Branches.AsNoTracking() join v in db.Businesses.AsNoTracking()
             on b.BusinessId equals v.Id where b.Name == anchorName select new { b.Id, b.CityId, v.OwnerId }).SingleAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var actual = role == Role.Owner ? await db.Users.SingleAsync(u => u.Id == anchor.OwnerId, ct) : new KafeUser { Id = Guid.NewGuid() };
-        if (role != Role.Owner) db.Users.Add(actual);
-        else { actual.PhoneNumber = alias == 2 ? "+989000000003" : "+989000000002"; actual.PhoneNumberConfirmed = true; }
+        var actual = role == Role.Owner ? await db.Users.SingleAsync(u => u.Id == anchor.OwnerId, ct) :
+            resumedMarketer is Guid id ? await db.Users.SingleAsync(u=>u.Id==id,ct) : new KafeUser { Id = Guid.NewGuid() };
+        if (resumedMarketer is not null &&
+            (actual.UserName is not {Length:49} existing || !existing.StartsWith("PREVIEW-MARKETER-",StringComparison.Ordinal) ||
+             !Guid.TryParseExact(existing[17..],"N",out _) ||
+             !await (from a in db.Set<ScopedRoleAssignment>().AsNoTracking()
+                join p in db.Set<RolePermission>().AsNoTracking() on a.RoleId equals p.RoleId
+                where a.UserId==actual.Id && a.CityId==anchor.CityId && a.BranchId==null && p.PermissionKey=="Branch.RegisterMarketer"
+                select a.Id).AnyAsync(ct)))
+            throw new InvalidOperationException("The selected resumption account is not a scoped demo marketer.");
+        if (role != Role.Owner && resumedMarketer is null) db.Users.Add(actual);
+        else if(role==Role.Owner) { actual.PhoneNumber = alias == 2 ? "+989000000003" : "+989000000002"; actual.PhoneNumberConfirmed = true; }
         var pwd = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         var secret = RandomNumberGenerator.GetBytes(32);
         var login = $"PREVIEW-{role.ToString().ToUpperInvariant()}-{Guid.NewGuid():N}";
@@ -936,7 +1108,7 @@ internal static class OrganizationSandboxPortal
         actual.SecurityStamp = Guid.NewGuid().ToString("N");
         actual.TwoFactorEnabled = true;
         actual.PasswordHash = hashes.HashPassword(actual, pwd);
-        if (role != Role.Owner)
+        if (role != Role.Owner && resumedMarketer is null)
         {
             async Task Grant(Guid? branchId, Guid? cityId, params string[] permissions)
             {

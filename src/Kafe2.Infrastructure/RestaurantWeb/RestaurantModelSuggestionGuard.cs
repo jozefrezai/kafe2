@@ -53,7 +53,7 @@ public sealed class RestaurantModelSuggestionGuard(KafeDbContext db, TimeProvide
             return Result(ModelSuggestionStatus.NoVerifiedOffer);
         var candidates=await (from o in db.Set<BranchOffer>().AsNoTracking()
             join b in db.Branches.AsNoTracking() on o.BranchId equals b.Id
-            where ids.Contains(o.Id) && b.CityId==request.CityId && b.BusinessReview==ReviewState.Accepted &&
+            where ids.Contains(o.Id) && b.CityId==request.CityId && !b.IsSuspended && b.BusinessReview==ReviewState.Accepted &&
               b.OwnerAcceptance==ReviewState.Accepted && b.MapReview==ReviewState.Accepted && b.Latitude!=null && b.Longitude!=null &&
               o.OwnerApproval==ReviewState.Accepted && o.ManagerApproval==ReviewState.Accepted && o.StoppedUtc==null &&
               o.DiscountBasisPoints>=1000 && o.DiscountBasisPoints<10000

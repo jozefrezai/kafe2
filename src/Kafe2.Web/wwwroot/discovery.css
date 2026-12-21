@@ -1,4 +1,4 @@
-@import url("/typography.css?v=blue-1");
+@import url("/typography.css?v=controls-1");
 :root{color-scheme:light dark;--paper:#fbf8ef;--ink:#172e29;--muted:#49615a;--green:#145b4e;--accent:#fbe2a9;--line:#c8d6ca;--card:#fffdf6;--sea:#b7dcd5;--land:#ede7ce;--road:#fffdf4}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--paper:#132722;--ink:#f4f4e3;--muted:#b3cbc2;--green:#236c5d;--accent:#edc87e;--line:#45675f;--card:#20372f;--sea:#24474d;--land:#3c5546;--road:#79806a}}
 :root[data-theme=dark]{--paper:#132722;--ink:#f4f4e3;--muted:#b3cbc2;--green:#236c5d;--accent:#edc87e;--line:#45675f;--card:#20372f;--sea:#24474d;--land:#3c5546;--road:#79806a}
@@ -284,3 +284,21 @@ input[type=checkbox],input[type=radio],input[type=range],progress{accent-color:v
 #receipt-bookings{display:inline-flex;align-items:center;gap:6px;margin:4px 0 0;background:var(--kafe-blue-deep);color:white}
 .booking-empty,.booking-hint{font-size:.76rem;color:var(--muted)}
 
+
+/* Keep the map search field and compact actions identifiable without outlining map pins. */
+.map-homepage #query{border:1px solid var(--kafe-control-border);border-radius:999px}
+.map-homepage #query:hover{border-color:var(--kafe-control-hover)}
+.map-homepage #query:focus{border-color:var(--kafe-control-focus)}
+.map-homepage :is(.search-submit,.map-rail button,.map-rail a){border:1px solid var(--kafe-control-button-border)}
+#my-orders .booking-tabs button:not([aria-selected=true]){border:1px solid var(--kafe-control-button-border)}
+ 
+.purchase-guide{margin:.65rem 0 1rem;border:1px solid #b9d1f6;border-radius:1rem;background:#f4f8ff;padding:.7rem .85rem;color:#173451}
+.purchase-guide>summary{cursor:pointer;font-weight:750;color:#0842a0}
+.purchase-guide p{font-size:.875rem;margin:.5rem 0}
+.purchase-guide p:empty,.purchase-guide ul:empty{display:none}
+.purchase-guide form{display:grid;gap:.45rem}
+.purchase-guide input{min-width:0;width:100%;box-sizing:border-box}
+.purchase-guide form button,.guide-option button{justify-self:start;margin:0}
+.purchase-guide ul{list-style:none;padding:0;display:grid;gap:.45rem;margin:.55rem 0 0}
+.guide-option{display:grid;gap:.25rem;padding:.55rem .7rem;border:1px solid #cadbf5;border-radius:.65rem;background:#fff;overflow-wrap:anywhere}
+.guide-option small{color:#264c75}

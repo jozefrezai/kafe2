@@ -68,7 +68,7 @@ public sealed record RestaurantTextEnvelope(RestaurantTextEnvelopeState State,st
 /// A valid envelope remains data only; the purpose-specific guard must check its contents.</summary>
 public static class RestaurantModelCommonEnvelope
 {
-    public static RestaurantTextEnvelope Read(int httpStatus,string? body,int reservedUnits)
+    public static RestaurantTextEnvelope Read(int httpStatus,string? body,int reservedUnits,int? outputLimit=null)
     {
         static RestaurantTextEnvelope Result(RestaurantTextEnvelopeState state)=>new(state);
         if(httpStatus is 408 or 429 || httpStatus>=500) return Result(RestaurantTextEnvelopeState.ProviderUnavailable);
@@ -86,15 +86,22 @@ public static class RestaurantModelCommonEnvelope
                 !usage.TryGetProperty("total_tokens",out var total)||total.ValueKind!=JsonValueKind.Number||
                 !total.TryGetInt32(out var units)||units<1||units>reservedUnits)
                 return Result(RestaurantTextEnvelopeState.Invalid);
+            var hasPrompt=usage.TryGetProperty("prompt_tokens",out var prompt);
+            var hasCompletion=usage.TryGetProperty("completion_tokens",out var completion);
+            if(hasPrompt!=hasCompletion ||
+               (hasPrompt && (prompt.ValueKind!=JsonValueKind.Number || !prompt.TryGetInt32(out var input) || input<1 ||
+                completion.ValueKind!=JsonValueKind.Number || !completion.TryGetInt32(out var output) || output<1 ||
+                (long)input+output!=units || output>outputLimit)))
+                return Result(RestaurantTextEnvelopeState.Invalid);
             var choice=choices[0];
             if(!Shape(choice)|| !choice.TryGetProperty("finish_reason",out var reason)||reason.ValueKind!=JsonValueKind.String||
                 reason.GetString()!="stop" || !choice.TryGetProperty("message",out var message)||!Shape(message)||
                 message.TryGetProperty("tool_calls",out _)||message.TryGetProperty("function_call",out _)||
-                !message.TryGetProperty("role",out var role)||role.ValueKind!=JsonValueKind.String||role.GetString()!="assistant"||
+                (message.TryGetProperty("refusal",out var refusal)&&refusal.ValueKind!=JsonValueKind.Null)|| !message.TryGetProperty("role",out var role)||role.ValueKind!=JsonValueKind.String||role.GetString()!="assistant"||
                 !message.TryGetProperty("content",out var content)||content.ValueKind!=JsonValueKind.String||
-                content.GetString() is not {Length:>=1 and <=2048} value||string.IsNullOrWhiteSpace(value))
+                content.GetString() is not {Length:>=1 and <=2048} value||!RestaurantModelRequestRehearsal.ValidText(value,8192))
                 return Result(RestaurantTextEnvelopeState.Invalid);
             return new(RestaurantTextEnvelopeState.Text,value,units);
-        }catch(JsonException){return Result(RestaurantTextEnvelopeState.Invalid);}
+        }catch(Exception ex) when(ex is JsonException or InvalidOperationException){return Result(RestaurantTextEnvelopeState.Invalid);}
     }
 }

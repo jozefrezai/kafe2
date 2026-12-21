@@ -65,8 +65,71 @@ async function build(mode){
  }
  const privateOrigin=await build("healthy");privateOrigin.api.useLocal();
  check(!privateOrigin.api.available(),"precise-origin handling can switch to local without starting a Google route");
- const discover=fs.readFileSync("src/Kafe2.Web/wwwroot/discovery.js","utf8");
- check(discover.indexOf("if(origin===start)window.KafeGoogleMap.useLocal()")<discover.indexOf("await window.KafeGoogleMap.route(start,offer)") &&
-       discover.indexOf("await window.KafeStreetMap.route(start,to)")>discover.indexOf("await window.KafeGoogleMap.route(start,offer)"),
-       "customer UI keeps precise location local, and retries the same route through local data");
+ // UI-13 §07: the public map falls back locally, directions open separately.
+ await publicDirections();
 })().catch(err=>{console.error(err.message);process.exitCode=1;});
+
+async function publicDirections(){
+ const path=require("node:path");
+ const {chromium}=require(process.env.KAFE2_PLAYWRIGHT_CORE||"playwright-core");
+ const root=path.resolve("src/Kafe2.Web/wwwroot");
+ const origin="http://127.0.0.1:5197";
+ const offers=[[28.9709,50.8364],[28.9626,50.835]].map(([latitude,longitude],i)=>({
+  branchId:"demo-"+i,offerId:"deal-"+i,branchName:"نمونه "+i,address:"بوشهر",
+  discountBasisPoints:1500,distanceKilometers:i+1,latitude,longitude,venueType:1
+ }));
+ const browser=await chromium.launch({channel:"chrome",headless:true,
+  args:["--disable-background-networking","--no-proxy-server","--host-resolver-rules=MAP * ~NOTFOUND"]});
+ try{
+  const context=await browser.newContext({serviceWorkers:"block"});
+  context.setDefaultTimeout(15000);
+  const destinations=[];
+  let blockedStyle=false;
+  await context.route("**/*",route=>{
+   const req=route.request(),u=new URL(req.url());
+   if(u.hostname==="tiles.openfreemap.org"){
+    blockedStyle=true;
+    return route.abort();
+   }
+   if(u.origin==="https://www.google.com" && req.isNavigationRequest()){
+    destinations.push({url:u.href,referrer:req.headers().referer});
+    return route.fulfill({contentType:"text/html",body:"<title>Offline destination</title>"});
+   }
+   if(u.origin!==origin||req.method()!=="GET")return route.abort();
+   if(u.pathname==="/api/discovery")return route.fulfill({json:{preview:false,offers}});
+   const file=path.resolve(root,u.pathname==="/"?"index.html":u.pathname.slice(1));
+   if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())
+    return route.fulfill({status:404,body:""});
+   return route.fulfill({path:file});
+  });
+  const page=await context.newPage();
+  await page.goto(origin+"/");
+  await page.waitForFunction(()=>document.querySelector("#map.osm-ready") &&
+   !document.querySelector("#openfreemap").childElementCount &&
+   document.querySelectorAll(".result button").length===2);
+  check(blockedStyle && await page.locator("#map").isVisible(),"OpenFreeMap outage leaves the local map visible");
+  a.equal(await page.locator("script[src*=google]").count(),0);
+  for(const [i,coords] of ["28.9709,50.8364","28.9626,50.835"].entries()){
+   if(i===0)await page.locator(".result button").first().click();
+   else await page.locator(".pin").nth(1).press("Enter");
+   const link=page.locator("#route a.directions-link");
+   a.equal(await link.getAttribute("target"),"_blank");
+   const rel=(await link.getAttribute("rel")).split(/\s+/);
+   a.ok(rel.includes("noopener")&&rel.includes("noreferrer"));
+   a.equal(destinations.length,i);
+   const [tab]=await Promise.all([context.waitForEvent("page"),link.click()]);
+   await tab.waitForLoadState();
+   const expected=new URL("https://www.google.com/maps/dir/");
+   expected.searchParams.set("api","1");
+   expected.searchParams.set("destination",coords);
+   a.deepEqual(destinations[i],{url:expected.href,referrer:undefined});
+   a.equal(tab.url(),expected.href);
+   a.equal(await tab.evaluate(()=>window.opener===null),true);
+   a.equal(page.url(),origin+"/");
+   await tab.close();
+   await page.locator("#branch-back").click();
+   check(await page.locator("#route").isHidden(),"Separate tab for selected destination "+coords+" without user origin or stale directions");
+  }
+  a.equal(destinations.length,2);
+ }finally{await browser.close();}
+}

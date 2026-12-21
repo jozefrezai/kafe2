@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ویرایش پلان سالن | کافه‌یاب</title>
+<link rel="stylesheet" href="/restaurant-plan-editor.css">
+<script type="module" src="/restaurant-plan-editor.js"></script>
+</head>
+<body>
+<main>
+<header><span>پنل رستوران / پلان سالن</span><h1>چیدمان میزهای سالن</h1>
+<p>میزهای موجود را به پلان اضافه کنید، جای آن‌ها را تنظیم کنید و چیدمان را ببینید.</p>
+<p class="notice" id="notice">این صفحه به حساب یا پایگاه داده وصل نیست. تغییرات با بستن صفحه از بین می‌روند.</p></header>
+<div class="studio">
+<section class="card plan" aria-labelledby="plan-label">
+<div class="top"><h2 id="plan-label">پلان سالن</h2><div class="toolbar" aria-label="بزرگ‌نمایی پلان">
+<button id="zoom-in" type="button" aria-label="بزرگ‌نمایی">+</button>
+<button id="zoom-out" type="button" aria-label="کوچک‌نمایی">−</button>
+<button id="zoom-reset" type="button">اندازهٔ اصلی</button>
+</div></div>
+<div class="canvas" id="canvas">
+<svg id="map" role="img" aria-labelledby="svg-label svg-description" viewBox="0 0 6400 4200">
+<title id="svg-label">پلان چیدمان میز</title>
+<desc id="svg-description">برای انتخاب و حرکت میز بدون ماوس، از فهرست و دکمه‌های زیر استفاده کنید.</desc>
+<defs><pattern id="grid" width="400" height="400" patternUnits="userSpaceOnUse"><path d="M 400 0 L 0 0 0 400"/></pattern></defs>
+<rect class="floor" width="6400" height="4200"/><rect class="grid" width="6400" height="4200"/>
+<g id="tables"></g></svg></div>
+<p class="help">میز را روی پلان بکشید یا پس از انتخاب، با دکمه‌های جهت آن را جابه‌جا کنید.</p>
+</section>
+<section class="card controls" aria-labelledby="controls-label">
+<h2 id="controls-label">میزهای سالن</h2>
+<div id="draft-actions" hidden>
+<label for="floor-choice">طبقهٔ سالن</label>
+<div class="toolbar"><select id="floor-choice"></select><button id="save-draft" class="primary" type="button" disabled>ذخیرهٔ پیش‌نویس</button><button id="reload-draft" type="button">بازخوانی پیش‌نویس</button></div>
+</div>
+<section id="plan-history" hidden aria-labelledby="history-label">
+<h3 id="history-label">نسخه‌های چیدمان</h3>
+<p id="published-plan"></p>
+<label for="history-choice">نسخه برای پیش‌نمایش</label>
+<div class="toolbar"><select id="history-choice"></select><button id="open-preview" type="button">پیش‌نمایش نسخه</button>
+<button id="close-preview" type="button" hidden>بازگشت به ویرایش</button></div>
+<p id="preview-label" hidden></p>
+<button id="apply-version" type="button" class="primary" hidden></button>
+<dialog id="publication-dialog" aria-labelledby="publication-title">
+<form method="dialog">
+<h3 id="publication-title">تأیید تغییر چیدمان فعال</h3>
+<p id="publication-question"></p>
+<div class="toolbar"><button type="submit" value="cancel" autofocus>انصراف</button>
+<button type="submit" value="apply" class="primary">تأیید تغییر</button></div>
+</form>
+</dialog>
+</section>
+<form id="add-form"><label for="inventory">افزودن از میزهای موجود</label>
+<div class="toolbar"><select id="inventory" required></select><button id="add" class="primary">افزودن</button></div></form>
+<ul id="seat-list" aria-label="میزهای روی پلان"></ul>
+<fieldset id="position" disabled><legend>تنظیم میز انتخاب‌شده</legend>
+<output id="seat-details"></output>
+<div class="toolbar directions" aria-label="جابه‌جایی میز">
+<button type="button" data-shift="0,-1" aria-label="حرکت به بالا">↑</button>
+<button type="button" data-shift="1,0" aria-label="حرکت به راست">→</button>
+<button type="button" data-shift="0,1" aria-label="حرکت به پایین">↓</button>
+<button type="button" data-shift="-1,0" aria-label="حرکت به چپ">←</button>
+</div>
+<div class="toolbar"><button type="button" id="rotate">چرخش ۱۵ درجه</button><button type="button" id="remove" class="remove">برداشتن از پلان</button></div>
+</fieldset>
+<p id="status" role="status" aria-live="polite"></p>
+</section>
+</div>
+</main></body></html>

@@ -13,6 +13,7 @@ public readonly record struct InvoiceIssueResult(InvoiceIssueOutcome Outcome, Gu
 /// <summary>Creates a new immutable invoice version and durable operational work under the purchase lock.</summary>
 public sealed class InvoiceIssueWriter(KafeDbContext db, TimeProvider clock)
 {
+    public const string ResolvePermission = "Invoices.Resolve";
     public async Task<InvoiceIssueResult> IssueAsync(Guid authenticatedActor, Guid purchaseId, Guid requestKey,
         long consumedRial, bool managerCorrection, InvoiceDeadlines policy, CancellationToken ct = default)
     {
@@ -30,7 +31,7 @@ public sealed class InvoiceIssueWriter(KafeDbContext db, TimeProvider clock)
         var access = new BranchAccessReader(db);
         if (managerCorrection)
         {
-            if (!await access.HasScopedPermissionAsync(authenticatedActor, purchase.BranchId, "Invoices.Resolve", ct))
+            if (!await access.HasScopedPermissionAsync(authenticatedActor, purchase.BranchId, ResolvePermission, ct))
                 return new(InvoiceIssueOutcome.Forbidden);
         }
         else if (!await access.CanOwnerReadAsync(authenticatedActor, purchase.BranchId, ct) &&

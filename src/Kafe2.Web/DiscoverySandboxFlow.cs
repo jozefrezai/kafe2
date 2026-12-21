@@ -16,11 +16,13 @@ internal static class DiscoverySandboxFlow
     private static string? FixtureMobile(int? alias) => (alias ?? 1) switch { 1 => DemoMobile, 2 => OtherDemoMobile, _ => null };
     private const string SessionCookie = "kafe2-preview-session";
 
-    internal static void Map(WebApplication app)
+    internal static void Map(WebApplication app,bool integratedPrivate=false)
     {
         var visitHasher = new VisitCredentialHasher(RandomNumberGenerator.GetBytes(32));
         OrganizationSandboxPortal.Map(app, visitHasher);
         GrowthSandboxUi.MapPreviewAssets(app);
+        // A dedicated staff process cannot create customer sessions through the preview routes.
+        if (Kafe2.Web.LocalMarketerGate.AnyRestriction(Environment.GetEnvironmentVariable)) return;
         var cookie = SessionCookie + "-" + RandomNumberGenerator.GetHexString(12);
         var sender = new CodeInbox();
         var authClock = TimeProvider.System;
@@ -30,6 +32,10 @@ internal static class DiscoverySandboxFlow
         var transferKey = RandomNumberGenerator.GetBytes(32);
         CustomerSessions Sessions(KafeDbContext db) => new(db, authClock, new CustomerOtpCodes(db, authClock, sender, otpKey), identityKey);
         Task<CustomerSessionPrincipal?> Principal(KafeDbContext db, HttpContext http, CancellationToken ct) => Sessions(db).AuthenticateAsync(http.Request.Cookies[cookie], ct);
+        if(integratedPrivate)
+            Kafe2.Web.Api.RestaurantPrivateV1.MapPreview(app,enableOwnerModelSettings:true, useExistingCatalog:true,
+                webSession:(http,db)=>http.Request.Cookies[cookie],
+                webSessions:Sessions);
         var group = app.MapGroup("/api/discovery/preview");
         group.AddEndpointFilter(async (execution, next) =>
         {
@@ -148,7 +154,7 @@ internal static class DiscoverySandboxFlow
             http.Response.Cookies.Append(cookie, outcome.BearerToken, new CookieOptions
             {
                 HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = false,
-                Path = "/api/discovery/preview", MaxAge = TimeSpan.FromMinutes(90)
+                Path = integratedPrivate ? "/api" : "/api/discovery/preview", MaxAge = TimeSpan.FromMinutes(90)
             });
             return Results.Ok(new { signedIn = true });
         });
@@ -157,7 +163,7 @@ internal static class DiscoverySandboxFlow
         group.MapPost("/logout", async (KafeDbContext db, HttpContext http, CancellationToken ct) =>
         {
             await Sessions(db).RevokeAsync(http.Request.Cookies[cookie], ct);
-            http.Response.Cookies.Delete(cookie, new CookieOptions { Path = "/api/discovery/preview" });
+            http.Response.Cookies.Delete(cookie, new CookieOptions { Path = integratedPrivate ? "/api" : "/api/discovery/preview" });
             return Results.Ok(new { signedIn = false });
         });
         group.MapGet("/profile", async (KafeDbContext db, HttpContext http, CancellationToken ct) =>
@@ -206,7 +212,7 @@ internal static class DiscoverySandboxFlow
                      AND UserId={principal.CustomerId} AND RevokedUtc IS NULL
                 """,ct);
             if (changed != 1) return Results.NotFound();
-            if (current == form.SessionId) http.Response.Cookies.Delete(cookie, new CookieOptions { Path = "/api/discovery/preview" });
+            if (current == form.SessionId) http.Response.Cookies.Delete(cookie, new CookieOptions { Path = integratedPrivate ? "/api" : "/api/discovery/preview" });
             return Results.Ok(new { signedIn = current != form.SessionId });
         });
         group.MapGet("/customer", async (KafeDbContext db, HttpContext http, CancellationToken ct) =>
@@ -485,6 +491,10 @@ internal static class DiscoverySandboxFlow
         {
             var principal = await Principal(db, http, ct);
             if (principal is null) return Results.Unauthorized();
+            if (form.Coupon is not null)
+                return Results.Conflict(new { code = "coupon_unsupported", message = "این مسیر خرید از کوپن پشتیبانی نمی‌کند؛ هیچ رزروی نگه داشته نشد." });
+            if (form.ExpectedRial is <= 0)
+                return Results.BadRequest(new { code = "invalid_expected_price", message = "مبلغ مورد انتظار خرید معتبر نیست." });
             if (form.Party is < 1 or > 4 || form.RequestId == Guid.Empty || form.BranchId == Guid.Empty ||
                 form.OfferId == Guid.Empty || form.VariantId == Guid.Empty || form.WalletRial is < 0 or > 100_000_000)
                 return Results.BadRequest(new { message = "انتخاب رزرو معتبر نیست." });
@@ -494,7 +504,12 @@ internal static class DiscoverySandboxFlow
             var input = new CheckoutStartRequest(form.RequestId, form.BranchId, form.OfferId, null, form.StartsUtc.ToUniversalTime(),
                 form.Party, kind, kind == PurchaseKind.PrepaidCredit ? 3_000_000 : 0,
                 form.VariantId is { } variant ? [new CheckoutItem(variant, 1)] : null, form.WalletRial ?? 0);
-            var start = await new CheckoutStarter(checkout, purchaseClock).StartAsync(principal.CustomerId, input, ct);
+            var starter = new CheckoutStarter(checkout, purchaseClock);
+            var start = form.ExpectedRial is long expected
+                ? await starter.StartWithExpectedTotalAsync(principal.CustomerId, input, expected, ct)
+                : await starter.StartAsync(principal.CustomerId, input, ct);
+            if (start.Outcome == CheckoutStartOutcome.ReviewedPriceChanged)
+                return Results.Conflict(new { code = "price_changed", message = "مبلغ خرید تغییر کرده است؛ پیش از ادامه دوباره قیمت را بررسی کنید." });
             if (start.PaymentId is null || start.BookingId is null)
                 return Results.Conflict(new { message = "ظرفیت یا شرایط عوض شد؛ ساعت دیگری را انتخاب کنید.", status = start.Outcome.ToString() });
             Guid? attemptId = null;
@@ -585,7 +600,8 @@ internal static class DiscoverySandboxFlow
     private static string TokenDigest(string token) => Convert.ToHexString(SHA256.HashData(Convert.FromHexString(token)));
     private sealed record TransferRequest(Guid BookingId, int Account);
     private sealed record TransferAcceptance(Guid TransferId);
-    private sealed record Start(Guid RequestId, Guid BranchId, Guid OfferId, DateTimeOffset StartsUtc, int Party, Guid? VariantId, long? WalletRial);
+    private sealed record Start(Guid RequestId, Guid BranchId, Guid OfferId, DateTimeOffset StartsUtc, int Party, Guid? VariantId,
+        long? WalletRial, string? Coupon = null, long? ExpectedRial = null);
     private sealed record WalletReceipt(Guid PaymentId);
     private sealed record IncreaseRequest(Guid PurchaseId, Guid RequestId, long NominalRial);
     private sealed record IncreaseReceipt(Guid PaymentId, Guid AttemptId);

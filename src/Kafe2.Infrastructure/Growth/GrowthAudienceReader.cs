@@ -25,7 +25,7 @@ public sealed class GrowthAudienceReader(KafeGrowthDbContext db)
                    CASE WHEN EXISTS(SELECT 1 FROM dbo.FavoriteBranches f WHERE f.CustomerId={authenticatedCustomer} AND f.BranchId=b.Id)
                         THEN 1 ELSE 0 END AS Favorite
             FROM dbo.Branches b LEFT JOIN v2.BranchGeoProfiles p ON p.BranchId=b.Id AND p.CityId=b.CityId
-            WHERE b.Id={publicBranch} AND b.BusinessReview=1 AND b.OwnerAcceptance=1 AND b.MapReview=1
+            WHERE b.Id={publicBranch} AND b.IsSuspended=0 AND b.BusinessReview=1 AND b.OwnerAcceptance=1 AND b.MapReview=1
                   AND b.Latitude IS NOT NULL AND b.Longitude IS NOT NULL
             """).SingleOrDefaultAsync(ct);
         if(branch is null)return GrowthAudienceMatch.None;

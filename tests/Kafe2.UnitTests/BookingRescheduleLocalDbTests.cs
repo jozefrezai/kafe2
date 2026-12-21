@@ -629,12 +629,40 @@ public sealed class BookingRescheduleLocalDbTests
         check.AddRange(manager, role, new Permission { Key = permission }, new RolePermission { RoleId = role.Id, PermissionKey = permission },
             new ScopedRoleAssignment { Id = Guid.NewGuid(), BranchId = noShow.Bundle.Branch, RoleId = role.Id, UserId = manager.Id });
         await check.SaveChangesAsync();
+        var differentJournal = await check.Set<LedgerDocument>().AsNoTracking()
+            .SingleAsync(d => d.PurchaseId == noShow.Bundle.Purchase && d.EventKey.StartsWith("checkout:initial:"));
+        async Task PointTermsAt(Guid document) => Assert.Equal(1, await check.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE dbo.NoShowTerms SET DocumentId={document} WHERE PurchaseId={noShow.Bundle.Purchase}"));
+        await PointTermsAt(differentJournal.Id);
+        await using (var inconsistent = Phase02SqlFixture.Context())
+        {
+            var refusal = await new NoShowRefundWriter(inconsistent, due)
+                .RequestAsync(noShow.Bundle.Customer, noShow.Bundle.Booking, "Synthetic request");
+            Assert.Equal(NoShowRefundOutcome.Ineligible, refusal.Outcome);
+            Assert.Null(refusal.CaseId);
+            Assert.False(await inconsistent.Set<PurchaseCase>().AnyAsync(c => c.PurchaseId == noShow.Bundle.Purchase &&
+                c.Kind == CaseKind.NoShowRefund));
+        }
+        await PointTermsAt(absent.Id);
         await using var asked = Phase02SqlFixture.Context();
         var claim = await new NoShowRefundWriter(asked, due).RequestAsync(noShow.Bundle.Customer, noShow.Bundle.Booking, "Synthetic request");
         Assert.Equal(NoShowRefundOutcome.Requested, claim.Outcome);
         await using var venue = Phase02SqlFixture.Context();
         Assert.Equal(NoShowRefundOutcome.Forbidden, (await new NoShowRefundWriter(venue, due).DecideAsync(noShow.Bundle.Owner,
             claim.CaseId!.Value, true)).Outcome);
+        await PointTermsAt(differentJournal.Id);
+        foreach (var approve in new[] { true, false })
+        {
+            await using var inconsistent = Phase02SqlFixture.Context();
+            var refusal = await new NoShowRefundWriter(inconsistent, due).DecideAsync(manager.Id, claim.CaseId!.Value, approve);
+            Assert.Equal(NoShowRefundOutcome.Ineligible, refusal.Outcome);
+            Assert.Equal(0, refusal.WalletRial);
+            Assert.Equal(ReviewState.Pending, (await inconsistent.Set<PurchaseCase>().AsNoTracking()
+                .SingleAsync(c => c.Id == claim.CaseId.Value)).State);
+            Assert.False(await inconsistent.Set<LedgerDocument>().AnyAsync(d =>
+                d.PurchaseId == noShow.Bundle.Purchase && d.AdjustsDocumentId != null));
+        }
+        await PointTermsAt(absent.Id);
         await using var m1 = Phase02SqlFixture.Context();
         await using var m2 = Phase02SqlFixture.Context();
         var managers = await Task.WhenAll(new NoShowRefundWriter(m1, due).DecideAsync(manager.Id, claim.CaseId!.Value, true),

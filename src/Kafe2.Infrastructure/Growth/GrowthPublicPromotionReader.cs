@@ -23,7 +23,7 @@ public sealed class GrowthPublicPromotionReader(KafeGrowthDbContext db,TimeProvi
             SELECT TOP(80) b.Id AS BranchId,b.Name
             FROM dbo.Branches b JOIN v2.FestivalMemberships m ON m.BranchId=b.Id
             WHERE m.FestivalId={campaign.Id} AND m.Status={(int)FestivalJoinState.Approved}
-             AND b.CityId={campaign.CityId} AND b.OwnerAcceptance=1 AND b.BusinessReview=1 AND b.MapReview=1
+             AND b.CityId={campaign.CityId} AND b.OwnerAcceptance=1 AND b.IsSuspended=0 AND b.BusinessReview=1 AND b.MapReview=1
             ORDER BY b.Name,b.Id
             """).ToListAsync(ct);
         return new(campaign.Slug,campaign.StartsUtc,campaign.EndsUtc,campaign.MinimumOrderRial,list);

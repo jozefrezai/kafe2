@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ورود {{role}} | کافه‌یاب</title>
+<link rel="stylesheet" href="/discovery.css"><link rel="stylesheet" href="/ops-panels.css">
+<script defer src="/ui13-neighborhood-map.js"></script><script defer src="/ui13-manager-marketer-assignments.js"></script><script defer src="/ui13-organization.js"></script><script defer src="/ui13-manager-report-layout.js"></script><script type="module" src="/ui13-brand.js"></script></head>
+<body class="ops-page" data-role="{{roleKey}}">
+<main class="ops"><section class="role-signin" aria-labelledby="portal-title">
+<div class="role-story"><img width="56" height="56" src="/cafe-icon.svg" alt="">
+<p>کافه‌یاب · بوشهر</p><h2>حساب همکاران کافه‌یاب</h2><p>برای ورود از حساب و برنامهٔ احراز هویت خود استفاده کنید.</p></div>
+<div class="role-auth"><h1 id="portal-title">ورود {{role}}</h1>
+<form id="portal-form" method="post">
+<label for="portal-login">نام کاربری</label><input id="portal-login" name="login" maxlength="256" dir="ltr" autocomplete="username" required>
+<label for="portal-password">رمز عبور</label><div class="role-secret"><input id="portal-password" name="password" maxlength="256" type="password" dir="ltr" autocomplete="current-password" required>
+<button id="portal-reveal" class="secondary" type="button" aria-controls="portal-password" aria-pressed="false">نمایش رمز</button></div>
+<label for="portal-code">کد برنامهٔ احراز هویت</label><input id="portal-code" name="code" maxlength="6" minlength="6" dir="ltr" inputmode="numeric" autocomplete="one-time-code" required>
+<label><input name="rememberBrowser" type="checkbox">این مرورگر را به خاطر بسپار (حداکثر تا پایان نشست)</label>
+<button id="portal-submit" type="submit">ورود</button></form>
+<details id="portal-recovery">
+<summary>رمز عبور را فراموش کرده‌اید؟</summary>
+<p>برای انتخاب رمز تازه، کد بازیابیِ از قبل دریافت‌شده و کد برنامهٔ احراز هویت را وارد کنید. اگر هر دو در دسترس نیستند، از پشتیبانی رسمی کمک بگیرید.</p>
+<form id="portal-recovery-form" method="post">
+<label for="recovery-login">نام کاربری</label><input id="recovery-login" maxlength="256" dir="ltr" autocomplete="username" required>
+<label for="recovery-backup">کد بازیابی حساب</label><input id="recovery-backup" minlength="64" maxlength="64" type="password" dir="ltr" autocomplete="off" required>
+<label for="recovery-otp">کد برنامهٔ احراز هویت</label><input id="recovery-otp" minlength="6" maxlength="6" dir="ltr" inputmode="numeric" autocomplete="one-time-code" required>
+<label for="recovery-password">رمز جدید (حداقل ۱۴ نویسه)</label><input id="recovery-password" minlength="14" maxlength="128" type="password" dir="ltr" autocomplete="new-password" required>
+<button id="recovery-submit" type="submit">ثبت رمز جدید</button>
+</form></details>
+<section id="portal-account" hidden aria-labelledby="portal-account-title">
+<h2 id="portal-account-title" tabindex="-1">نشست‌های فعال</h2><p>آخرین ورود موفق: <time id="portal-last-login"></time></p><ul id="portal-sessions"></ul>
+<nav id="portal-alternate-roles" hidden aria-labelledby="portal-alternate-title">
+<h3 id="portal-alternate-title">ورود به نقش دیگر</h3>
+<p>برای ورود به نقش دیگر، دوباره رمز و کد ورود را وارد کنید.</p>
+<ul id="portal-role-links"></ul>
+</nav>
+<section id="portal-branches" hidden aria-labelledby="portal-branches-title">
+<h3 id="portal-branches-title">شعبه‌های من</h3>
+<ul id="portal-branch-links"></ul>
+<p id="portal-branch-info" role="status"></p>
+</section>
+<nav id="manager-gateway-nav" hidden aria-label="پیکربندی درگاه پرداخت">
+<button id="manager-gateway-toggle" class="secondary" type="button" aria-controls="manager-gateway-list" aria-expanded="false">پیکربندی درگاه پرداخت</button>
+<p id="manager-gateway-status" role="status"></p>
+<ul id="manager-gateway-list"></ul>
+</nav>
+<nav id="manager-assignments-nav" hidden aria-label="واگذاری شعبه به بازاریاب">
+<button id="manager-assignments-toggle" class="secondary" type="button" aria-controls="manager-assignments-list" aria-expanded="false">واگذاری‌های بازاریاب</button>
+<p id="manager-assignments-status" role="status"></p>
+<form id="manager-assignments-filter" hidden>
+<label for="manager-assignments-branch">ابتدای نام شعبه</label>
+<input id="manager-assignments-branch" type="search" maxlength="80" autocomplete="off">
+<button class="secondary" type="submit">جست‌وجو</button>
+</form>
+<ul id="manager-assignments-list"></ul>
+<form id="manager-delegation-form" hidden>
+<label for="manager-delegation-branch">شعبهٔ واگذاری</label><select id="manager-delegation-branch" required></select>
+<label for="manager-delegation-user">نام کاربری بازاریاب موجود</label><input id="manager-delegation-user" required maxlength="256" autocomplete="off" spellcheck="false">
+<label for="manager-delegation-permission">دسترسی</label>
+<select id="manager-delegation-permission"><option value="Offers.Draft">پیش‌نویس تخفیف</option><option value="Commission.Configure">تنظیم پورسانت</option></select>
+<label for="manager-delegation-action">عملیات</label>
+<select id="manager-delegation-action" required><option value="">انتخاب کنید</option><option value="grant">ثبت واگذاری</option><option value="revoke">لغو واگذاری این پنل</option></select>
+<label><input id="manager-delegation-confirm" type="checkbox" required> همین تغییر برای این شعبه و حساب ثبت شود.</label>
+<button class="secondary" type="submit">ثبت تغییر</button>
+</form>
+<p id="manager-delegation-status" role="status"></p>
+</nav>
+<nav id="manager-region-nav" hidden aria-label="شهرهای مجاز">
+<button id="manager-region-toggle" class="secondary" type="button" aria-controls="manager-region-panel" aria-expanded="false">مدیریت شهرها</button>
+<p id="manager-region-status" role="status"></p>
+<div id="manager-region-panel" hidden>
+<ul id="manager-region-list"></ul>
+<form id="manager-region-create" hidden>
+<label for="manager-region-city">نام شهر جدید</label>
+<input id="manager-region-city" maxlength="100" required>
+<button id="manager-region-save" class="secondary" type="submit">ثبت شهر</button>
+</form>
+<p id="manager-region-create-status" role="status"></p>
+<form id="manager-region-rename" hidden>
+<label for="manager-region-existing">شهر برای ویرایش</label>
+<select id="manager-region-existing" required></select>
+<label for="manager-region-name">نام تازهٔ شهر</label>
+<input id="manager-region-name" maxlength="100" required>
+<button id="manager-region-update" class="secondary" type="submit">ذخیرهٔ نام شهر</button>
+</form>
+<p id="manager-region-rename-status" role="status"></p>
+<section id="manager-neighborhoods" hidden aria-labelledby="manager-neighborhood-label">
+<label id="manager-neighborhood-label" for="manager-neighborhood-city">محله‌های شهر</label>
+<select id="manager-neighborhood-city"></select>
+<p id="manager-neighborhood-status" role="status" tabindex="-1"></p>
+<ul id="manager-neighborhood-list"></ul>
+<div id="manager-neighborhood-pages" hidden>
+<button id="manager-neighborhood-prev" type="button" class="secondary" aria-controls="manager-neighborhood-list">صفحهٔ قبل</button>
+<button id="manager-neighborhood-next" type="button" class="secondary" aria-controls="manager-neighborhood-list">صفحهٔ بعد</button>
+</div>
+<p id="manager-neighborhood-map-hint" hidden>برای این شهر نقشهٔ محلی موجود نیست. عرض و طول جغرافیایی را از منبع معتبر وارد کنید؛ برنامه مرز شهر را بررسی نمی‌کند.</p>
+<form id="manager-neighborhood-create" hidden>
+<label for="manager-neighborhood-name">نام محلهٔ جدید</label>
+<input id="manager-neighborhood-name" minlength="2" maxlength="100" required>
+<label for="manager-neighborhood-slug">نامک محله، با حروف کوچک انگلیسی</label>
+<input id="manager-neighborhood-slug" dir="ltr" minlength="3" maxlength="63" pattern="[a-z0-9][a-z0-9\-]{1,61}[a-z0-9]" required>
+<button id="manager-neighborhood-pick" class="secondary" type="button">انتخاب نقطه روی نقشه</button>
+<fieldset id="manager-neighborhood-manual" hidden disabled>
+<legend>مختصات دستی محله</legend>
+<label for="manager-neighborhood-lat">عرض جغرافیایی (۹۰− تا ۹۰)</label>
+<input id="manager-neighborhood-lat" dir="ltr" inputmode="decimal" maxlength="12" required autocomplete="off">
+<label for="manager-neighborhood-lon">طول جغرافیایی (۱۸۰− تا ۱۸۰)</label>
+<input id="manager-neighborhood-lon" dir="ltr" inputmode="decimal" maxlength="12" required autocomplete="off">
+</fieldset>
+<p id="manager-neighborhood-point" role="status"></p>
+<button id="manager-neighborhood-save" type="submit" disabled>ثبت محله</button>
+</form>
+<p id="manager-neighborhood-write-status" role="status"></p>
+<dialog id="manager-neighborhood-dialog" aria-labelledby="manager-neighborhood-dialog-title">
+<h3 id="manager-neighborhood-dialog-title">انتخاب نقطهٔ محله در بوشهر</h3>
+<p>روی نقشه کلیک کنید یا با کلیدهای جهت‌دار نقطه را جابه‌جا کنید. نقطه، مرز رسمی محله را مشخص نمی‌کند.</p>
+<div id="manager-neighborhood-map"></div>
+<p class="neighborhood-map-attribution"><a target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/copyright" lang="en" dir="ltr">© OpenStreetMap</a></p>
+<p id="manager-neighborhood-preview" role="status"></p>
+<button id="manager-neighborhood-apply" type="button" disabled>تأیید نقطه</button>
+<button id="manager-neighborhood-cancel" class="secondary" type="button">انصراف</button>
+</dialog>
+</section>
+</div>
+</nav>
+<nav id="manager-report-nav" hidden aria-label="کارهای مدیر">
+<button id="manager-report-open" class="secondary" type="button" aria-controls="manager-report-panel" aria-expanded="false">گزارش‌ها</button></nav>
+<section id="manager-report-panel" hidden aria-labelledby="manager-report-title">
+<h3 id="manager-report-title" tabindex="-1">گزارش رزرو شعبه‌ها</h3>
+<p>زمان به وقت بوشهر؛ حداکثر ۳۱ روز.</p>
+<p id="manager-report-date-hint">تاریخ‌ها شمسی‌اند. به ترتیب سال/ماه/روز وارد کنید؛ ممیز را می‌توانید حذف کنید، اگر ماه و روز را دو رقمی بنویسید. نمونه: <bdi dir="ltr">۱۴۰۵/۰۹/۲۸</bdi>.</p>
+<form id="manager-report-filter" novalidate>
+<label for="manager-report-from">از تاریخ شمسی</label><input id="manager-report-from" type="text" inputmode="numeric" dir="ltr" maxlength="10" aria-describedby="manager-report-date-hint" required>
+<label for="manager-report-through">تا تاریخ شمسی (با احتساب این روز)</label><input id="manager-report-through" type="text" inputmode="numeric" dir="ltr" maxlength="10" aria-describedby="manager-report-date-hint" required>
+<label for="manager-report-branch">شعبه (پس از نمایش گزارش اول)</label><select id="manager-report-branch" disabled><option value="">همهٔ شعبه‌های مجاز</option></select>
+<button id="manager-report-apply" type="submit">نمایش گزارش</button>
+<button id="manager-finance-day-back" type="button" hidden>بازگشت به بازهٔ قبلی گزارش</button>
+</form>
+<p id="manager-report-status" role="status"></p>
+<p class="manager-export-actions"><a id="manager-report-xlsx" hidden>دانلود اکسل وضعیت رزرو</a>
+<a id="manager-report-print" hidden target="_blank" rel="noopener noreferrer">چاپ یا ذخیرهٔ پی‌دی‌اف وضعیت رزرو (زبانهٔ جدید)</a></p>
+<p id="manager-report-comparison" hidden>نوارها تعداد رزروهای شعبه‌های نمایش‌داده‌شده را در همین بازه مقایسه می‌کنند. پرترین نوار یعنی بیشترین تعداد رزرو در فهرست، نه ظرفیت کامل شعبه. برای دیدن گزارش یک شعبه در همین بازه، نوار آن را انتخاب کنید.</p>
+<ul id="manager-report-rows" aria-label="نتیجه بر اساس شعبه"></ul>
+<details id="manager-report-layout" hidden>
+<summary>چیدمان گزارش‌ها</summary>
+<p>تغییرات را برای حساب خود ذخیره کنید. بازنشانی موقت فقط روی همین صفحه اثر دارد. بازنشانی حساب نیاز به تأیید دارد.</p>
+<button type="button" id="manager-report-layout-save" disabled>ذخیره در حساب من</button>
+<ol id="manager-report-layout-options"></ol>
+<button id="manager-report-layout-reset" type="button" class="secondary">بازنشانی چیدمان</button>
+<p id="manager-report-layout-status" role="status"></p>
+</details>
+<div id="manager-report-widgets">
+<section id="manager-report-activity" hidden aria-labelledby="manager-report-activity-title">
+<h4 id="manager-report-activity-title">آخرین فعالیت‌های ثبت‌شدهٔ شعبه‌ها</h4>
+<p id="manager-report-activity-status" role="status"></p>
+<ol id="manager-report-activity-rows" aria-label="فعالیت‌های اخیر شعبه‌ها"></ol>
+</section>
+<section id="manager-report-marketers" hidden aria-labelledby="manager-report-marketers-title">
+<h4 id="manager-report-marketers-title">مقایسهٔ بازاریاب‌ها در کافه‌های مجاز</h4>
+<p id="manager-report-marketers-note">معرفی‌ها بر اساس تاریخ ثبت شعبه در بازهٔ انتخابی هستند؛ واگذاری‌ها وضعیت فعلی دسترسی‌اند و به بازهٔ تاریخ وابسته نیستند. یک شعبه ممکن است در هر دو شمارش بیاید. شماره‌ها فقط رتبه در همین فهرست‌اند، نه شناسهٔ بازاریاب.</p>
+<p id="manager-report-marketers-status" role="status"></p>
+<ol id="manager-report-marketers-rows" aria-label="شمار شعبه‌ها بر اساس بازاریاب"></ol>
+</section>
+<section id="manager-report-growth" hidden aria-labelledby="manager-report-growth-title">
+<h4 id="manager-report-growth-title">حساب‌های مشتری جدید ثبت‌شده در کل سامانه</h4>
+<p>فقط حساب‌های ثبت‌شده از زمان فعال شدن ثبت رویداد شمرده می‌شوند. کامل بودن سوابق تاریخی معلوم نیست؛ روزهای بدون رویداد به معنی ثبت‌نام صفر نیستند. این گزارش به شهر یا شعبه منتسب نیست.</p>
+<p id="manager-report-growth-status" role="status"></p>
+<p class="manager-export-actions"><a id="manager-report-growth-xlsx" hidden>دانلود اکسل ثبت حساب مشتری</a>
+<a id="manager-report-growth-print" hidden target="_blank" rel="noopener noreferrer">چاپ یا ذخیرهٔ پی‌دی‌اف ثبت حساب مشتری (زبانهٔ جدید)</a></p>
+<ol id="manager-report-growth-rows" aria-label="ثبت حساب مشتری بر اساس روز بوشهر"></ol>
+</section>
+<section id="manager-report-finance" hidden aria-labelledby="manager-report-finance-title">
+<h4 id="manager-report-finance-title">درآمد خالص ثبت‌شدهٔ کافه‌یاب</h4>
+<strong id="manager-report-finance-value"></strong>
+<p class="manager-export-actions"><a id="manager-report-finance-xlsx" hidden>دانلود اکسل درآمد ثبت‌شده</a>
+<a id="manager-report-finance-print" hidden target="_blank" rel="noopener noreferrer">چاپ یا ذخیرهٔ پی‌دی‌اف درآمد (زبانهٔ جدید)</a></p>
+<p id="manager-report-finance-status" role="status"></p>
+<p class="manager-export-actions"><a id="manager-settlement-xlsx" hidden>دانلود اکسل خلاصهٔ تسویه‌ها</a> <a id="manager-settlement-print" hidden target="_blank" rel="noopener noreferrer">چاپ یا ذخیرهٔ پی‌دی‌اف خلاصهٔ تسویه‌ها (زبانهٔ جدید)</a></p>
+<p class="manager-export-actions"><a id="manager-invoice-xlsx" hidden>دانلود اکسل شمار وضعیت آخرین فاکتور</a> <a id="manager-invoice-print" hidden target="_blank" rel="noopener noreferrer">چاپ یا ذخیرهٔ پی‌دی‌اف وضعیت آخرین فاکتور (زبانهٔ جدید)</a></p>
+<details id="manager-checkout-sales" hidden>
+<summary>فروش ناخالص ثبت‌شده و ساعات پرتراکنش</summary>
+<p id="manager-checkout-sales-total"></p>
+<p id="manager-checkout-sales-previous" hidden></p>
+<p>مبالغ پرداخت‌های ثبت‌شدهٔ سفارش و افزایش سفارش، پیش از کسر بازگشت وجه. این مبلغ درآمد یا سود کافه‌یاب نیست.</p>
+<p id="manager-checkout-sales-peak"></p>
+<ul id="manager-checkout-sales-days" aria-label="فروش ناخالص روزانه"></ul>
+<h5>فروش ناخالص بر اساس شعبه</h5>
+<p id="manager-checkout-sales-branch-note"></p>
+<ol id="manager-checkout-sales-branches" aria-label="فروش ناخالص شعبه‌ها"></ol>
+</details>
+<section id="manager-finance-trend" hidden aria-labelledby="manager-finance-trend-title">
+<h5 id="manager-finance-trend-title">روند روزانهٔ درآمد ثبت‌شده</h5>
+<p>مبالغ به تومان‌اند. طول نوار بزرگی مبلغ را نشان می‌دهد؛ علامت منفی یعنی کاهش خالص درآمد ثبت‌شدهٔ آن روز.</p>
+<ol id="manager-finance-trend-rows"></ol>
+</section>
+</section>
+</div>
+
+</section>
+<button id="portal-revoke" type="button" disabled>خروج از نشست‌های دیگر</button>
+<button id="portal-logout" class="secondary" type="button">خروج</button>
+</section>
+<p id="portal-status" role="status"></p></div></section></main>
+</body></html>

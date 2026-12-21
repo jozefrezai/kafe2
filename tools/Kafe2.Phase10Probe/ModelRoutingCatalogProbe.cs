@@ -2,7 +2,7 @@ using Kafe2.Infrastructure.RestaurantWeb;
 
 internal static class ModelRoutingCatalogProbe
 {
-    internal static void Run()
+    internal static async Task Run()
     {
         var b=Guid.NewGuid();var p=Guid.NewGuid();var slot=Guid.NewGuid();
         RestaurantModelRouteDraft Draft(RestaurantModelProvider provider,
@@ -89,6 +89,74 @@ internal static class ModelRoutingCatalogProbe
             RestaurantModelCommonEnvelope.Read(200,valid.Replace("\"role\":\"assistant\"","\"role\":\"assistant\",\"tool_calls\":[]"),12).State==RestaurantTextEnvelopeState.Invalid &&
             RestaurantModelCommonEnvelope.Read(200,valid.Replace("\"total_tokens\":8","\"total_tokens\":8,\"total_tokens\":1"),12).State==RestaurantTextEnvelopeState.Invalid,
             "common synthetic envelope rejects redirects, tool calls, duplicate keys and usage over reservation");
+        Check(Make(remote,b,RestaurantModelPurpose.Discovery,p,"\uD800") is null &&
+            Make(remote,b,RestaurantModelPurpose.Discovery,p,"\uDC00") is null &&
+            RestaurantModelRequestRehearsal.Build(remote,b,RestaurantModelPurpose.Discovery,p,"\uD800",fixtureInput,16,80) is null &&
+            Make(remote,b,RestaurantModelPurpose.Discovery,p,"سلام \uD83C\uDF75") is not null,
+            "common request rejects malformed Unicode in both text fields and keeps valid Persian and supplementary characters");
+        const string contentMarker="""{"action":"handoff"}""";
+        var normal=System.Text.Json.JsonSerializer.Serialize(contentMarker);
+        var invalidScalar=valid.Replace("\"{\\\"action\\\":\\\"handoff\\\"}\"","\"\\uD800\"",StringComparison.Ordinal);
+        var invalidControl=valid.Replace("\"{\\\"action\\\":\\\"handoff\\\"}\"","\"bad\\u0000text\"",StringComparison.Ordinal);
+        Check(invalidScalar!=valid && invalidControl!=valid &&
+            RestaurantModelCommonEnvelope.Read(200,invalidScalar,12).State==RestaurantTextEnvelopeState.Invalid &&
+            RestaurantModelCommonEnvelope.Read(200,invalidControl,12).State==RestaurantTextEnvelopeState.Invalid &&
+            RestaurantModelCommonEnvelope.Read(200,valid.Replace("\"{\\\"action\\\":\\\"handoff\\\"}\"",normal),12).State==RestaurantTextEnvelopeState.Text,
+            "common response fails closed on unpaired JSON surrogates and control characters without returning provider text");
+        RestaurantModelHttpFixture Fixture(RestaurantModelRoutePlan route,int status=200,string media="application/json",
+            byte[]? bytes=null,TimeSpan? delay=null,Uri? redirect=null)=>
+            new(route.Address,status,media,bytes??System.Text.Encoding.UTF8.GetBytes(valid),delay??TimeSpan.Zero,redirect);
+        Task<RestaurantTextEnvelope> Transport(RestaurantModelFixtureHandler handler,RestaurantModelRoutePlan route,
+            int budget=12,int milliseconds=500,CancellationToken cancel=default)=>
+            RestaurantModelHttpRehearsal.RunAsync(handler,route,b,RestaurantModelPurpose.Discovery,p,
+                fixturePrompt,fixtureInput,4,budget,TimeSpan.FromMilliseconds(milliseconds),cancel);
+        using var known=new RestaurantModelFixtureHandler(all.Cast<RestaurantModelRoutePlan>().Select(x=>Fixture(x)));
+        foreach(var route in all.Cast<RestaurantModelRoutePlan>())
+            Check(await Transport(known,route) is {State:RestaurantTextEnvelopeState.Text,Units:8},
+                "sealed synthetic-only transport rehearses response on canonical route "+route.Draft.Provider);
+        using var moved=new RestaurantModelFixtureHandler([Fixture(remote,302,redirect:all[1]!.Address),Fixture(all[1]!)]);
+        using var oversized=new RestaurantModelFixtureHandler([Fixture(remote,bytes:new byte[16385])]);
+        using var invalidUtf8=new RestaurantModelFixtureHandler([Fixture(remote,bytes:[0xc3,0x28])]);
+        using var wrongMime=new RestaurantModelFixtureHandler([Fixture(remote,media:"text/html")]);
+        Check((await Transport(moved,remote)).State==RestaurantTextEnvelopeState.Invalid &&
+            (await Transport(oversized,remote)).State==RestaurantTextEnvelopeState.Invalid &&
+            (await Transport(invalidUtf8,remote)).State==RestaurantTextEnvelopeState.Invalid &&
+            (await Transport(wrongMime,remote)).State==RestaurantTextEnvelopeState.Invalid &&
+            (await Transport(known,remote,budget:7)).State==RestaurantTextEnvelopeState.Invalid &&
+            (await Transport(known,remote with {Address=new Uri("https://example.test/")})).State==RestaurantTextEnvelopeState.Invalid,
+            "synthetic transport rejects redirects without following, oversized and invalid bodies, forged routes and over-budget usage");
+        byte[] Breakdown(string counts)=>System.Text.Encoding.UTF8.GetBytes(
+            valid.Replace("\"total_tokens\":8","\"total_tokens\":8,"+counts));
+        using var goodCounts=new RestaurantModelFixtureHandler(
+            [Fixture(remote,bytes:Breakdown("\"prompt_tokens\":5,\"completion_tokens\":3"))]);
+        using var overOutput=new RestaurantModelFixtureHandler(
+            [Fixture(remote,bytes:Breakdown("\"prompt_tokens\":3,\"completion_tokens\":5"))]);
+        using var wrongTotal=new RestaurantModelFixtureHandler(
+            [Fixture(remote,bytes:Breakdown("\"prompt_tokens\":4,\"completion_tokens\":3"))]);
+        using var partialCounts=new RestaurantModelFixtureHandler(
+            [Fixture(remote,bytes:Breakdown("\"prompt_tokens\":5"))]);
+        Check((await Transport(goodCounts,remote)) is { State:RestaurantTextEnvelopeState.Text,Units:8 } &&
+            (await Transport(overOutput,remote)).State==RestaurantTextEnvelopeState.Invalid,
+            "synthetic transport accepts consistent token counts and rejects output above its own limit");
+        Check((await Transport(wrongTotal,remote)).State==RestaurantTextEnvelopeState.Invalid &&
+            (await Transport(partialCounts,remote)).State==RestaurantTextEnvelopeState.Invalid &&
+            RestaurantModelCommonEnvelope.Read(200,valid.Replace("\"role\":\"assistant\"",
+                "\"role\":\"assistant\",\"refusal\":\"no\""),12).State==RestaurantTextEnvelopeState.Invalid,
+            "synthetic envelope rejects partial or inconsistent token counts and refuses to act on a provider refusal");
+        using var failedConnection=new RestaurantModelFixtureHandler([Fixture(remote) with {ConnectionFails=true}]);
+        Check((await Transport(failedConnection,remote)).State==RestaurantTextEnvelopeState.ProviderUnavailable,
+            "shared model transport normalizes synthetic connection failure without leaking provider details");
+        using var slow=new RestaurantModelFixtureHandler([Fixture(remote,delay:TimeSpan.FromMilliseconds(250))]);
+        Check((await Transport(slow,remote,milliseconds:20)).State==RestaurantTextEnvelopeState.ProviderUnavailable,
+            "synthetic timeout is bounded and returns unavailable without retry");
+        using var canceled=new CancellationTokenSource(20);
+        try {
+            await Transport(slow,remote,cancel:canceled.Token);
+            throw new InvalidOperationException("Caller cancellation was not propagated.");
+        }catch(OperationCanceledException) when(canceled.IsCancellationRequested) {
+            Check(true,"caller cancellation propagates distinctly from the rehearsal timeout");
+        }
+
     }
 
     private static void Check(bool success,string label)

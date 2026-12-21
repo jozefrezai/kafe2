@@ -3,6 +3,7 @@ using Kafe2.Application.Auth;
 using Kafe2.Domain.Trading;
 using Kafe2.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace Kafe2.UnitTests;
@@ -51,6 +52,50 @@ public sealed class CustomerSessionLocalDbTests
         Assert.True(await reader.RevokeAsync(token.BearerToken));
         Assert.False(await reader.RevokeAsync(token.BearerToken));
         Assert.Null(await reader.AuthenticateAsync(token.BearerToken));
+    }
+
+    [LocalDbFact]
+    public async Task AccountCreationAuditIsCommittedOnceAndDoesNotTreatRepeatLoginAsRegistration()
+    {
+        var otpKey = RandomNumberGenerator.GetBytes(32);
+        var identityKey = RandomNumberGenerator.GetBytes(32);
+        var sender = new CaptureCode();
+        var now = Phase02SqlFixture.Noon;
+        const string mobile = "+15550100008";
+        var firstClock = new Phase02SqlFixture.FixedClock(now);
+        var laterClock = new Phase02SqlFixture.FixedClock(now.AddMinutes(2));
+        await using var verify = Phase02SqlFixture.Context();
+
+        await using var firstOtp = Phase02SqlFixture.Context();
+        var firstChallenge = (await new CustomerOtpCodes(firstOtp, firstClock, sender, otpKey)
+            .IssueAsync(mobile)).ChallengeId!.Value;
+        await using var firstSignIn = Phase02SqlFixture.Context();
+        var first = new CustomerSessions(firstSignIn, firstClock, new CustomerOtpCodes(firstSignIn, firstClock, sender, otpKey), identityKey);
+        var firstCode = sender.Code;
+        var issued = await first.SignInAsync(firstChallenge, mobile, firstCode);
+        Assert.Equal(CustomerSessionOutcome.Issued, issued.Outcome);
+        var principal = await first.AuthenticateAsync(issued.BearerToken);
+        Assert.NotNull(principal);
+
+        await using var replayDb = Phase02SqlFixture.Context();
+        var replay = new CustomerSessions(replayDb, firstClock, new CustomerOtpCodes(replayDb, firstClock, sender, otpKey), identityKey);
+        Assert.Equal(CustomerSessionOutcome.VerificationFailed, (await replay.SignInAsync(firstChallenge, mobile, firstCode)).Outcome);
+
+        await using var againOtp = Phase02SqlFixture.Context();
+        var againChallenge = (await new CustomerOtpCodes(againOtp, laterClock, sender, otpKey)
+            .IssueAsync(mobile)).ChallengeId!.Value;
+        await using var againDb = Phase02SqlFixture.Context();
+        var again = new CustomerSessions(againDb, laterClock, new CustomerOtpCodes(againDb, laterClock, sender, otpKey), identityKey);
+        var next = await again.SignInAsync(againChallenge, mobile, sender.Code);
+        Assert.Equal(CustomerSessionOutcome.Issued, next.Outcome);
+        Assert.Equal(principal.CustomerId, (await again.AuthenticateAsync(next.BearerToken))?.CustomerId);
+
+        var audit = await verify.Set<AuditRecord>().SingleAsync(x => x.TargetId == principal.CustomerId &&
+            x.Action == CustomerSessions.RegistrationAuditAction && x.TargetKind == CustomerSessions.RegistrationAuditKind);
+        Assert.Equal(now, audit.RecordedUtc);
+        Assert.Null(audit.ActorId);
+        Assert.Null(audit.BranchId);
+        Assert.Null(audit.ReasonCode);
     }
 
     [LocalDbFact]

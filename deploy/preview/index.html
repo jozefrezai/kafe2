@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>کافه‌یاب بوشهر | نسخهٔ آزمایشی عمومی</title><link rel="icon" href="/cafe-icon.svg">
+<title>کافه‌یاب بوشهر | پیش‌نمایش کافه‌یاب</title><link rel="icon" href="/cafe-icon.svg">
 <link rel="stylesheet" href="/typography.css"><link rel="stylesheet" href="/vendor/maplibre-5.24.0/maplibre-gl.css">
 <link rel="stylesheet" href="/hosted-preview.css?v=1">
 <script src="/vendor/maplibre-5.24.0/maplibre-gl-csp.js" defer></script><script src="/hosted-preview.js?v=1" defer></script>
@@ -23,17 +23,17 @@
     <div class="map-caption"><strong>بوشهر</strong><span id="map-mode">نمای شماتیک</span></div>
     <button id="map-home" class="map-home" type="button" aria-label="بازگشت به مرکز بوشهر">مرکز بوشهر</button>
   </section>
-  <section class="panel" aria-label="کافه‌ها و رزروهای نمونه">
+  <section class="panel" aria-label="کافه‌ها و رزروها">
     <header>
       <img src="/cafe-icon.svg" alt="" width="42" height="42">
-      <div><p class="eyebrow">بوشهر · نسخهٔ آزمایشی عمومی</p><h1>کافه‌یاب</h1></div>
+      <div><p class="eyebrow">بوشهر · پیش‌نمایش کافه‌یاب</p><h1>کافه‌یاب</h1></div>
       <button id="orders-toggle" type="button" aria-controls="orders" aria-expanded="false">رزروهای من</button>
     </header>
     <p class="notice">همهٔ نام‌ها، منوها و قیمت‌های این صفحه نمونه‌اند. رزرو فقط در همین تب ثبت می‌شود و هیچ مبلغی پرداخت نمی‌شود.</p>
-    <div class="demo-access"><button id="signin" type="button">ورود به حساب نمونه</button><span id="account-status">شماره یا رمز لازم نیست.</span></div>
+    <div class="demo-access"><button id="signin" type="button">ورود</button><span id="account-status">شماره یا رمز لازم نیست.</span></div>
     <section id="orders" aria-labelledby="orders-title" hidden><div class="bar"><h2 id="orders-title">رزروهای همین تب</h2><button type="button" id="orders-close">بستن</button></div><p id="wallet"></p><ul id="orders-list"></ul></section>
     <div class="filters">
-      <label for="query">جست‌وجو در نمونه‌ها</label><input id="query" type="search" maxlength="80" placeholder="نام یا محله" autocomplete="off">
+      <label for="query">جست‌وجوی کافه یا رستوران</label><input id="query" type="search" maxlength="80" placeholder="نام یا محله" autocomplete="off">
       <div class="bar"><nav aria-label="نوع مکان"><button type="button" data-kind="all" aria-pressed="true">همه</button><button type="button" data-kind="cafe" aria-pressed="false">کافه</button><button type="button" data-kind="restaurant" aria-pressed="false">رستوران</button></nav>
       <select id="sort" aria-label="ترتیب نتایج"><option value="discount">بیشترین تخفیف</option><option value="name">نام مکان</option><option value="center">نزدیک‌ترین به مرکز</option></select></div>
     </div>
@@ -41,9 +41,9 @@
     <section id="details" aria-labelledby="venue-name" hidden><div class="bar"><h2 id="venue-name" tabindex="-1"></h2><button id="details-close" type="button">بستن</button></div>
       <p id="venue-address" class="muted"></p><ul id="menu"></ul>
       <div class="bar"><label for="party">تعداد نفرات</label><select id="party"><option value="1">۱ نفر</option><option value="2" selected>۲ نفر</option><option value="3">۳ نفر</option><option value="4">۴ نفر</option></select></div>
-      <fieldset><legend>سانس‌های نمونه · وقت بوشهر</legend><div id="slots"></div></fieldset>
+      <fieldset><legend>سانس‌ها · وقت بوشهر</legend><div id="slots"></div></fieldset>
       <p id="price"></p>
-      <div class="bar"><button id="reserve" type="button" disabled>تأیید رزرو آزمایشی</button><button id="maps-link" type="button" hidden>مسیر تا نشان نمونه</button></div>
+      <div class="bar"><button id="reserve" type="button" disabled>تأیید رزرو</button><button id="maps-link" type="button" hidden>مسیریابی تا شعبه</button></div>
       <p id="result-status" role="status"></p>
     </section>
   </section>

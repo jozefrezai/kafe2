@@ -12,6 +12,16 @@ public sealed class BranchAccessReader(KafeDbContext db)
          where branch.Id == branchId && business.OwnerId == actorId
          select branch.Id).AnyAsync(ct);
 
+    public IQueryable<Guid> ScopedBranchIds(Guid actorId, params string[] permissionKeys) =>
+        (from branch in db.Branches.AsNoTracking()
+         from assignment in db.Set<ScopedRoleAssignment>().AsNoTracking()
+         join grant in db.Set<RolePermission>().AsNoTracking() on assignment.RoleId equals grant.RoleId
+         where assignment.UserId == actorId && permissionKeys.Contains(grant.PermissionKey)
+             && ((assignment.BranchId == null && assignment.CityId == null)
+                 || assignment.BranchId == branch.Id
+                 || assignment.CityId == branch.CityId)
+         select branch.Id).Distinct();
+
     public Task<bool> HasScopedPermissionAsync(Guid actorId, Guid branchId, string permissionKey, CancellationToken ct = default) =>
         (from branch in db.Branches
          from assignment in db.Set<ScopedRoleAssignment>()

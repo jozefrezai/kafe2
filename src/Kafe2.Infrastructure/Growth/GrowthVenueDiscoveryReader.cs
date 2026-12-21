@@ -75,7 +75,7 @@ public sealed class GrowthVenueDiscoveryReader(KafeGrowthDbContext db)
         return await db.Database.SqlQuery<GrowthVenueDiscoveryCard>($"""
             SELECT TOP(80) b.Id,b.Name,b.Address,p.ProfileSlug,p.PublicDescription
             FROM dbo.Branches b JOIN v2.BranchGeoProfiles p ON p.BranchId=b.Id AND p.CityId=b.CityId
-            WHERE b.CityId={city} AND b.BusinessReview=1 AND b.OwnerAcceptance=1 AND b.MapReview=1
+            WHERE b.CityId={city} AND b.IsSuspended=0 AND b.BusinessReview=1 AND b.OwnerAcceptance=1 AND b.MapReview=1
              AND b.Latitude IS NOT NULL AND b.Longitude IS NOT NULL
              AND ({area} IS NULL OR (p.AreaId={area} AND EXISTS(SELECT 1 FROM v2.LocalAreas a WHERE a.Id=p.AreaId AND a.CityId=b.CityId AND a.Enabled=1)))
              AND NOT EXISTS(SELECT 1 FROM OPENJSON({filters}) j WHERE NOT EXISTS(
@@ -89,7 +89,7 @@ public sealed class GrowthVenueDiscoveryReader(KafeGrowthDbContext db)
     {
         if(branch==Guid.Empty)return [];
         var approved=await db.Database.SqlQuery<int>($"""
-            SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.Branches WHERE Id={branch} AND BusinessReview=1 AND OwnerAcceptance=1 AND MapReview=1)
+            SELECT CASE WHEN EXISTS(SELECT 1 FROM dbo.Branches WHERE Id={branch} AND IsSuspended=0 AND BusinessReview=1 AND OwnerAcceptance=1 AND MapReview=1)
             THEN 1 ELSE 0 END AS [Value]
             """).SingleAsync(ct);
         if(approved!=1)return [];

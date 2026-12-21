@@ -1,0 +1,18 @@
+.enrollment-layout{max-width:48rem!important;padding:clamp(1rem,6vw,4rem) 1rem;margin-inline:auto}
+.enrollment-card{border:1px solid var(--kafe-control-border);background:var(--card);border-radius:1.55rem;overflow:hidden;padding:0 clamp(1rem,4vw,2.1rem) 1rem;box-shadow:0 12px 40px #19366c20}
+.enrollment-card header{margin-inline:calc(-1 * clamp(1rem,4vw,2.1rem));padding:1.45rem clamp(1rem,4vw,2.1rem);background:linear-gradient(125deg,#174184,#2576cf);color:#fff}
+.enrollment-card header h1,.enrollment-card header p{margin:0.35rem 0}.enrollment-card header p{line-height:1.8}
+.enrollment-card form{display:grid;gap:.8rem;margin-block:1.15rem}.enrollment-card form[hidden],.enrollment-card label[hidden]{display:none}
+.enrollment-card label{display:grid;gap:.3rem;font-weight:650}.enrollment-card :is(input:not([type=checkbox]),textarea){box-sizing:border-box;width:100%;min-height:44px;padding:.5rem .85rem}
+.enrollment-card :is(input,textarea):focus-visible{outline:2px solid #388bef;outline-offset:2px}.enrollment-card button{min-height:44px}
+/* The login and private draft share the same reading order at every viewport. */
+.enrollment-layout{max-width:65rem!important}
+.enrollment-card{display:grid;grid-template-columns:minmax(0, .85fr) minmax(0, 1.15fr);padding:0}
+.enrollment-card .enrollment-intro{display:grid;align-content:center;justify-items:start;gap:.45rem;margin:0;padding:clamp(1rem, 3.8vw, 2.8rem)}
+.enrollment-intro img{display:block;background:#edf6ff;border-radius:1rem;padding:.45rem;margin-block-end:.35rem}
+.enrollment-intro .enrollment-tagline{font-weight:750}
+.enrollment-content{min-width:0;padding:clamp(.85rem, 4vw, 2.3rem)}
+.enrollment-content p[role=status]{min-height:1.55rem;overflow-wrap:anywhere}
+.enrollment-password{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:.45rem}
+.enrollment-password button[aria-pressed=true]{outline:2px solid #388bef;outline-offset:2px}
+@media (max-width:700px){.enrollment-card{grid-template-columns:minmax(0,1fr)}.enrollment-card .enrollment-intro{gap:.15rem}.enrollment-intro img{width:38px;height:38px;margin-block-end:.15rem}.enrollment-content form{margin-block:.45rem .8rem}}
