@@ -14,3 +14,5 @@ ol,ul{list-style:none;padding:0;margin:6px 0}li{margin:5px 0}#results button{wid
 .map-pin,.schematic-pin{background:#0b57d0;color:white;border:2px solid white;box-shadow:0 3px 9px #0c264453;border-radius:15px;padding:6px 10px;min-height:37px;white-space:nowrap}.map-pin.restaurant,.schematic-pin.restaurant{background:#9b4a1b}.schematic-pin{position:absolute;transform:translate(-50%,-50%)}.pin-a{left:60%;top:32%}.pin-b{left:55%;top:49%}.pin-c{left:71%;top:63%}
 #map .maplibregl-ctrl-bottom-left{bottom:63px}.maplibregl-canvas{outline:none}
 @media (max-width:720px){.shell,.map{min-height:0}.map{position:relative;height:min(46vh,370px)}.panel{max-height:none;width:calc(100% - 16px);margin:-8px 8px 8px;padding:13px}.map-caption{bottom:12px}.map-home{left:10px;top:10px}#map .maplibregl-ctrl-bottom-left{bottom:57px}}
+
+.map-entry{position:absolute;inset-block-start:16px;inset-inline-start:16px;z-index:3;min-height:44px;box-shadow:0 3px 12px #29475d27}.map-entry:focus-visible{outline:2px solid #fff;outline-offset:2px;box-shadow:0 0 0 5px #0b57d0}@media (max-width:720px){.map-entry{inset-block-start:10px;inset-inline-start:10px}}
