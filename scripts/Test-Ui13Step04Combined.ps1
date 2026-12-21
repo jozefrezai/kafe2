@@ -83,6 +83,9 @@ if ($IncludeOwnerSmoke -and $IncludeOwnerImports) { throw 'Choose one owner mode
 if ($IncludeOwnerSmoke -or $IncludeOwnerImports) {
     $cases += @{ Name='Kafe2.Step06Owner'; Options=@($(if ($IncludeOwnerSmoke) { '--browser' } else { '--owner-imports' })) }
 }
+if ($IncludeOwnerSmoke) {
+    $cases += @{ Name='Kafe2.Step06Owner'; Label='Kafe2.Step06Owner.CustomerRoute'; Options=@('--customer-route') }
+}
 if ($IncludeReportBrowser) {
     $cases += @{ Name='Kafe2.Step04Reports.Browser'; Options=@('--output', "artifacts/ui13-04-combined-browser-$nonce") }
 }
@@ -160,6 +163,16 @@ foreach ($c in $cases) {
             } | Select-Object -Unique -First 8)
             if (!$signals.Count) { $signals = @('unclassified') }
             Write-Host ("Synthetic reports browser failure: exit={0}; {1}" -f $fixtureExit, ($signals -join ", "))
+        }
+        if ($label -eq 'Kafe2.Step04AdmissionHttp' -and (Test-Path -LiteralPath $log -PathType Leaf)) {
+            # Print only a fixed .NET exception category and a numeric position in this fixture.
+            $exceptionPattern = 'Unhandled exception\.\s+(?:System(?:\.Net(?:\.Http|\.Sockets)?|\.IO|\.Threading\.Tasks)?|Microsoft\.Data\.SqlClient)\.(?<kind>InvalidOperationException|HttpRequestException|SocketException|TimeoutException|TaskCanceledException|OperationCanceledException|IOException|SqlException|AggregateException):'
+            $positionPattern = '[\\/]Kafe2\.Step04AdmissionHttp[\\/]Program\.cs:line (?<line>[0-9]{1,5})(?:\s|$)'
+            $failureKind = Select-String -LiteralPath $log -Pattern $exceptionPattern | Select-Object -First 1
+            $failurePosition = Select-String -LiteralPath $log -Pattern $positionPattern | Select-Object -First 1
+            $kind = if ($failureKind) { $failureKind.Matches[0].Groups['kind'].Value } else { 'unclassified' }
+            $line = if ($failurePosition) { $failurePosition.Matches[0].Groups['line'].Value } else { 'unknown' }
+            Write-Host ("Synthetic admission failure: exit={0}; category={1}; source-line={2}" -f $fixtureExit,$kind,$line)
         }
         throw "Test failed: $log"
     }

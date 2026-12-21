@@ -86,6 +86,24 @@ function bridge(value){
                     await assertStates("30");
                     await panel.screenshot({path:path.join(output,"case-status-1366.png")});
                     console.log("PASS marketer operations 390 and 1366 with no horizontal scrolling");
+                    const emptyStates={pending:0,approved:0,rejected:0,needsChanges:0,suspended:0,unknown:0};
+                    await page.route(origin+"/ui13/organization/marketer/operations?days=7",route=>route.fulfill({json:{
+                        days:7,fromUtc:"2026-01-01T00:00:00Z",untilUtc:"2026-01-08T00:00:00Z",
+                        registrations:{introducedCount:0,currentlyApprovedCount:0,byCaseState:emptyStates},
+                        currentAssignments:{assignedCount:1,byCaseState:{...emptyStates,rejected:1}},
+                        earnings:{status:"unavailable"},settlement:{status:"unavailable"}
+                    }}),{times:1});
+                    await select.selectOption("7");
+                    await panel.getByText("در این بازه شعبه‌ای معرفی نکرده‌اید.",{exact:true}).waitFor();
+                    const assigned=panel.locator('[data-case-scope="assigned"]');
+                    await assigned.waitFor();
+                    await states("assigned","rejected").waitFor();
+                    assert.equal(await states("assigned","rejected").innerText(),"۱");
+                    assert.equal((await panel.locator("li").allInnerTexts()).map(s=>s.slice(-1)).join(""),"۰۰۱");
+                    console.log("PASS rejected assignment remains visible without introductions in 7 days");
+                    await select.selectOption("30");
+                    await panel.locator("li").first().waitFor();
+                    await assertStates("30");
                     assert.equal((await bridge({race:true})).ok,true);
                     await select.selectOption("7");
                     await panel.locator("li").first().waitFor();

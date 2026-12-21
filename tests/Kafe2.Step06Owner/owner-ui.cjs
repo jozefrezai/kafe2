@@ -3,6 +3,97 @@ const assert = require("node:assert/strict");
 const { chromium } = require("../../artifacts/ui13-gate01/playwright/node_modules/playwright-core");
 const width = Number(process.argv[2]), role = process.argv[3];
 const replies = require("node:readline").createInterface({input: process.stdin})[Symbol.asyncIterator]();
+async function checkOwnerPlanSwitch(page) {
+    const root = "/ui13/organization/owner/branches";
+    const branches = ["A", "B"].map((key, i) => {
+        const id = "10000000-0000-4000-8000-00000000000" + (i + 1);
+        const hallId = "20000000-0000-4000-8000-00000000000" + (i + 1);
+        const detail = root + "/" + id;
+        return {id, name:"Restaurant " + key, hallId, label:"Hall " + key, detail,
+            halls:detail + "/restaurant-halls", plan:detail + "/halls/" + hallId + "/restaurant-plan"};
+    });
+    const [a,b] = branches;
+    const responses = new Map([[root, branches.map(({id,name}) => ({id,name}))]]);
+    for (const item of branches) {
+        responses.set(item.detail, {name:item.name, isPublic:true});
+        responses.set(item.halls, {halls:[{hallId:item.hallId,label:item.label}]});
+        responses.set(item.plan, {hallLabel:item.label,latestRevision:1,publishedRevision:1,viewingRevision:1,
+            floors:[{floorId:"30000000-0000-4000-8000-000000000001",label:"Ground",level:0,
+                widthMm:item === a ? 5000 : 8000,heightMm:6000}],inventory:[],placements:[]});
+    }
+    const upperFloor = "30000000-0000-4000-8000-000000000002";
+    responses.get(b.plan).floors.push({floorId:upperFloor,label:"Upper",level:1,widthMm:null,heightMm:null});
+    // Handle only synthetic branch calls outside the serialized TestServer bridge.
+    const calls = [];
+    const branchRoutes = "https://localhost" + root + "**";
+    await page.route(branchRoutes, route => {
+        const req = route.request(), url = new URL(req.url()), path = url.pathname + url.search;
+        calls.push([req.method(),path]);
+        if (req.method() !== "GET" || !responses.has(path)) return route.abort();
+        return route.fulfill({json:responses.get(path)});
+    });
+    await page.reload();
+    const choose = async item => {
+        await page.locator("#portal-branch-links").getByRole("button",{name:item.name,exact:true}).click();
+        await page.getByText("پلان سالن‌های رستوران",{exact:true}).click();
+        await page.locator('[data-halls-state="ready"] select').selectOption(item.hallId);
+    };
+    // Hold the decoded result so it can still reach the renderer after the request
+    // is cancelled. A paused network route alone could be discarded by Chromium.
+    await page.evaluate(path => {
+        const original = window.fetch.bind(window);
+        const gate = new Promise(resolve => { window.releasePlanA = resolve; });
+        window.fetch = async (input, init) => {
+            const response = await original(input, init);
+            if (new URL(response.url).pathname === path) {
+                const read = response.json.bind(response);
+                response.json = async () => {
+                    const data = await read();
+                    window.planASignal = init.signal;
+                    await gate;
+                    return data;
+                };
+            }
+            return response;
+        };
+    }, a.plan);
+    await choose(a);
+    await page.waitForFunction(() => !!window.planASignal);
+    assert.equal(await page.evaluate(() => window.planASignal.aborted),false);
+    await choose(b);
+    const panel = page.locator("[data-owner-halls]");
+    await panel.locator('[data-plan-state="ready"]').getByText(b.label,{exact:true}).waitFor();
+    assert.equal(await page.evaluate(() => window.planASignal.aborted),true);
+    await page.evaluate(() => {
+        window.releasePlanA();
+        return new Promise(resolve => requestAnimationFrame(() => resolve()));
+    });
+    assert.equal(await panel.count(),1);
+    assert.deepEqual(await panel.locator("h3").allTextContents(),[b.label]);
+    assert.equal(await panel.getByRole("combobox",{name:"انتخاب سالن"}).inputValue(),b.hallId);
+    assert.equal(await panel.locator("[data-plan-map]").getAttribute("viewBox"),"0 0 8000 6000");
+    assert.equal(await panel.locator("button,input,textarea,form").count(),0);
+
+    // Exercise the native floor picker only after the delayed plan has settled.
+    const floor = panel.getByRole("combobox",{name:"انتخاب طبقه",exact:true});
+    const floorFocused = () => floor.evaluate(el => el === document.activeElement);
+    await panel.getByRole("combobox",{name:"انتخاب سالن",exact:true}).focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await floorFocused(),true);
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await floor.inputValue(),upperFloor);
+    assert.equal(await floorFocused(),true);
+    assert.match(await panel.locator("[data-plan-floor]").textContent(),/ابعاد این طبقه هنوز ثبت نشده/);
+    assert.equal(await panel.locator("[data-plan-map]").count(),0);
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await floor.inputValue(),responses.get(b.plan).floors[0].floorId);
+    assert.equal(await floorFocused(),true);
+    assert.equal(await panel.locator("[data-plan-map]").getAttribute("viewBox"),"0 0 8000 6000");
+
+    await page.unroute(branchRoutes);
+    assert.deepEqual(calls,[root,a.detail,a.halls,a.plan,b.detail,b.halls,b.plan].map(path => ["GET",path]));
+}
+
 let queue = Promise.resolve();
 (async () => {
     const browser = await chromium.launch({channel:"chrome",headless:true});
@@ -113,12 +204,16 @@ let queue = Promise.resolve();
         // protected hall endpoint and handles its real 404 without displaying a plan.
         await page.locator("[data-owner-halls][data-halls-state=error]").waitFor();
         await page.getByText("پلان سالن‌های رستوران",{exact:true}).click();
+        await checkOwnerPlanSwitch(page);
         if (role === "owner-imports") {
             assert.equal(posts.length,0);
             assert.deepEqual(errors,[]);
             await queue;
             return;
         }
+        // Restore the signed-in café fixture and its native fetch before exercising writes.
+        await page.reload();
+        await branch.click();
         const label = page.locator("#owner-label");
         await page.getByText("افزودن میز",{exact:true}).click();
         const fill = async values => {

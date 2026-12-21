@@ -185,6 +185,8 @@ try
     Post(purchaseB2, midnight.AddHours(3), prepaid.Id, revenue.Id, 40_000);
     Post(purchaseB2, midnight.AddDays(1), prepaid.Id, revenue.Id, 90_000);
     Post(outside, midnight.AddHours(5), prepaid.Id, revenue.Id, 999_000);
+    // A later reversal on its own Tehran day leaves the December totals unchanged.
+    Post(purchaseB, midnight.AddDays(14), revenue.Id, wallet.Id, 15, "fixture:manager-finance:net-reversal:");
     foreach (var state in Enum.GetValues<SettlementState>())
         SeedSettlement(purchaseB, state, midnight);
     SeedSettlement(purchaseB, SettlementState.Paid, midnight.AddMinutes(-1));
@@ -837,6 +839,11 @@ try
     var branchDaily = await AssertFinance("?from=2026-12-18&through=2026-12-21&branchId=" + branchB.Id, "95000");
     Need(branchDaily.EnumerateArray().Select(p => p.GetProperty("platformRevenueNetRial").GetString())
         .SequenceEqual(new[] { "35000", "60000", "0", "0" }), "Daily branch scope and reversal");
+    var reversalDaily = await AssertFinance("?from=2027-01-02&through=2027-01-03&branchId=" + branchB.Id, "-15");
+    Need(reversalDaily.EnumerateArray().Select(p => p.GetProperty("date").GetString())
+            .SequenceEqual(new[] { "2027-01-02", "2027-01-03" }) &&
+        reversalDaily.EnumerateArray().Select(p => p.GetProperty("platformRevenueNetRial").GetString())
+            .SequenceEqual(new[] { "-15", "0" }), "Net reversal stays negative and the following empty day is zero-filled");
     var maxDaily = await AssertFinance("?from=2026-12-01&through=2026-12-31", "225000");
     Need(maxDaily.GetArrayLength() == 31 &&
         (await managerB.GetAsync(finance + "?from=2026-12-01&through=2027-01-01")).StatusCode == HttpStatusCode.BadRequest,

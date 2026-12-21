@@ -110,8 +110,46 @@ try
     await Register(b.id,3);
     var foreign=await Register(owner,3,city:away);
     await Grant(a.id,null,first,"Offers.Draft");
-    await Grant(a.id,null,delegated,"Commission.Configure");
-    await Grant(a.id,null,delegated,"Offers.Draft");
+    // Keep the writer session separate from the browser's login/logout scenarios.
+    var delegator=await Account(manager:true);
+    await Grant(delegator.id,local,null,"Roles.AssignMarketer");
+    if(!await db.Set<Permission>().AnyAsync(p=>p.Key=="Commission.Configure"))
+    {
+        db.Add(new Permission{Key="Commission.Configure"});
+        await db.SaveChangesAsync();
+    }
+    using var managerClient=app.GetTestClient();
+    managerClient.BaseAddress=new Uri("https://localhost");
+    managerClient.DefaultRequestHeaders.Add("Origin","https://localhost");
+    const string managerArea=area+"/manager";
+    using(var signIn=await managerClient.PostAsJsonAsync(managerArea+"/signin",
+        new {delegator.login,delegator.password,delegator.code,rememberBrowser=false}))
+    {
+        if(signIn.StatusCode!=System.Net.HttpStatusCode.NoContent ||
+            !signIn.Headers.TryGetValues("Set-Cookie",out var cookies))
+            throw new InvalidOperationException("Synthetic delegation manager sign-in failed.");
+        var session=cookies.Single(x=>x.StartsWith("__Host-kafe2-ui13-manager=",StringComparison.Ordinal));
+        managerClient.DefaultRequestHeaders.Add("Cookie",session.Split(';')[0]);
+    }
+    async Task ChangeDelegation(bool granted)
+    {
+        foreach(var permission in new[]{"Commission.Configure","Offers.Draft"})
+        {
+            var requestId=Guid.NewGuid();
+            using var response=await managerClient.PostAsJsonAsync(managerArea+"/marketer-assignments/delegation",
+                new {requestId,branchId=delegated,userName=a.login,permission,granted,confirm=true});
+            if(response.StatusCode!=System.Net.HttpStatusCode.OK ||
+                (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("replay").ValueKind!=JsonValueKind.False)
+                throw new InvalidOperationException("Expected a fresh manager delegation command.");
+            var action=granted?"Ui13MarketerDelegationGranted":"Ui13MarketerDelegationRevoked";
+            if(await db.Set<AuditRecord>().CountAsync(x=>x.CorrelationId==requestId && x.ActorId==delegator.id &&
+                x.TargetId==a.id && x.BranchId==delegated && x.Action==action && x.ReasonCode==permission)!=1)
+                throw new InvalidOperationException("Expected a committed manager delegation audit.");
+        }
+        if(await db.Set<ScopedRoleAssignment>().CountAsync(x=>x.UserId==a.id && x.BranchId==delegated)!=(granted?2:0))
+            throw new InvalidOperationException("Unexpected persisted marketer delegation count.");
+    }
+    await ChangeDelegation(true);
     await Grant(a.id,null,foreign,"Offers.Draft");
     using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(80));
     var relay=client;
@@ -132,8 +170,7 @@ try
                 var message=JsonSerializer.Deserialize<BrowserMessage>(line[4..],new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
                 if(message.Race)
                 {
-                    if(await db.Set<ScopedRoleAssignment>().Where(x=>x.UserId==a.id&&x.BranchId==delegated).ExecuteDeleteAsync()!=2)
-                        throw new InvalidOperationException("Synthetic duplicate delegated grants not revoked.");
+                    await ChangeDelegation(false);
                     await browser.StandardInput.WriteLineAsync("{\"ok\":true}");
                 }
                 else
