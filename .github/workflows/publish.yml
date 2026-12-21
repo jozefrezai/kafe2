@@ -15,6 +15,77 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  invoice-writer:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore pinned EF tool and build invoice test project
+        shell: pwsh
+        run: |
+          dotnet tool restore
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build tests/Kafe2.UnitTests/Kafe2.UnitTests.csproj -c Release
+      - name: Verify invoice correction replay against disposable LocalDB
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Get-ChildItem Env: | Where-Object Name -Like 'KAFE2_*') { throw 'Expected a clean test process.' }
+          $localDb = Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue
+          if ($localDb) { $exe = $localDb.Source }
+          else {
+            $exe = Get-ChildItem (Join-Path $env:ProgramFiles 'Microsoft SQL Server') -Filter SqlLocalDB.exe -File -Recurse -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          }
+          if (!$exe) { throw 'SQL Server LocalDB is required.' }
+          & $exe start MSSQLLocalDB
+          if ($LASTEXITCODE) { throw 'LocalDB failed to start.' }
+
+          # Same dedicated name guard and migration context as Test-Phase01LocalDb.ps1.
+          $name = 'Kafe2_Test_Phase01_' + [Guid]::NewGuid().ToString('N').Substring(0,12)
+          $server = 'Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true;Connect Timeout=15'
+          $master = [System.Data.SqlClient.SqlConnection]::new("$server;Database=master")
+          $owned = $false
+          try {
+            $master.Open()
+            $cmd = $master.CreateCommand()
+            $cmd.CommandText = "CREATE DATABASE [$name]"
+            [void]$cmd.ExecuteNonQuery()
+            $owned = $true
+            $env:KAFE2_DESIGN_SQL = "$server;Database=$name"
+            dotnet tool run dotnet-ef database update --configuration Release --no-build --project src/Kafe2.Infrastructure --startup-project src/Kafe2.Infrastructure --context KafeDbContext
+            if ($LASTEXITCODE) { throw 'Fixture migration failed.' }
+            Remove-Item Env:KAFE2_DESIGN_SQL
+            $env:KAFE2_TEST_DATABASE = $name
+            $test = 'Kafe2.UnitTests.InvoiceIssueLocalDbTests.OpenDisputeRequiresScopedManagerAndRevisionSchedulesExactlyOneSetOfJobs'
+            $results = Join-Path $env:RUNNER_TEMP $name
+            dotnet test tests/Kafe2.UnitTests/Kafe2.UnitTests.csproj -c Release --no-build --no-restore --filter "FullyQualifiedName=$test" --results-directory $results --logger 'trx;LogFileName=invoice.trx'
+            if ($LASTEXITCODE) { throw 'Invoice writer test failed.' }
+            [xml]$trx = Get-Content -Raw -LiteralPath (Join-Path $results 'invoice.trx')
+            $counts = $trx.TestRun.ResultSummary.Counters
+            $result = $trx.TestRun.Results.UnitTestResult
+            if ($counts.total -ne '1' -or $counts.executed -ne '1' -or $counts.passed -ne '1' -or
+                $result.outcome -ne 'Passed' -or $result.testName -ne $test) {
+              throw 'Expected the exact invoice correction fixture to execute and pass once.'
+            }
+            Write-Host "PASS $test (1 executed, 1 passed)"
+          } finally {
+            Remove-Item Env:KAFE2_TEST_DATABASE,Env:KAFE2_DESIGN_SQL -ErrorAction SilentlyContinue
+            try {
+              if ($owned) {
+                $cmd.CommandText = "ALTER DATABASE [$name] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [$name]; IF DB_ID(N'$name') IS NOT NULL THROW 51000, 'Fixture cleanup failed', 1;"
+                [void]$cmd.ExecuteNonQuery()
+                Write-Host 'Disposable invoice database removed.'
+              }
+            } finally {
+              $master.Dispose()
+            }
+          }
+
   publish:
     runs-on: windows-2025
     timeout-minutes: 30
