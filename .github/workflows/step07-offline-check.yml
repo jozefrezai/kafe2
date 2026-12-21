@@ -42,7 +42,7 @@ jobs:
               if ($category -eq 'unknown' -and $text -cmatch '\b(?:System|Microsoft)(?:\.[A-Za-z0-9_]+)*\.(InvalidOperationException|ArgumentException|ArgumentNullException|SqlException|DbUpdateException|HttpRequestException|JsonException|FormatException|TimeoutException|TaskCanceledException|OperationCanceledException|NullReferenceException|FileNotFoundException|KeyNotFoundException|NotSupportedException|InvalidDataException|IOException|AggregateException|CryptographicException|Exception)\b') {
                 $category = $Matches[1]
               }
-              if ($line -eq 'none' -and $text -cmatch '[\\/]Kafe2\.NormalBootstrap1255[\\/](Program|SmsFixture)\.cs:line ([0-9]{1,5})\b') {
+              if ($line -eq 'none' -and $text -cmatch '[\\/]Kafe2\.NormalBootstrap1255[\\/](Program(?!\.cs:line 209\b)|SmsFixture)\.cs:line ([0-9]{1,5})\b') {
                 $line = $Matches[1] + '.cs:' + $Matches[2]
               }
             }
