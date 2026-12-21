@@ -56,6 +56,8 @@ jobs:
       - name: Manager appearance conflict and recovery in Chrome
         run: node tests/Kafe2.Step04AppearanceHttp/preview-surfaces-browser.cjs
 
+      - name: Hosted preview map entry in Chrome
+        run: node tests/Kafe2.MapRtl/hosted-entry.cjs
       - name: Synthetic HTTP, role and Chrome regression
         shell: pwsh
         run: |
