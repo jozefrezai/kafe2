@@ -32,7 +32,22 @@ jobs:
         run: |
           $output = & dotnet tests/Kafe2.NormalBootstrap1255/bin/Release/net10.0/Kafe2.NormalBootstrap1255.dll --offline-customer 2>&1
           $code = $LASTEXITCODE
-          if ($output -notcontains "Removed this run's isolated LocalDB") { throw 'Fixture cleanup not confirmed' }
+          $cleanup = $output -ccontains "Removed this run's isolated LocalDB"
+          $proof = $output -ccontains 'PASS two offline customers have independent sessions and logout'
+          if ($code -ne 0 -or !$cleanup -or !$proof) {
+            $category = 'unknown'
+            $line = 'none'
+            foreach ($item in $output) {
+              $text = [string]$item
+              if ($category -eq 'unknown' -and $text -cmatch '\b(?:System|Microsoft)(?:\.[A-Za-z0-9_]+)*\.(InvalidOperationException|ArgumentException|ArgumentNullException|SqlException|DbUpdateException|HttpRequestException|JsonException|FormatException|TimeoutException|TaskCanceledException|OperationCanceledException|NullReferenceException|FileNotFoundException|KeyNotFoundException|NotSupportedException|InvalidDataException|IOException|AggregateException|CryptographicException|Exception)\b') {
+                $category = $Matches[1]
+              }
+              if ($line -eq 'none' -and $text -cmatch '[\\/]Kafe2\.NormalBootstrap1255[\\/](Program|SmsFixture)\.cs:line ([0-9]{1,5})\b') {
+                $line = $Matches[1] + '.cs:' + $Matches[2]
+              }
+            }
+            Write-Host ("Offline result exit={0} cleanup={1} category={2} source={3}" -f [int]$code,$cleanup,$category,$line)
+            exit 1
+          }
           Write-Host 'Disposable database removal verified'
-          if ($code -ne 0 -or $output -notcontains 'PASS two offline customers have independent sessions and logout') { throw 'Offline fixture did not pass' }
           Write-Host 'Two offline customer sessions and independent logout verified'
