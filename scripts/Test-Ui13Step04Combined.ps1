@@ -174,6 +174,21 @@ foreach ($c in $cases) {
             $line = if ($failurePosition) { $failurePosition.Matches[0].Groups['line'].Value } else { 'unknown' }
             Write-Host ("Synthetic admission failure: exit={0}; category={1}; source-line={2}" -f $fixtureExit,$kind,$line)
         }
+        if ($label -eq 'Kafe2.Step05Operations') {
+            $kind = 'unknown'
+            $position = ''
+            try {
+                $exceptionPattern = '^Unhandled exception\.\s+(?:System\.(?<kind>Exception|PlatformNotSupportedException|InvalidOperationException|TimeoutException|OperationCanceledException)|System\.Threading\.Tasks\.(?<kind>TaskCanceledException)|System\.Net\.Http\.(?<kind>HttpRequestException)|Microsoft\.Data\.SqlClient\.(?<kind>SqlException)):'
+                $positionPattern = '^\s*at\s+.*[\\/]Kafe2\.Step05Operations[\\/]OperationsCheck\.cs:line (?<line>[0-9]{1,5})\s*$'
+                $failureKind = Select-String -LiteralPath $log -Pattern $exceptionPattern -CaseSensitive -ErrorAction Stop | Select-Object -First 1
+                if ($failureKind) { $kind = $failureKind.Matches[0].Groups['kind'].Value }
+                $failurePosition = Select-String -LiteralPath $log -Pattern $positionPattern -CaseSensitive -ErrorAction Stop | Select-Object -First 1
+                if ($failurePosition) { $position = '; OperationsCheck.cs:line ' + $failurePosition.Matches[0].Groups['line'].Value }
+            } catch {
+                # A missing or unreadable log must not expose its path or replace the fixture failure.
+            }
+            throw ("Step05Operations failed: exit={0}; category={1}{2}" -f $fixtureExit,$kind,$position)
+        }
         throw "Test failed: $log"
     }
     "$label passed (Windows; synthetic; Chrome where applicable)."
