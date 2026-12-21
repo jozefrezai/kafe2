@@ -6,10 +6,16 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+// Set-HostedPreview.ps1 marks the published package, independently of portal settings.
+const string previewMarker = "Kafe2.AnonymousPreview";
+var anonymousPreview = File.Exists(Path.Combine(AppContext.BaseDirectory, previewMarker)) ||
+    File.Exists(Path.Combine(builder.Environment.ContentRootPath, previewMarker));
 var name = Environment.GetEnvironmentVariable("KAFE2_WEB_SANDBOX");
 var sandbox = !string.IsNullOrEmpty(name);
 using var authorized=Phase10AuthorizedClientProfile.FromEnvironment(builder.Environment,
     Environment.GetEnvironmentVariable,sandbox);
+if (anonymousPreview && (sandbox || authorized is not null))
+    throw new InvalidOperationException("Anonymous preview cannot host a test profile.");
 if(authorized is not null)
     authorized.Register(builder);
 var ui13BrowserRequested = Environment.GetEnvironmentVariable("KAFE2_UI13_ROLE_BROWSER");
@@ -41,9 +47,10 @@ if(localGoogle is not null)
     builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics",LogLevel.Warning);
     localGoogle.Register(builder.Services);
 }
-if (!sandbox && authorized is null)
+var normalPortals = !anonymousPreview && !sandbox && authorized is null;
+if (normalPortals)
     CafeOwnerEnrollmentStore.RegisterInvitations(builder.Services);
-var portalOnlyDatabase = !sandbox && authorized is null && Kafe2.Web.NormalPortalBootstrap.Register(builder);
+var portalOnlyDatabase = normalPortals && Kafe2.Web.NormalPortalBootstrap.Register(builder);
 var app = builder.Build();
 var googleMarket = Kafe2.Web.GoogleMapMarketGate.FromEnvironment(sandbox, Environment.GetEnvironmentVariable);
 if(authorized is not null)
@@ -141,7 +148,7 @@ if(ui13Browser)
     Kafe2.Web.Ui13OrganizationPortal.Map(app);
     Kafe2.Web.Ui13CustomerPortal.Map(app);
 }
-else if (!sandbox && authorized is null)
+else if (normalPortals)
 {
     Kafe2.Web.Ui13OrganizationPortal.Map(app, acceptance: false);
     Kafe2.Web.Ui13CustomerPortal.Map(app, acceptance: false);

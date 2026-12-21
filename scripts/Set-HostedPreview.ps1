@@ -7,6 +7,11 @@ if(!(Test-Path -LiteralPath (Join-Path $root 'web.config') -PathType Leaf) -or
    !(Test-Path -LiteralPath (Join-Path $target 'index.html') -PathType Leaf)){
  throw 'Expected an existing KAFE2 ASP.NET publish directory.'
 }
+# Presence of this package marker disables portal registration before any database setup.
+# Keep it outside wwwroot. Never patch the normal source tree or its templates.
+$marker=Join-Path $root 'Kafe2.AnonymousPreview'
+Set-Content -LiteralPath $marker -Value 'anonymous-only-v1' -NoNewline -Encoding utf8
+if ((Get-Content -LiteralPath $marker -Raw) -cne 'anonymous-only-v1') { throw 'Preview marker missing.' }
 foreach($file in @('index.html','hosted-preview.css','hosted-preview.js')){
  Copy-Item -LiteralPath (Join-Path $src $file) -Destination (Join-Path $target $file) -Force
 }

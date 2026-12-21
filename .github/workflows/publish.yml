@@ -36,6 +36,15 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dotnet tests/Kafe2.NormalBootstrap1255/bin/Release/net10.0/Kafe2.NormalBootstrap1255.dll --disabled-entry
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Anonymous packaged homepage and closed portal routes on HTTPS TestServer
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP ("anonymous-package-" + [guid]::NewGuid().ToString("N"))
+          dotnet publish src/Kafe2.Web/Kafe2.Web.csproj -c Release --no-build --no-restore -o $package
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & ./scripts/Set-HostedPreview.ps1 -PublishRoot $package
+          dotnet tests/Kafe2.NormalBootstrap1255/bin/Release/net10.0/Kafe2.NormalBootstrap1255.dll --anonymous-package $package
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Prepare disposable test dependencies
         shell: pwsh
         run: |
