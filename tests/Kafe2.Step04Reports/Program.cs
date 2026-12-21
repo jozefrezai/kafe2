@@ -326,7 +326,7 @@ try
     // Configuring presentation never grants access to financial rows or their exports.
     foreach (var reportQuery in new[] { day, day + "&format=xlsx", day + "&format=print" })
     {
-        using var privateReport = await managerLimited.GetAsync(path + reportQuery);
+        using var privateReport = await managerLimited.GetAsync(path + "/finance" + reportQuery);
         Need(privateReport.StatusCode == HttpStatusCode.Forbidden &&
             privateReport.Content.Headers.ContentDisposition is null,
             "An active global chart-policy grant does not authorize financial data, XLSX or print");
