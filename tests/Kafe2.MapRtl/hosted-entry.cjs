@@ -33,6 +33,7 @@ const files = {
       const map=await page.locator("section.map").boundingBox();
       const home=await page.locator("#map-home").boundingBox();
       assert.ok(box && map && home && box.height>=44 && box.y-map.y<=20 && home.x+home.width<=box.x);
+      assert.equal(await button.evaluate(e=>{const r=e.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e;}),true);
       await button.focus();
       assert.equal(await button.evaluate(e=>e.matches(":focus-visible")),true);
       await button.press("Enter");
