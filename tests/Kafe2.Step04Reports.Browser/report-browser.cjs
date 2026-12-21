@@ -2,7 +2,7 @@
 const assert=require("node:assert/strict"),path=require("node:path");
 const { chromium }=require("playwright-core");
 const dates={
- "2026-12-10":"۱۴۰۵/۰۹/۱۹",
+ "2026-12-10":"۱۴۰۵/۰۹/۱۹", "2026-12-11":"۱۴۰۵/۰۹/۲۰",
  "2026-12-19":"۱۴۰۵/۰۹/۲۸","2026-12-20":"۱۴۰۵/۰۹/۲۹","2026-12-21":"۱۴۰۵/۰۹/۳۰",
  "2024-03-19":"۱۴۰۲/۱۲/۲۹","2024-03-20":"۱۴۰۳/۰۱/۰۱",
  "2025-03-20":"۱۴۰۳/۱۲/۳۰","2025-03-21":"۱۴۰۴/۰۱/۰۱",
@@ -525,6 +525,11 @@ if(!output)throw Error("Evidence directory is required");
     await filter("2026-12-20","2026-12-20",200);
     assert.equal(await financeValue.textContent(),"−۲٬۰۰۰ تومان");
     await filter("2026-12-10","2026-12-10",200);
+    assert.equal(await financeValue.textContent(),"−۰٫۵ تومان");
+    await filter("2026-12-10","2026-12-11",200);
+    assert.deepEqual(await timeline.locator("time").evaluateAll(all=>all.map(x=>x.dateTime)),
+      ["2026-12-10","2026-12-11"]);
+    assert.deepEqual(await timeline.locator("bdi").allTextContents(),["−۰٫۵ تومان","۰ تومان"]);
     assert.equal(await financeValue.textContent(),"−۰٫۵ تومان");
     await filter("2026-12-20","2026-12-20",200);
     assert.equal(await financeValue.textContent(),"−۲٬۰۰۰ تومان");
