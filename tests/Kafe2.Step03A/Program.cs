@@ -43,8 +43,14 @@ try
 {
     Check(await db.Cities.AnyAsync(c=>c.Name=="بوشهر نمونه"),"Catalog fixture missing");
     var hasher=new PasswordHasher<KafeUser>();
-    var names=new[]{"admin","marketer","owner"};
-    var accounts=names.Select(path=>new Actor(path,Guid.NewGuid(),Guid.NewGuid().ToString("N").ToUpperInvariant(),
+    var names=args is ["--single-portal"] ? new[]{"admin","marketer","owner","multiple","none"} : new[]{"admin","marketer","owner"};
+    string FixtureLogin(string path) => path switch
+    {
+        "admin" when args is ["--single-portal"] => "Admin",
+        "marketer" when args is ["--single-portal"] => "b",
+        _ => Guid.NewGuid().ToString("N").ToUpperInvariant()
+    };
+    var accounts=names.Select(path=>new Actor(path,Guid.NewGuid(),FixtureLogin(path),
         Convert.ToHexString(RandomNumberGenerator.GetBytes(24)),RandomNumberGenerator.GetBytes(20))).ToArray();
     var city=new City { Id=Guid.NewGuid(),Name="Synthetic-"+Guid.NewGuid().ToString("N") };
     var business=new Business { Id=Guid.NewGuid(),OwnerId=accounts[2].Id,Type=VenueType.Cafe };
@@ -57,7 +63,7 @@ try
     db.AddRange(city,business,ownBranch,foreignOwner,foreignBusiness,foreignBranch);
     foreach (var a in accounts)
     {
-        var u=new KafeUser { Id=a.Id, UserName=a.Login, NormalizedUserName=a.Login, TwoFactorEnabled=true,
+        var u=new KafeUser { Id=a.Id, UserName=a.Login, NormalizedUserName=a.Login.ToUpperInvariant(), TwoFactorEnabled=true,
             SecurityStamp=Guid.NewGuid().ToString("N") };
         u.PasswordHash=hasher.HashPassword(u,a.Password);
         db.Add(u);
@@ -69,6 +75,15 @@ try
         if(!await db.Set<Permission>().AsNoTracking().AnyAsync(p=>p.Key==key)) db.Add(new Permission{Key=key});
         db.AddRange(role,new RolePermission { RoleId=role.Id,PermissionKey=key },
             new ScopedRoleAssignment {Id=Guid.NewGuid(),RoleId=role.Id,UserId=a.Id,CityId=city.Id});
+        if(args is ["--single-portal"])
+            db.Add(new ScopedRoleAssignment {Id=Guid.NewGuid(),RoleId=role.Id,UserId=accounts[3].Id,CityId=city.Id});
+    }
+    if(args is ["--single-portal"])
+    {
+        // Organizational membership without any portal grant or accepted branch.
+        var memberRole=new IdentityRole<Guid> { Id=Guid.NewGuid() };
+        db.AddRange(memberRole,new IdentityUserRole<Guid> {
+            RoleId=memberRole.Id,UserId=accounts.Single(a=>a.Path=="none").Id });
     }
     await db.SaveChangesAsync();
     foreach (var a in accounts)
@@ -78,6 +93,63 @@ try
             INSERT dbo.OrganizationMfa(UserId,ProtectedSecret,LastCounter,FailedCount)
             VALUES ({a.Id},{value},-1,0)
             """);
+    }
+
+    if(args is ["--single-portal"])
+    {
+        Check(accounts[0].Login=="Admin" && accounts[1].Login=="b" &&
+            accounts[0].Password!=accounts[1].Password && !accounts[0].Secret.SequenceEqual(accounts[1].Secret),
+            "single-portal identities use independent disposable credentials");
+        await using var singleHost=new NormalFactory(connection,protector,sender,otpKey,identityKey);
+        using (var pageClient=singleHost.CreateClient(new WebApplicationFactoryClientOptions {
+            BaseAddress=new Uri("https://localhost"),AllowAutoRedirect=false}))
+        {
+            using var entry=await pageClient.GetAsync("/enter");
+            Check(entry.StatusCode==HttpStatusCode.OK && entry.Headers.CacheControl is {Private:true,NoStore:true} &&
+                (await entry.Content.ReadAsStringAsync()).Contains("data-ready=\"true\""),"HTTPS shared entry");
+            using var raw=await pageClient.GetAsync("/ui13-enter.html");
+            Check(raw.StatusCode==HttpStatusCode.NotFound,"no static entry template");
+        }
+        const string endpoint="/ui13/organization/signin";
+        foreach(var actor in accounts)
+        {
+            using var browser=singleHost.CreateClient(new WebApplicationFactoryClientOptions {
+                BaseAddress=new Uri("https://localhost"),AllowAutoRedirect=false,HandleCookies=true});
+            browser.DefaultRequestHeaders.Add("Origin","https://localhost");
+            async Task Denied(object input)
+            {
+                using var refused=await browser.PostAsJsonAsync(endpoint,input);
+                Check(refused.StatusCode==HttpStatusCode.Unauthorized && !refused.Headers.Contains("Set-Cookie") &&
+                    (await refused.Content.ReadAsByteArrayAsync()).Length==0,"generic denial without cookie or role");
+            }
+            var proof=new {actor.Login,actor.Password,code=CurrentCode(actor.Secret)};
+            if(actor.Path is "multiple" or "none")
+            {
+                await Denied(proof);
+                Check(!await db.Database.SqlQuery<int>($"SELECT 1 AS [Value] FROM dbo.OrganizationSessions WHERE UserId={actor.Id}").AnyAsync(),
+                    $"{actor.Path} account has no issued session");
+                continue;
+            }
+            if(actor.Path=="admin")
+            {
+                await Denied(new {actor.Login});
+                await Denied(new {Login=Guid.NewGuid().ToString("N"),actor.Password,proof.code});
+                await Denied(new {actor.Login,Password="wrong",proof.code});
+            }
+            var key=actor.Path=="admin"?"manager":actor.Path;
+            using var accepted=await browser.PostAsJsonAsync(endpoint,proof);
+            Check(accepted.StatusCode==HttpStatusCode.OK &&
+                (await accepted.Content.ReadFromJsonAsync<Dictionary<string,string>>()) is {Count:1} body &&
+                body["role"]==key,"single role returned after both factors");
+            var issued=accepted.Headers.GetValues("Set-Cookie").Single().ToLowerInvariant();
+            Check(issued.StartsWith("__host-kafe2-ui13-"+key+"=") && issued.Contains("secure") &&
+                issued.Contains("httponly") && issued.Contains("samesite=strict"),"secure role cookie");
+            using var active=await browser.GetAsync("/ui13/organization/"+key+"/sessions");
+            Check(active.StatusCode==HttpStatusCode.OK,"role session accepted");
+            await Denied(proof);
+        }
+        Console.WriteLine("PASS single portal, generic denial, replay, zero and multiple eligible roles");
+        return;
     }
 
     if(args is ["--03c-shared-client"])

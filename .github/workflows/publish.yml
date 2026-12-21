@@ -29,6 +29,13 @@ jobs:
         run: dotnet restore Kafe2.sln
       - name: Build
         run: dotnet build Kafe2.sln -c Release --no-restore
+      - name: Disabled shared entry on unconfigured HTTPS TestServer
+        shell: pwsh
+        run: |
+          dotnet build tests/Kafe2.NormalBootstrap1255/Kafe2.NormalBootstrap1255.csproj -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet tests/Kafe2.NormalBootstrap1255/bin/Release/net10.0/Kafe2.NormalBootstrap1255.dll --disabled-entry
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Prepare disposable test dependencies
         shell: pwsh
         run: |
@@ -49,6 +56,17 @@ jobs:
           if (!$localDbPath) { throw 'SQL Server LocalDB is required on the test runner' }
           & $localDbPath start MSSQLLocalDB
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Synthetic single-portal organization sign-in on disposable LocalDB
+        shell: pwsh
+        run: |
+          dotnet build tools/Kafe2.Demo/Kafe2.Demo.csproj -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build tests/Kafe2.Step03A/Kafe2.Step03A.csproj -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet tests/Kafe2.Step03A/bin/Release/net10.0/Kafe2.Step03A.dll --single-portal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Synthetic shared entry keyboard and destination checks
+        run: node tests/Kafe2.Step03A/entry.cjs
       - name: Unit tests on the release build
         run: dotnet test Kafe2.sln -c Release --no-build --no-restore --verbosity normal
       - name: Persian map label regression

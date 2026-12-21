@@ -29,6 +29,27 @@ await using(var off = new BootstrapHost(null,null))
     var services=off.Services.GetRequiredService<IServiceProviderIsService>();
     Check(!services.IsService(typeof(KafeDbContext))&&!services.IsService(typeof(OrganizationSessions))&&
         !services.IsService(typeof(ICustomerCodeSender))&&!services.IsService(typeof(CustomerSessions)),"unexpected provider");
+    if(args is ["--disabled-entry"])
+    {
+        using var entry=await client.GetAsync("/enter");
+        Check(entry.StatusCode==HttpStatusCode.OK && entry.Content.Headers.ContentType?.MediaType=="text/html" &&
+            entry.Headers.CacheControl is {Private:true,NoStore:true} && !entry.Headers.Contains("Set-Cookie"),
+            "disabled entry response");
+        var html=await entry.Content.ReadAsStringAsync();
+        Check(html.Contains("data-ready=\"false\"") &&
+            html.Contains("<form hidden method=\"post\" action=\"/ui13/organization/signin\">") &&
+            html.Contains("href=\"/login\""),"hidden organization form and customer link");
+
+        using var denied=await client.PostAsJsonAsync("/ui13/organization/signin",new {});
+        Check(denied.StatusCode==HttpStatusCode.ServiceUnavailable &&
+            denied.Headers.CacheControl is {Private:true,NoStore:true} && !denied.Headers.Contains("Set-Cookie") &&
+            denied.Headers.Location is null,"disabled sign-in response");
+        var problem=await denied.Content.ReadFromJsonAsync<JsonElement>();
+        Check(problem.GetProperty("status").GetInt32()==503 && !problem.TryGetProperty("role",out _) &&
+            !problem.TryGetProperty("destination",out _),"disabled sign-in problem details");
+        Console.WriteLine("PASS unconfigured HTTPS shared entry, customer link, private no-store and 503 without role or cookie");
+        return;
+    }
     foreach(var role in new[]{"admin","marketer","owner","customer"})
     {
         var page=role=="customer"?"/login":"/"+role+"/login";

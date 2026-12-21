@@ -10,7 +10,10 @@ namespace Kafe2.Infrastructure.Persistence;
 
 public enum OrganizationPortalRole { Manager = 1, Marketer, Owner }
 public enum OrganizationSignInOutcome { Invalid, Prohibited, Locked, Issued }
-public sealed record OrganizationSignInResult(OrganizationSignInOutcome Outcome, string? Bearer = null, DateTimeOffset? ExpiresUtc = null);
+public sealed record OrganizationSignInResult(OrganizationSignInOutcome Outcome, string? Bearer = null, DateTimeOffset? ExpiresUtc = null)
+{
+    public OrganizationPortalRole? SinglePortal { get; init; }
+}
 public sealed record OrganizationSessionSummary(DateTimeOffset IssuedUtc, DateTimeOffset ExpiresUtc, bool IsCurrent);
 public sealed record OrganizationSessionPrincipal(Guid UserId, DateTimeOffset ExpiresUtc)
 {
@@ -50,8 +53,12 @@ public sealed class OrganizationSessions(KafeDbContext db, TimeProvider clock, I
         return principal is not null && await HasPortalAccessAsync(principal.UserId, requiredRole, ct) ? principal : null;
     }
 
+    public Task<OrganizationSignInResult> SignInForSinglePortalAsync(string normalizedUserName, string password,
+        string otp, CancellationToken ct = default)
+        => SignInCoreAsync(normalizedUserName, password, otp, null, ct, singlePortal: true);
+
     private async Task<OrganizationSignInResult> SignInCoreAsync(string normalizedUserName, string password, string otp,
-        OrganizationPortalRole? requiredRole, CancellationToken ct)
+        OrganizationPortalRole? requiredRole, CancellationToken ct, bool singlePortal = false)
     {
         if (string.IsNullOrWhiteSpace(normalizedUserName) || normalizedUserName.Length > 256 || password is not { Length: >=1 and <=256 } ||
             otp is not { Length: 6 } || !otp.All(char.IsAsciiDigit))
@@ -61,7 +68,7 @@ public sealed class OrganizationSessions(KafeDbContext db, TimeProvider clock, I
         var uid = await db.Users.AsNoTracking().Where(u => u.NormalizedUserName == normalizedUserName)
             .Select(u => (Guid?)u.Id).SingleOrDefaultAsync(ct);
         if (uid is null) return new(OrganizationSignInOutcome.Prohibited);
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(singlePortal ? IsolationLevel.Serializable : IsolationLevel.ReadCommitted, ct);
         if (!await BookingAllocation.Lock(db, "AspNetUsers", uid.Value, ct)) return new(OrganizationSignInOutcome.Prohibited);
         var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == uid, ct);
         var now = clock.GetUtcNow();
@@ -95,6 +102,19 @@ public sealed class OrganizationSessions(KafeDbContext db, TimeProvider clock, I
             return new(locked is not null ? OrganizationSignInOutcome.Locked : OrganizationSignInOutcome.Invalid);
         }
 
+        OrganizationPortalRole? selected = null;
+        if (singlePortal)
+        {
+            // Resolve only after both factors, before consuming the counter or issuing any session.
+            foreach (var candidate in Enum.GetValues<OrganizationPortalRole>())
+            {
+                if (!await HasPortalAccessAsync(uid.Value, candidate, ct)) continue;
+                if (selected.HasValue) return new(OrganizationSignInOutcome.Prohibited);
+                selected = candidate;
+            }
+            if (!selected.HasValue) return new(OrganizationSignInOutcome.Prohibited);
+        }
+
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         var digest = Digest(token);
         var expires = now.AddHours(8);
@@ -104,7 +124,7 @@ public sealed class OrganizationSessions(KafeDbContext db, TimeProvider clock, I
             VALUES ({Guid.NewGuid()},{uid.Value},{digest},{stamp},{now},{expires});
             """, ct);
         await tx.CommitAsync(ct);
-        return new(OrganizationSignInOutcome.Issued, token, expires);
+        return new(OrganizationSignInOutcome.Issued, token, expires) { SinglePortal = selected };
     }
 
     // Provisioning is out-of-band. Match a password-independent, high-entropy backup code

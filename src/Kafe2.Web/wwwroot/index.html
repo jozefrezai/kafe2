@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark"><meta name="theme-color" content="#0b57d0">
   <title>کافه‌یاب | کشف کافه‌های بوشهر</title><link rel="manifest" href="/manifest.webmanifest?v=blue-1"><link rel="icon" href="/cafe-icon.svg?v=blue-1"><link rel="apple-touch-icon" href="/cafe-192.png?v=blue-1">
-  <link rel="stylesheet" href="/discovery.css?v=guide-1"><link rel="stylesheet" href="/vendor/maplibre-5.24.0/maplibre-gl.css"><script src="/vendor/maplibre-5.24.0/maplibre-gl-csp.js" defer></script><script src="/openfreemap.js?v=4" defer></script><script src="/street-map.js" defer></script><script src="/theme.js?v=1" defer></script><script src="/discovery.js?v=ui13-portal-1" defer></script><script src="/app-install.js" defer></script>
+  <link rel="stylesheet" href="/discovery.css?v=entry-1"><link rel="stylesheet" href="/vendor/maplibre-5.24.0/maplibre-gl.css"><script src="/vendor/maplibre-5.24.0/maplibre-gl-csp.js" defer></script><script src="/openfreemap.js?v=4" defer></script><script src="/street-map.js" defer></script><script src="/theme.js?v=1" defer></script><script src="/discovery.js?v=ui13-portal-1" defer></script><script src="/app-install.js" defer></script>
 <script defer src="/form-feedback.js"></script><link rel="stylesheet" href="/ops-panels.css?v=1"></head>
 <body class="map-homepage">
 <a class="skip" href="#results">رفتن به فهرست کافه‌ها</a>
@@ -14,7 +14,6 @@
   <button type="button" id="browse-map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/></svg><span>نقشه</span></button>
   <button type="button" id="open-favorites" data-account-section="my-favorites" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg><span>ذخیره‌ها</span></button>
   <button type="button" id="open-orders" data-account-section="my-orders" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6"/></svg><span>سفارش‌ها</span></button>
-  <a id="customer-login-link" href="/login" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 20a7 7 0 0 1 14 0"/></svg><span>ورود مشتری</span></a>
   <a id="account-link" href="#account-access" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 20a7 7 0 0 1 14 0"/></svg><span>حساب من</span></a>
   <div class="rail-bottom"><button type="button" id="theme" aria-label="تغییر روشنایی صفحه"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>ظاهر</span></button><button id="app-tools-open" type="button" aria-controls="app-tools" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 7v7m-2.5-2.5L12 14l2.5-2.5m-4.5 4h4"/></svg><span>نصب</span></button><a id="ops-link" href="/ops.html" hidden>پنل مدیریت</a></div>
  </nav>
@@ -73,7 +72,8 @@
     </details>
     <button class="panel-visibility" type="button" id="panel-visibility" aria-controls="panel" aria-expanded="true" aria-label="باز یا بسته کردن پنل نتایج">›</button>
 <section class="map" aria-labelledby="map-title">
-<div class="map-filters" aria-label="فیلترهای نقشه"><button id="my-bookings-open" type="button" aria-controls="account-access" hidden>رزروهای من</button>
+<div class="map-filters" aria-label="فیلترهای نقشه"><a id="customer-login-link" href="/enter" hidden>ورود</a>
+       <button id="my-bookings-open" type="button" aria-controls="account-access" hidden>رزروهای من</button>
        <div class="map-chips"><button type="button" data-venue="" aria-pressed="true">همه</button><button type="button" data-venue="1" aria-pressed="false">کافه‌ها</button><button type="button" data-venue="2" aria-pressed="false">رستوران‌ها</button></div>
        <div class="map-order"><label for="sort" class="sr">ترتیب پیشنهادها</label><select id="sort"><option value="discount">بیشترین تخفیف</option><option value="near">نزدیک‌ترین</option><option value="name">نام کافه</option></select>
        <label for="area" class="sr">محلهٔ انتخابی</label><select id="area"><option value="center">مرکز بوشهر</option><option value="north">شمال بوشهر</option><option value="coast">ساحل بوشهر</option></select></div>
