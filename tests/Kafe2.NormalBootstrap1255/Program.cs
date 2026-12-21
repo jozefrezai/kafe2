@@ -113,7 +113,11 @@ Console.WriteLine("Created isolated "+dbName);
 try
 {
     await db.Database.MigrateAsync();
-    if(fixture!=null)await fixture.Verify(browser);
+    if(fixture!=null)
+    {
+        using var secondCustomer=Client(app);
+        await fixture.Verify(browser,secondCustomer);
+    }
     var protector=scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>();
     var hasher=new PasswordHasher<KafeUser>();
     var names=new[]{"admin","marketer","owner"};
