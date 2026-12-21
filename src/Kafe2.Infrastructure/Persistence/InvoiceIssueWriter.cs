@@ -7,19 +7,33 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Kafe2.Infrastructure.Persistence;
 
-public enum InvoiceIssueOutcome { Issued, Replayed, ChangedRequest, Missing, Forbidden, Invalid, AwaitVisitOrPayment, RequiresManager, AlreadyFinal }
+public enum InvoiceIssueOutcome { Issued, Replayed, ChangedRequest, Missing, Forbidden, Invalid, AwaitVisitOrPayment, RequiresManager, AlreadyFinal, StaleDispute }
 public readonly record struct InvoiceIssueResult(InvoiceIssueOutcome Outcome, Guid? InvoiceId = null, int Revision = 0);
+
+public readonly record struct InvoiceDisputeSelection(Guid CaseId, Guid InvoiceId, int Revision);
 
 /// <summary>Creates a new immutable invoice version and durable operational work under the purchase lock.</summary>
 public sealed class InvoiceIssueWriter(KafeDbContext db, TimeProvider clock)
 {
     public const string ResolvePermission = "Invoices.Resolve";
-    public async Task<InvoiceIssueResult> IssueAsync(Guid authenticatedActor, Guid purchaseId, Guid requestKey,
-        long consumedRial, bool managerCorrection, InvoiceDeadlines policy, CancellationToken ct = default)
+    private const string DisputeResolved = "InvoiceDisputeResolved";
+
+    public Task<InvoiceIssueResult> IssueAsync(Guid authenticatedActor, Guid purchaseId, Guid requestKey,
+        long consumedRial, bool managerCorrection, InvoiceDeadlines policy, CancellationToken ct = default) =>
+        IssueCoreAsync(authenticatedActor, purchaseId, requestKey, consumedRial, managerCorrection, policy, null, ct);
+
+    public Task<InvoiceIssueResult> CorrectDisputeAsync(Guid authenticatedActor, Guid purchaseId, Guid requestKey,
+        long consumedRial, InvoiceDisputeSelection selection, InvoiceDeadlines policy, CancellationToken ct = default) =>
+        IssueCoreAsync(authenticatedActor, purchaseId, requestKey, consumedRial, true, policy, selection, ct);
+
+    private async Task<InvoiceIssueResult> IssueCoreAsync(Guid authenticatedActor, Guid purchaseId, Guid requestKey,
+        long consumedRial, bool managerCorrection, InvoiceDeadlines policy, InvoiceDisputeSelection? selection, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(policy);
         if (authenticatedActor == Guid.Empty || purchaseId == Guid.Empty || requestKey == Guid.Empty || consumedRial < 0 ||
             policy.ReminderMinutes < 1 || policy.AutoAcceptMinutes <= policy.ReminderMinutes || policy.AutoAcceptMinutes > 10080)
+            return new(InvoiceIssueOutcome.Invalid);
+        if (selection is { } input && (input.CaseId == Guid.Empty || input.InvoiceId == Guid.Empty || input.Revision < 1))
             return new(InvoiceIssueOutcome.Invalid);
         if (db.Database.CurrentTransaction is not null || db.ChangeTracker.Entries().Any())
             throw new InvalidOperationException("Use a fresh invoice-issuance context.");
@@ -45,9 +59,27 @@ public sealed class InvoiceIssueWriter(KafeDbContext db, TimeProvider clock)
                           select new { i.Id, i.Revision, i.NominalRial, a.Action }).SingleOrDefaultAsync(ct);
         var action = managerCorrection ? "InvoiceCorrected" : "InvoiceIssued";
         if (prior is not null)
-            return prior.NominalRial == consumedRial && prior.Action == action
-                ? new(InvoiceIssueOutcome.Replayed, prior.Id, prior.Revision)
-                : new(InvoiceIssueOutcome.ChangedRequest);
+        {
+            if (prior.NominalRial != consumedRial || prior.Action != action)
+                return new(InvoiceIssueOutcome.ChangedRequest);
+            // A legacy invoice audit alone cannot identify the dispute chosen by the manager.
+            // The case retains its original invoice, whose purchase/revision pair is unique.
+            if (selection is { } retry)
+            {
+                var decisions = await (from audit in db.Set<AuditRecord>().AsNoTracking()
+                    join dispute in db.Set<PurchaseCase>().AsNoTracking() on audit.TargetId equals dispute.Id
+                    join original in db.Set<PurchaseInvoice>().AsNoTracking() on dispute.InvoiceId equals (Guid?)original.Id
+                    where audit.ActorId == authenticatedActor && audit.BranchId == purchase.BranchId &&
+                        audit.CorrelationId == requestKey && audit.Action == DisputeResolved && audit.TargetKind == "PurchaseCase" &&
+                        dispute.PurchaseId == purchaseId && dispute.Kind == CaseKind.Dispute && dispute.State == ReviewState.Accepted &&
+                        dispute.DecidedById == authenticatedActor && dispute.ResolvedUtc == audit.RecordedUtc &&
+                        original.PurchaseId == purchaseId && original.State == InvoiceState.Superseded
+                    select new InvoiceDisputeSelection(dispute.Id, original.Id, original.Revision)).Take(2).ToListAsync(ct);
+                if (decisions.Count != 1 || decisions[0] != retry || retry.Revision != prior.Revision - 1)
+                    return new(InvoiceIssueOutcome.ChangedRequest);
+            }
+            return new(InvoiceIssueOutcome.Replayed, prior.Id, prior.Revision);
+        }
 
         var previous = await db.Set<PurchaseInvoice>().Where(i=>i.PurchaseId==purchaseId)
             .OrderByDescending(i=>i.Revision).FirstOrDefaultAsync(ct);
@@ -55,6 +87,12 @@ public sealed class InvoiceIssueWriter(KafeDbContext db, TimeProvider clock)
             return new(InvoiceIssueOutcome.AlreadyFinal);
         var disputes = await db.Set<PurchaseCase>().Where(c=>c.PurchaseId==purchaseId &&
             c.Kind==CaseKind.Dispute && c.State==ReviewState.Pending).ToListAsync(ct);
+        // Validate the selected row only for a fresh command, still under the purchase lock.
+        if (selection is { } expected &&
+            (previous is null || previous.Id != expected.InvoiceId || previous.Revision != expected.Revision ||
+             previous.State != InvoiceState.Disputed || disputes.Count != 1 || disputes[0].Id != expected.CaseId ||
+             disputes[0].InvoiceId != previous.Id || disputes[0].ResolvedUtc != null || disputes[0].DecidedById != null))
+            return new(InvoiceIssueOutcome.StaleDispute);
         if (disputes.Count > 0 && (!managerCorrection || previous is null || disputes.Any(c=>c.InvoiceId!=previous.Id)))
             return new(InvoiceIssueOutcome.RequiresManager);
         if (managerCorrection && previous is null) return new(InvoiceIssueOutcome.Invalid);
@@ -83,6 +121,10 @@ public sealed class InvoiceIssueWriter(KafeDbContext db, TimeProvider clock)
         db.Add(invoice);
         db.Add(new AuditRecord { Id=Guid.NewGuid(),ActorId=authenticatedActor,BranchId=purchase.BranchId,
             CorrelationId=requestKey,Action=action,TargetKind="PurchaseInvoice",TargetId=invoice.Id,RecordedUtc=now });
+        if (selection is { } resolved)
+            db.Add(new AuditRecord { Id = Guid.NewGuid(), ActorId = authenticatedActor, BranchId = purchase.BranchId,
+                CorrelationId = requestKey, Action = DisputeResolved, TargetKind = "PurchaseCase",
+                TargetId = resolved.CaseId, RecordedUtc = now });
         db.Add(new OutboxEvent { Id=Guid.NewGuid(),EventKey=$"invoice-issued:{invoice.Id:N}",ContractName="invoice-issued",
             ContractVersion=1,OccurredUtc=now,PayloadJson=JsonSerializer.Serialize(new { PurchaseId=purchaseId,InvoiceId=invoice.Id }) });
         db.AddRange(new ScheduledJob { Id=Guid.NewGuid(),JobKey=$"invoice-reminder:{invoice.Id:N}",
