@@ -143,7 +143,10 @@ public sealed class InvoiceIssueLocalDbTests
         Assert.All(audits, a => Assert.Equal(winnerKey, a.CorrelationId));
         Assert.Single(audits, a => a.Action == "InvoiceDisputeResolved" && a.TargetKind == "PurchaseCase" && a.TargetId == pending.Id);
         Assert.Single(audits, a => a.Action == "InvoiceCorrected" && a.TargetKind == "PurchaseInvoice" && a.TargetId == winner.InvoiceId);
-        Assert.Equal(2, await check.Set<ScheduledJob>().CountAsync(j => j.TargetId == winner.InvoiceId));
+        var winnerJobs = await check.Set<ScheduledJob>().Where(j => j.TargetId == winner.InvoiceId).ToListAsync();
+        Assert.Equal(2, winnerJobs.Count);
+        Assert.Equal(now.AddMinutes(30), Assert.Single(winnerJobs, j => j.Kind == "invoice-reminder").NextAttemptUtc);
+        Assert.Equal(now.AddHours(12), Assert.Single(winnerJobs, j => j.Kind == "invoice-auto-accept").NextAttemptUtc);
         var eventKey = $"invoice-issued:{winner.InvoiceId:N}";
         Assert.Single(await check.Set<OutboxEvent>().Where(e => e.EventKey == eventKey).ToListAsync());
         var finalPayment = await check.Set<PurchasePayment>().AsNoTracking().SingleAsync(p => p.PurchaseId == data.Purchase);
