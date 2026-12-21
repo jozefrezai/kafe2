@@ -83,6 +83,9 @@ if ($IncludeOwnerSmoke -and $IncludeOwnerImports) { throw 'Choose one owner mode
 if ($IncludeOwnerSmoke -or $IncludeOwnerImports) {
     $cases += @{ Name='Kafe2.Step06Owner'; Options=@($(if ($IncludeOwnerSmoke) { '--browser' } else { '--owner-imports' })) }
 }
+if ($IncludeOwnerSmoke) {
+    $cases += @{ Name='Kafe2.Step06Owner'; Label='Kafe2.Step06Owner.CustomerRoute'; Options=@('--customer-route') }
+}
 if ($IncludeReportBrowser) {
     $cases += @{ Name='Kafe2.Step04Reports.Browser'; Options=@('--output', "artifacts/ui13-04-combined-browser-$nonce") }
 }
