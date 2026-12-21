@@ -21,6 +21,8 @@ async function checkOwnerPlanSwitch(page) {
             floors:[{floorId:"30000000-0000-4000-8000-000000000001",label:"Ground",level:0,
                 widthMm:item === a ? 5000 : 8000,heightMm:6000}],inventory:[],placements:[]});
     }
+    const upperFloor = "30000000-0000-4000-8000-000000000002";
+    responses.get(b.plan).floors.push({floorId:upperFloor,label:"Upper",level:1,widthMm:null,heightMm:null});
     // Handle only synthetic branch calls outside the serialized TestServer bridge.
     const calls = [];
     const branchRoutes = "https://localhost" + root + "**";
@@ -71,6 +73,23 @@ async function checkOwnerPlanSwitch(page) {
     assert.equal(await panel.getByRole("combobox",{name:"انتخاب سالن"}).inputValue(),b.hallId);
     assert.equal(await panel.locator("[data-plan-map]").getAttribute("viewBox"),"0 0 8000 6000");
     assert.equal(await panel.locator("button,input,textarea,form").count(),0);
+
+    // Exercise the native floor picker only after the delayed plan has settled.
+    const floor = panel.getByRole("combobox",{name:"انتخاب طبقه",exact:true});
+    const floorFocused = () => floor.evaluate(el => el === document.activeElement);
+    await panel.getByRole("combobox",{name:"انتخاب سالن",exact:true}).focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await floorFocused(),true);
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await floor.inputValue(),upperFloor);
+    assert.equal(await floorFocused(),true);
+    assert.match(await panel.locator("[data-plan-floor]").textContent(),/ابعاد این طبقه هنوز ثبت نشده/);
+    assert.equal(await panel.locator("[data-plan-map]").count(),0);
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await floor.inputValue(),responses.get(b.plan).floors[0].floorId);
+    assert.equal(await floorFocused(),true);
+    assert.equal(await panel.locator("[data-plan-map]").getAttribute("viewBox"),"0 0 8000 6000");
+
     await page.unroute(branchRoutes);
     assert.deepEqual(calls,[root,a.detail,a.halls,a.plan,b.detail,b.halls,b.plan].map(path => ["GET",path]));
 }
