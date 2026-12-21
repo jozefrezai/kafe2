@@ -268,6 +268,14 @@ let queue = Promise.resolve();
         await page.locator("#block-day").selectOption({index:1});
         const block = page.getByRole("button",{name:"ثبت زمان غیرفعال"});
         await page.locator("#block-start").fill("12:05");
+        await page.locator("#block-end").fill("12:05");
+        const blockPostCount = () => posts.filter(path => path.endsWith("/table-blocks")).length;
+        const beforeEqualTime = blockPostCount();
+        await block.press("Enter");
+        await page.getByText("پایان باید پس از شروع و در همان روز باشد.",{exact:true}).waitFor();
+        assert(await page.locator("#block-end").evaluate(el => el === document.activeElement));
+        assert.equal(blockPostCount(),beforeEqualTime);
+
         await page.locator("#block-end").fill("12:25");
         await block.click();
         await page.getByText(/این زمان با رزرو/).waitFor();
