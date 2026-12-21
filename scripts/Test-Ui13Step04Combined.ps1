@@ -2,7 +2,7 @@
 param([switch]$IncludeMarketerSmoke,[switch]$IncludeReportBrowser,[switch]$IncludeOwnerSmoke,[switch]$IncludeOwnerImports,[string]$BuildDirectoryRoot)
 
 $ErrorActionPreference = 'Stop'
-if (!$IsWindows) { throw 'This proof requires the user-authorized Windows LocalDB computer.' }
+if (!$IsWindows) { throw 'This proof requires Windows SQL Server LocalDB and synthetic fixtures.' }
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location -LiteralPath $root
 if (!(Test-Path -LiteralPath 'Kafe2.sln' -PathType Leaf)) { throw 'No KAFE2 solution at the script root.' }
@@ -65,6 +65,7 @@ $build | Set-Content -Encoding utf8 -LiteralPath (Join-Path $directory 'build-lo
 
 $cases = @(
     @{ Name='Kafe2.Step04AdmissionHttp'; Options=@('--browser') }
+    @{ Name='Kafe2.Step04AdmissionLifecycle'; Options=@(); ServiceOnly=$true }
     @{ Name='Kafe2.Step04AppearanceHttp'; Options=@() }
     @{ Name='Kafe2.Step04Reports'; Options=@() }
     @{ Name='Kafe2.Step04Regions'; Options=@() }
@@ -119,6 +120,7 @@ $before = @(SourceManifest)
 $before | Set-Content -Encoding utf8 -LiteralPath (Join-Path $directory 'source-before.sha256')
 & git rev-parse HEAD | Set-Content -Encoding utf8 -LiteralPath (Join-Path $directory 'base-commit.txt')
 $web = @()
+$infrastructure = @()
 foreach ($name in @($cases.Name | Select-Object -Unique)) {
     $log = Join-Path $directory ($name + '.build.log')
     & dotnet build ("tests/" + $name) -c Release --artifacts-path $build --source $packages -p:NuGetAudit=false -m:1 2>&1 > $log
@@ -126,10 +128,14 @@ foreach ($name in @($cases.Name | Select-Object -Unique)) {
 
     $bin = Join-Path $build "bin/$name/release"
     Assert-Ui13SqlClientOutput $name $bin
-    $web += [pscustomobject]@{Suite=$name;Hash=(Get-FileHash -LiteralPath (Join-Path $bin 'Kafe2.Web.dll')).Hash}
+    $infrastructure += (Get-FileHash -LiteralPath (Join-Path $bin 'Kafe2.Infrastructure.dll')).Hash
+    if (!($cases | Where-Object { $_.Name -eq $name -and $_.ServiceOnly })) {
+        $web += [pscustomobject]@{Suite=$name;Hash=(Get-FileHash -LiteralPath (Join-Path $bin 'Kafe2.Web.dll')).Hash}
+    }
 }
 $web | ForEach-Object { $_.Hash + '  ' + $_.Suite } | Set-Content -Encoding utf8 -LiteralPath (Join-Path $directory 'web-dll.sha256')
 if (@($web.Hash | Sort-Object -Unique).Count -ne 1) { throw 'The test projects did not produce identical Web release assemblies.' }
+if (@($infrastructure | Sort-Object -Unique).Count -ne 1) { throw 'The test projects did not produce identical Infrastructure release assemblies.' }
 $compiled = @(SourceManifest)
 $compiled | Set-Content -Encoding utf8 -LiteralPath (Join-Path $directory 'source-compiled.sha256')
 if (Compare-Object $before $compiled -CaseSensitive) { throw 'Source changed during build; repeat on stable inputs.' }
