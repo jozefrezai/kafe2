@@ -32,6 +32,20 @@ public sealed class InvoiceIssueLocalDbTests
             new PurchaseCase {Id=Guid.NewGuid(),PurchaseId=data.Purchase,InvoiceId=invoice.Id,RequestedById=data.Customer,
                 OpenedUtc=now,Kind=CaseKind.Dispute,State=ReviewState.Pending,PrivateReason="synthetic"});
         await seed.SaveChangesAsync();
+        var disputeBefore = await seed.Set<PurchaseCase>().AsNoTracking().SingleAsync(c =>
+            c.PurchaseId == data.Purchase && c.Kind == CaseKind.Dispute);
+        Assert.Equal(ReviewState.Pending, disputeBefore.State);
+        var paymentBefore = await seed.Set<PurchasePayment>().AsNoTracking().SingleAsync(p => p.PurchaseId == data.Purchase);
+        async Task<(int Documents, int Entries, int Refunds, int Holds, int Settlements)> FinancialCounts(KafeDbContext db)
+        {
+            var documents = db.Set<LedgerDocument>().Where(d => d.PurchaseId == data.Purchase);
+            return (await documents.CountAsync(),
+                await db.Set<LedgerEntry>().CountAsync(e => documents.Any(d => d.Id == e.DocumentId)),
+                await db.Set<PaymentRefund>().CountAsync(r => r.PaymentId == paymentBefore.Id),
+                await db.Set<WalletHold>().CountAsync(h => h.PaymentId == paymentBefore.Id),
+                await db.Set<SettlementRequest>().CountAsync(s => s.PurchaseId == data.Purchase));
+        }
+        var countsBefore = await FinancialCounts(seed);
         var key=Guid.NewGuid();
         await using var owner=Phase02SqlFixture.Context();
         Assert.Equal(InvoiceIssueOutcome.RequiresManager,(await new InvoiceIssueWriter(owner,clock)
@@ -46,6 +60,22 @@ public sealed class InvoiceIssueLocalDbTests
         await using var check=Phase02SqlFixture.Context();
         Assert.Equal(InvoiceState.Superseded,(await check.Set<PurchaseInvoice>().FindAsync(data.Invoice))!.State);
         Assert.Equal(65_000,(await check.Set<PurchaseInvoice>().FindAsync(issued.InvoiceId))!.NominalRial);
+        var resolved = await check.Set<PurchaseCase>().SingleAsync(c =>
+            c.PurchaseId == data.Purchase && c.Kind == CaseKind.Dispute);
+        Assert.Equal(disputeBefore.Id, resolved.Id);
+        Assert.Equal(data.Invoice, resolved.InvoiceId);
+        Assert.Equal(ReviewState.Accepted, resolved.State);
+        Assert.Equal(manager.Id, resolved.DecidedById);
+        Assert.Equal(now, resolved.ResolvedUtc);
+        var correction = await check.Set<AuditRecord>().SingleAsync(a =>
+            a.CorrelationId == key && a.Action == "InvoiceCorrected" && a.TargetKind == "PurchaseInvoice");
+        Assert.Equal(manager.Id, correction.ActorId);
+        Assert.Equal(issued.InvoiceId, correction.TargetId);
+
+        var paymentAfter = await check.Set<PurchasePayment>().SingleAsync(p => p.PurchaseId == data.Purchase);
+        Assert.Equal(paymentBefore.Id, paymentAfter.Id);
+        Assert.Equal(paymentBefore.Version, paymentAfter.Version);
+        Assert.Equal(countsBefore, await FinancialCounts(check));
         var jobs=await check.Set<ScheduledJob>().Where(j=>j.TargetId==issued.InvoiceId).OrderBy(j=>j.NextAttemptUtc).ToListAsync();
         Assert.Equal(2,jobs.Count);
         Assert.Equal(now.AddMinutes(30),jobs[0].NextAttemptUtc);
