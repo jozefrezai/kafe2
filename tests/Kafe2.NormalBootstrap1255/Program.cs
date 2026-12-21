@@ -20,9 +20,18 @@ using Microsoft.Extensions.Logging;
 if(Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(x=>x.StartsWith("KAFE2_",StringComparison.OrdinalIgnoreCase)))
     throw new InvalidOperationException("Clean test environment required");
 Console.WriteLine("Release SHA256 "+Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(GoogleMapMarketGate).Assembly.Location))));
+if(args is ["--stage-package", ..])
+{
+    if(args.Length != 2 || string.IsNullOrWhiteSpace(args[1]))
+        throw new ArgumentException("Expected --stage-package <local publish directory>.");
+    StagePackage.Verify(Path.GetFullPath(args[1]));
+    Console.WriteLine("PASS stage file preflight only: Web assembly, entry files and absent preview marker");
+    return;
+}
 if(args is ["--anonymous-package", var packageRoot])
 {
     await AnonymousPackage.VerifyAsync(packageRoot);
+    StagePackage.CheckSyntheticCases();
     return;
 }
 var offline=args is ["--offline-customer"];
