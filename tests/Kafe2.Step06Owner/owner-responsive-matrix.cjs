@@ -47,6 +47,10 @@ async function run(browser,width,height,mode){
    if(signed||body.login!=="fixture-owner"||body.password!=="FixtureOwner!2026"||body.code!=="123456"){errors.push("unexpected sign-in fixture body");return route.fulfill({status:401});}
    signed=true;return route.fulfill({status:204});
   }
+  if(req.method()==="POST"&&p===api+"/signout"){
+   calls.push(["POST",p]);if(!signed){errors.push("unexpected sign-out");return route.fulfill({status:401});}
+   signed=false;return route.fulfill({status:204});
+  }
   errors.push("unexpected "+req.method()+" "+p);return route.fulfill({status:403});
  });
  async function doc(phase){
@@ -125,6 +129,8 @@ async function run(browser,width,height,mode){
   check("login",await page.locator("#portal-password").getAttribute("type")==="text","password reveal did not work");
   await page.locator("#portal-reveal").click();
   check("login",await page.locator("#portal-password").getAttribute("type")==="password","password hide did not work");
+  check("login",await page.locator(".role-story").isVisible(),"pre-auth story must remain visible");
+  const shellBefore=await page.locator(".role-signin").boundingBox(),authBefore=await page.locator(".role-auth").boundingBox();
   await capture("login");
   await page.locator("#portal-login").fill("fixture-owner");
   await page.locator("#portal-password").fill("FixtureOwner!2026");
@@ -134,6 +140,20 @@ async function run(browser,width,height,mode){
   await control("owner branch",branchButton,"branch selector");
   await branchButton.click();await page.locator("#owner-label").waitFor({state:"attached"});
   await doc("owner branch");
+  const shellAfter=await page.locator(".role-signin").boundingBox(),authAfter=await page.locator(".role-auth").boundingBox();
+  check("owner branch",!(await page.locator(".role-story").isVisible()),"authenticated sign-in story still visible");
+  check("owner branch",await page.locator(".role-signin").evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(" ").length===1),"authenticated shell not single-column");
+  check("owner branch",authAfter.width>=shellAfter.width-2,"auth does not fill shell");
+  if(width>670)check("owner branch",authAfter.width>=authBefore.width*1.7,"auth workspace insufficiently widened");
+  if(width>=1366)check("owner branch",shellAfter.width>=1100,"desktop shell insufficiently wide");
+  console.log("MEASURE",width,height,mode,"shell/auth pre:",shellBefore.width,authBefore.width,"post:",shellAfter.width,authAfter.width);
+  // Only test selector scoping; these are not authenticated manager/marketer flows.
+  for(const other of ["manager","marketer","customer"]){
+   await page.evaluate(role=>document.body.dataset.role=role,other);
+   check("role scope",await page.locator(".role-story").isVisible(),other+" unexpectedly affected by owner rule");
+  }
+  await page.evaluate(()=>document.body.dataset.role="owner");
+  check("role scope",!(await page.locator(".role-story").isVisible()),"owner rule not restored");
   const details=[
    ["افزودن میز",["#owner-label","#owner-seats","#owner-onlineSeats","#owner-minutes","#owner-minimumRial"],"ثبت میز"],
    ["افزودن آیتم منو",["#owner-title","#owner-category","#owner-size","#owner-priceRial","#owner-preparation","#owner-stock","#owner-ingredients"],"ذخیره پیش‌نویس"],
@@ -145,6 +165,34 @@ async function run(browser,width,height,mode){
    const summary=page.locator("summary").filter({hasText:new RegExp("^"+name+"$")});
    await control(name,summary,"summary");await summary.click();await doc(name);
    for(const id of fields)await control(name,page.locator(id),id);
+   if(name==="افزودن میز"||name==="افزودن آیتم منو"){
+    const positions=await page.locator(fields[0]).evaluate(input=>{
+     const form=input.form,controls=[...form.querySelectorAll("input")];
+     const box=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};};
+     return {cols:getComputedStyle(form).gridTemplateColumns.split(" ").length,controls:controls.map(el=>({input:box(el),label:box(el.labels[0]),id:el.id})),button:box(form.querySelector("button")),form:box(form)};
+    });
+    check(name,positions.cols===(width>=760?2:1),"unexpected editor column count "+positions.cols);
+    for(let i=0;i<positions.controls.length;i++){
+     const c=positions.controls[i];
+     check(name,Math.abs(c.input.x-c.label.x)<=1&&c.label.y+c.label.h<=c.input.y,"label and input not paired: "+c.id);
+     if(i>0){
+      const prev=positions.controls[i-1];
+      if(width>=760&&i%2===1){
+       check(name,c.input.x+c.input.w<prev.input.x&&Math.abs(c.input.y-prev.input.y)<=1,"RTL paired row not aligned: "+c.id);
+      }else check(name,c.label.y>=prev.input.y+prev.input.h,"next field group overlaps previous: "+c.id);
+     }
+    }
+    check(name,positions.button.y>=Math.max(...positions.controls.map(c=>c.input.y+c.input.h)),"submit not placed after all fields");
+    const domOrder=positions.controls.map(c=>"#"+c.id);
+    await page.locator(domOrder[0]).focus();
+    for(const id of domOrder.slice(1)){
+     await page.keyboard.press("Tab");
+     check(name,await page.locator(id).evaluate(el=>document.activeElement===el),"keyboard tab order changed at "+id);
+    }
+    await page.keyboard.press("Tab");
+    check(name,await page.getByRole("button",{name:action,exact:true}).evaluate(el=>document.activeElement===el),"submit keyboard tab order changed");
+    console.log("EDITOR",width,height,mode,name,positions.cols,"columns; input width",positions.controls[0].input.w);
+   }
    const button=page.getByRole("button",{name:action,exact:true});
    await control(name,button,"action");
    if(name==="ارسال تخفیف")await page.waitForFunction(()=>document.querySelector("#owner-offer-percent").min==="10");
@@ -154,8 +202,15 @@ async function run(browser,width,height,mode){
    await summary.click();
   }
   await doc("owner closed");
+  await page.locator("#portal-logout").click();
+  await page.locator("#portal-form").waitFor({state:"visible"});
+  await doc("signed out");
+  check("signed out",await page.locator(".role-story").isVisible(),"story not restored after logout");
+  check("signed out",await page.locator("#portal-account").isHidden(),"account still visible after logout");
+  const shellClosed=await page.locator(".role-signin").boundingBox(),authClosed=await page.locator(".role-auth").boundingBox();
+  check("signed out",Math.abs(shellBefore.width-shellClosed.width)<=1&&Math.abs(authBefore.width-authClosed.width)<=1,"sign-in dimensions not restored");
   const signedCalls=calls.filter(x=>x[0]==="POST");
-  assert.deepEqual(signedCalls,[["POST",api+"/signin"]],"unexpected write in synthetic layout fixture");
+  assert.deepEqual(signedCalls,[["POST",api+"/signin"],["POST",api+"/signout"]],"unexpected write in synthetic layout fixture");
  }catch(err){issues.push("scenario: "+String(err.message).split("\n")[0]);}
  finally{
   if(errors.length)issues.push("page/route errors: "+errors.join(" | "));
