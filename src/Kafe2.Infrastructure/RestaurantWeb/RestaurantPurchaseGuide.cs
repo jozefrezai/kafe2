@@ -88,12 +88,13 @@ public sealed class RestaurantPurchaseGuide(KafeDbContext core,TimeProvider cloc
         var previousDay=request.LocalDate.AddDays(-1);
         // Results are suggestions, not exhaustive or reserved. The guard checks real capacity and calculated price.
 
+        var minimum = (await new GlobalOfferFloorStore(core, clock).ReadAsync(ct)).MinimumBasisPoints;
         var candidates=await (from o in core.Set<BranchOffer>().AsNoTracking()
             join b in core.Branches.AsNoTracking() on o.BranchId equals b.Id
             where b.CityId==city && !b.IsSuspended && b.BusinessReview==ReviewState.Accepted && b.OwnerAcceptance==ReviewState.Accepted &&
               b.MapReview==ReviewState.Accepted && b.Latitude!=null && b.Longitude!=null &&
               o.OwnerApproval==ReviewState.Accepted && o.ManagerApproval==ReviewState.Accepted && o.StoppedUtc==null &&
-              o.DiscountBasisPoints>=1000 && o.DiscountBasisPoints<10000 &&
+              o.DiscountBasisPoints>=minimum && o.DiscountBasisPoints<10000 &&
               (
                 (o.FirstLocalDate<=request.LocalDate && o.LastLocalDate>=request.LocalDate && o.StartsAtLocal<=localTime &&
                   (o.StartsAtLocal>o.EndsAtLocal || localTime<o.EndsAtLocal)) ||
