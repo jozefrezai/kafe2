@@ -10,7 +10,7 @@
         action=by("manager-delegation-action"), confirm=by("manager-delegation-confirm"),
         feedback=by("manager-delegation-status");
     const endpoint="/ui13/organization/manager/marketer-assignments";
-    const guid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+    const guid=/^(?!0{8}(?:-0{4}){3}-0{12}$)[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
     let running, write, retry, currentPrefix="";
     function lock(value){
         for(const control of writer.elements)control.disabled=value;
@@ -43,7 +43,9 @@
             if(!current())return;
             const count=x=>Number.isSafeInteger(x)&&x>=0;
             if(typeof truncated!=="boolean"||!Array.isArray(branches)||branches.length>100||
-                !branches.every(b=>b&&typeof b.id==="string"&&guid.test(b.id)&&typeof b.name==="string"&&count(b.draft)&&count(b.commission)))throw Error();
+                !branches.every(b=>b&&typeof b.id==="string"&&guid.test(b.id)&&typeof b.name==="string"&&
+                    b.name.trim().length>0&&b.name.length<=160&&count(b.draft)&&count(b.commission))||
+                new Set(branches.map(b=>b.id.toLowerCase())).size!==branches.length)throw Error();
             if(branches.length===0){status.textContent="شعبه‌ای در محدودهٔ دسترسی شما پیدا نشد.";return;}
             branch.append(new Option("شعبه را انتخاب کنید",""));
             for(const b of branches)branch.append(new Option(b.name,b.id));
@@ -82,7 +84,14 @@
                 redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify({...body,requestId}),signal:issued.signal});
             if(!current())return;
             if(r.status===401||r.status===403){clear();return;}
-            if(r.ok){await refresh(true,currentPrefix,"درخواست ثبت شد. گزارش شعبه به‌روز شد.");return;}
+            if(r.ok){
+                const result=await r.json();
+                if(!current())return;
+                // The normal writer returns a typed replay confirmation. A malformed
+                // success must not discard the request ID or pretend a grant was stored.
+                if(r.status!==200||typeof result?.replay!=="boolean")throw Error();
+                await refresh(true,currentPrefix,"درخواست ثبت شد. گزارش شعبه به‌روز شد.");return;
+            }
             if(r.status===404){retry=undefined;feedback.textContent="شعبه یا واگذاری برای این حساب در دسترس نیست.";}
             else if(r.status===409){retry=undefined;feedback.textContent="تغییر ثبت نشد. دوباره بررسی و تأیید کنید.";}
             else throw Error();
