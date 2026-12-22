@@ -12,7 +12,7 @@ internal static class Ui13OrganizationPortal
     private sealed record Credentials(string? Login, string? Password, string? Code, bool RememberBrowser);
     private sealed record Recovery(string? Login, string? BackupCode, string? Code, string? NewPassword);
     internal static bool IsPage(PathString path) => path.Value is "/admin/login" or "/marketer/login" or "/owner/login";
-    internal static bool IsAsset(PathString path) => path.Value is "/ui13-organization.js" or "/ui13-marketer-operations.js" or "/ui13-owner-operations.js" or "/ui13-owner-plan-readonly.js" or "/discovery.css" or
+    internal static bool IsAsset(PathString path) => path.Value is "/ui13-organization.js" or "/ui13-marketer-operations.js" or "/ui13-owner-invitation.js" or "/ui13-owner-operations.js" or "/ui13-owner-plan-readonly.js" or "/discovery.css" or
         "/ops-panels.css" or "/typography.css" or "/ui13-ocean.css" or "/cafe-icon.svg" or "/ui13-login-icon-cup.svg" or "/ui13-brand.js" or "/ui13-manager-appearance.js" or "/ui13-manager-admission.js" or "/ui13-manager-ratings.js" or "/ui13-manager-no-show-refunds.js" or "/ui13-manager-invoice-disputes.js" or "/ui13-manager-map-readiness.js" or "/ui13-manager-marketer-assignments.js" or "/ui13-manager-commission-tiers.js" or "/ui13-manager-offer-floor.js" or "/ui13-manager-report-layout.js" or "/ui13-neighborhood-map.js" or "/maps/bushehr-streets.json" ||
         (path.StartsWithSegments("/fonts") && path.Value!.EndsWith(".woff2", StringComparison.Ordinal));
     internal static bool IsBrowserRoute(PathString path) => IsPage(path) || IsAsset(path) ||
@@ -108,6 +108,9 @@ internal static class Ui13OrganizationPortal
                 .Replace("{{roleKey}}", key, StringComparison.Ordinal);
             if (ready && role == OrganizationPortalRole.Marketer)
                 html = html.Replace("</body>", """<script type="module" src="/ui13-marketer-operations.js"></script></body>""",
+                    StringComparison.Ordinal);
+            if (ready && !acceptance && role == OrganizationPortalRole.Owner)
+                html = html.Replace("</body>", """<script type="module" src="/ui13-owner-invitation.js"></script></body>""",
                     StringComparison.Ordinal);
             var cookie = role == OrganizationPortalRole.Marketer ? MarketerCookie : "__Host-kafe2-ui13-" + key;
             CookieOptions Cookie(TimeSpan? age = null) =>
