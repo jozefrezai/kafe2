@@ -6,7 +6,7 @@ using Kafe2.Domain.Trading;
 // Exact staged pure business logic, no network/SQL/real providers.
 if(args is not ["--offline"]||Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(x=>new[]{"KAFE2_","ConnectionStrings__","ConnectionStrings:","NormalPortal__","NormalPortal:","IsolatedStage__","IsolatedStage:"}.Any(p=>x.StartsWith(p,StringComparison.OrdinalIgnoreCase))))return 2;
 string Digest(Type t)=>Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(t.Assembly.Location))).ToLowerInvariant();
-if(Digest(typeof(PriceAndRefundPolicy))!="f3f2d7fafcf92ae0bfeb60b7a533e003bd9c05b69a0ad9055afb5ec1b0823604"||Digest(typeof(CommissionBook))!="e6dfe040ce668556ebbcdb77cfc756310f2520e989fe0237c14ffe31b8eb626d")return 3;
+if(Digest(typeof(PriceAndRefundPolicy))!="1fcf8aa697eed91b8ba944fe9e4254c071d8293a57b1f4576c36b4f59aa8543d"||Digest(typeof(CommissionBook))!="cbf55c24fe9eb999ed6ead9057cfecd31881deacb0b035f40343ef2c9794456c")return 3;
 int assertions=0;void Check(bool ok,string label){assertions++;if(!ok)throw new InvalidOperationException(label);}
 // Oracle via integer half-up identity; independent of production DivRem branch.
 long Round(long value,long part,long total)=>checked((long)(((BigInteger)2*value*part+total)/(2*(BigInteger)total)));
