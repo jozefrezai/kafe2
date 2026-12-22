@@ -1,0 +1,26 @@
+"use strict";
+// Runs only synthetic browser/RTL fixtures; never contacts a real backend or deploys.
+const fs=require("node:fs"),path=require("node:path"),{spawnSync}=require("node:child_process");
+const root=path.resolve(__dirname,"..");
+const modules=path.join(root,"tests","Kafe2.Step04Reports.Browser","node_modules");
+if(!process.env.CHROMIUM_PATH || !path.isAbsolute(process.env.CHROMIUM_PATH) || !fs.existsSync(process.env.CHROMIUM_PATH))
+    throw new Error("Provide CHROMIUM_PATH as the absolute path to an installed Chromium/Chrome executable.");
+if(!fs.existsSync(path.join(modules,"playwright-core","package.json")))
+    throw new Error("Install the project's pinned playwright-core using its existing lockfile first.");
+const suites=[
+    "tests/Kafe2.MapRtl/persian-labels.cjs",
+    "tests/Kafe2.Step04Reports.Browser/finance-revocation.cjs",
+    "tests/Kafe2.Step05View/assignment-retry.cjs",
+    "tests/Kafe2.Step05View/offline-map-edge.cjs",
+    "tests/Kafe2.Step05View/coordinates-denied.cjs",
+    "tests/Kafe2.Step06Owner/offer-retry.cjs"
+];
+const env={...process.env,NODE_PATH:modules+(process.env.NODE_PATH?path.delimiter+process.env.NODE_PATH:"")};
+let passed=0;
+for(const suite of suites){
+    console.log("RUN "+suite);
+    const child=spawnSync(process.execPath,[path.join(root,suite)],{cwd:root,env,stdio:"inherit",timeout:60000});
+    if(child.error || child.status!==0)throw new Error(suite+" failed (exit="+child.status+")");
+    passed++;
+}
+console.log("PASS "+passed+"/"+suites.length+" independent synthetic suites; SQL/real deployment not tested.");
