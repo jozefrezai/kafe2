@@ -73,6 +73,16 @@ await using(var off = new BootstrapHost(null,null))
         Check(initialProfile.StatusCode==HttpStatusCode.ServiceUnavailable &&
             initialProfile.Headers.CacheControl is {Private:true,NoStore:true} && !initialProfile.Headers.Contains("Set-Cookie"),
             "initial profile fail closed");
+        foreach(var path in new[]{"/phone/challenge","/phone/verify","/mfa/begin","/mfa/complete"})
+        {
+            using var guarded=await client.PostAsJsonAsync("/api/discovery/cafe-enrollment"+path,new {});
+            Check(guarded.StatusCode==HttpStatusCode.ServiceUnavailable &&
+                guarded.Headers.CacheControl is {Private:true,NoStore:true} && !guarded.Headers.Contains("Set-Cookie"),
+                "unconfigured pending identity route fail closed "+path);
+        }
+        Check(!(await ownerPage.Content.ReadAsStringAsync()).Contains("data-pending-owner-onboarding"),
+            "owner identity feature gate not active");
+        Console.WriteLine("PASS all four unconfigured pending identity routes 503, no cookies");
         Console.WriteLine("PASS unconfigured pending owner profile 503 and no active entry");
         Console.WriteLine("PASS unconfigured recruitment/consent routes fail closed");
         Console.WriteLine("PASS unconfigured floor GET/POST fail closed");
