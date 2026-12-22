@@ -18,6 +18,7 @@ const suites=[
     "tests/Kafe2.Step04Reports/report-ui.cjs",
     "tests/Kafe2.Step04AdmissionHttp/floor-settings-browser.cjs",
     "tests/Kafe2.Step04Reports.Browser/finance-revocation.cjs",
+    "tests/Kafe2.Step04Reports.Browser/gateway-metadata-fixture.cjs",
     "tests/Kafe2.Step05View/assignment-retry.cjs",
     "tests/Kafe2.Step05View/operations-period-fixture.cjs",
     "tests/Kafe2.Step05View/offline-map-edge.cjs",
