@@ -61,3 +61,5 @@ LocalMarketerGateProbe.Run();
 LocalMarketerGoogleProbe.Run();
 
 MarketerInsightsProbe.Run();
+
+IsolatedStageGuardProbe.Run();
