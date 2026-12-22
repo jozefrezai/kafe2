@@ -2,7 +2,7 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
-const { chromium }=require("../../artifacts/ui13-gate01/playwright/node_modules/playwright-core");
+const { chromium }=require("../Kafe2.Step04Reports.Browser/node_modules/playwright-core");
 const root=path.resolve(__dirname,"../../src/Kafe2.Web/wwwroot");
 const origin="https://kafe2-appearance-fixture.local";
 const colors={
@@ -26,7 +26,7 @@ function ratio(a,b){
     return (l[1]+.05)/(l[0]+.05);
 }
 (async()=>{
-    const browser=await chromium.launch({channel:"chrome",headless:true});
+    const browser=await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH,headless:true} : {channel:"chrome",headless:true});
     try{
         for(const [width,os,stored,current] of [[390,"dark","auto","dark"],[390,"dark","light","light"],
             [1366,"light","auto","light"],[1366,"light","dark","dark"]]){
