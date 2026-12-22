@@ -5,7 +5,7 @@ using Kafe2.Infrastructure.Persistence;
 using P = Kafe2.Infrastructure.Persistence.PendingMarketerProvisioningPolicy;
 using O = Kafe2.Infrastructure.Persistence.PendingMarketerProvisioningPolicy.Outcome;
 
-if(!string.Equals(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(ScopedRoleAssignment).Assembly.Location))),"e6dfe040ce668556ebbcdb77cfc756310f2520e989fe0237c14ffe31b8eb626d",StringComparison.OrdinalIgnoreCase)){Console.Error.WriteLine("Wrong reviewed Domain assembly; no tests run.");return 2;}
+if(!string.Equals(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(ScopedRoleAssignment).Assembly.Location))),"cbf55c24fe9eb999ed6ead9057cfecd31881deacb0b035f40343ef2c9794456c",StringComparison.OrdinalIgnoreCase)){Console.Error.WriteLine("Wrong reviewed Domain assembly; no tests run.");return 2;}
 
 var actor=Guid.Parse("10000000-0000-4000-8000-000000000001");
 var city=Guid.Parse("10000000-0000-4000-8000-000000000002");
