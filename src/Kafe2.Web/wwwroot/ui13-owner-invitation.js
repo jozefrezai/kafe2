@@ -34,12 +34,32 @@ export function attachOwnerInvitation(account,normalForm){
     const save=element("button","ذخیرهٔ پرونده");save.type="submit";
     const logout=element("button","خروج از حساب اولیه");logout.type="button";logout.className="secondary";
     profile.append(save,logout);
-    details.append(summary,note,status,signin,profile);normalForm.after(details);
-    let version=0,controller,branch=null,busy=false;
+    const identityHost=element("section");identityHost.hidden=true;
+    details.append(summary,note,status,signin,profile,identityHost);normalForm.after(details);
+    let version=0,controller,branch=null,busy=false,identityDispose,identityGeneration=0;
+    const fullSetup=()=>document.body.dataset.pendingOwnerOnboarding==="true";
+    function clearIdentity(){
+        identityGeneration++;identityDispose?.();identityDispose=undefined;identityHost.replaceChildren();identityHost.hidden=true;
+    }
+    async function refreshIdentity(savedPhone){
+        clearIdentity();if(!fullSetup()||!visible()||!branch)return;
+        const g=identityGeneration;
+        try{
+            const m=await import("/ui13-owner-identity.js");
+            if(g!==identityGeneration||!visible()||!branch)return;
+            identityDispose=m.mountPendingOwnerIdentity(identityHost,{phone:savedPhone,
+                onUnauthorized:()=>{signInMessage("نشست اولیه پایان یافته است. دوباره وارد پرونده شوید.");},
+                onComplete:()=>{reset();details.open=false;normalForm.hidden=false;
+                    const normalStatus=document.getElementById("portal-status");
+                    if(normalStatus)normalStatus.textContent="حساب مالک تکمیل شد. با همان نام کاربری، رمز و کد تازه وارد شوید.";
+                }});
+        }catch{if(g===identityGeneration&&visible())status.textContent="رابط تکمیل هویت بارگیری نشد.";}
+    }
+    phone.addEventListener("input",clearIdentity);
     const visible=()=>details.open&&!details.hidden&&account.hidden;
     const current=(n)=>n===version&&visible()&&!controller?.signal.aborted;
     function reset(){
-        version++;controller?.abort();controller=undefined;busy=false;branch=null;
+        version++;controller?.abort();controller=undefined;busy=false;branch=null;clearIdentity();
         signin.reset();profile.reset();heading.textContent="";status.textContent="";
         signin.hidden=profile.hidden=true;submit.disabled=save.disabled=logout.disabled=false;
     }
@@ -53,7 +73,7 @@ export function attachOwnerInvitation(account,normalForm){
     const post=(route,data={})=>fetch(api+route,{method:"POST",credentials:"same-origin",mode:"same-origin",redirect:"error",
       cache:"no-store",signal:controller.signal,headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
     function signInMessage(message){
-        branch=null;profile.reset();heading.textContent="";profile.hidden=true;signin.hidden=false;status.textContent=message;
+        branch=null;clearIdentity();profile.reset();heading.textContent="";profile.hidden=true;signin.hidden=false;status.textContent=message;
     }
     async function read(n,expected){
         const r=await get(); if(!current(n))return;
@@ -66,6 +86,7 @@ export function attachOwnerInvitation(account,normalForm){
         branch=d.branchId.toLowerCase();heading.textContent=d.cafeName;owner.value=d.ownerName??"";phone.value=d.contactPhone??"";
         description.value=d.description??"";signin.reset();signin.hidden=true;profile.hidden=false;
         status.textContent="در حال تکمیل پروندهٔ همین مجموعه هستید؛ هنوز منتشر نشده است.";
+        void refreshIdentity(d.contactPhone);
     }
     async function open(){
         reset();if(!visible())return;
@@ -100,6 +121,7 @@ export function attachOwnerInvitation(account,normalForm){
             const d=await r.json();if(!current(n))return;
             if(d?.saved!==true)throw Error();
             status.textContent="اطلاعات پرونده ذخیره شد؛ برای انتشار هنوز تأیید لازم است.";
+            void refreshIdentity(phone.value);
         }catch{if(current(n))status.textContent="ذخیره تأیید نشد. اطلاعات را بررسی کنید.";}
         finally{finish(n);}
     });
