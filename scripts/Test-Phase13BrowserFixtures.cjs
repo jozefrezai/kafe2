@@ -32,7 +32,10 @@ const suites=[
     "tests/Kafe2.Step04AppearanceHttp/preview-surfaces-browser.cjs",
     "tests/Kafe2.Step04Reports.Browser/manager-delegation-fixture.cjs",
     "tests/Kafe2.Step04AdmissionHttp/admission-confirmation-fixture.cjs",
-    "tests/Kafe2.Step04Reports.Browser/commission-policy-fixture.cjs"
+    "tests/Kafe2.Step04Reports.Browser/commission-policy-fixture.cjs",
+    "tests/Kafe2.Step05View/registration-lifecycle-fixture.cjs",
+    "tests/Kafe2.Step06Owner/owner-menu-publication-receipts.cjs",
+    "tests/Kafe2.MapRtl/discovery-stale-selection-fixture.cjs"
 ];
 const env={...process.env,NODE_PATH:modules+(process.env.NODE_PATH?path.delimiter+process.env.NODE_PATH:"")};
 let passed=0;
