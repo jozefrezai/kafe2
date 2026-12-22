@@ -6,6 +6,7 @@ stage preflight is required. V3 inventory checks names/active objects only, not 
 import argparse, copy, hashlib, json, re, sys
 from pathlib import Path
 MODEL_HASH='25b25c8e454b3a9c5370de3b16324d62b7be3dbade80e50355203e84137cf120'
+V12_HASH='724e2aacc9279e3d1da35a534b817f81f5fdc1e07d082a1b14af6210f9f2c424'
 V3_HASH='595a510c229e75398bb9003a880feae061fac94de142d3645d1e0a3670ece927'
 class GateFailure(Exception): pass
 
@@ -47,10 +48,10 @@ def v3_constraint(t,n):
         ix=named(t['indexes']).get(n);return ix is not None and active(ix) and ix['unique'] is True and (prefix!='PK' or ix['primary'] is True)
     return False # Unreviewed constraint type must not pass.
 
-def compare(model,v3,snapshot,catalog):
+def compare(model,v3,v12,snapshot,catalog):
     require(re.fullmatch(r'db[0-9]+',catalog) and catalog!='db88244' and snapshot.get('catalog')==catalog,'Unverified or forbidden stage catalog')
     tables=named(snapshot['tables'],ident);views=named(snapshot['views'],ident);triggers=named(snapshot['triggers'],ident)
-    count={'efTables':0,'efColumns':0,'efIndexes':0,'efForeignKeys':0,'efChecks':0,'v3Tables':0,'v3Columns':0,'v3Constraints':0,'v3Indexes':0,'v3Views':0,'v3Triggers':0}
+    count={'efTables':0,'efColumns':0,'efIndexes':0,'efForeignKeys':0,'efChecks':0,'v3Tables':0,'v3Columns':0,'v3Constraints':0,'v3Indexes':0,'v3Views':0,'v3Triggers':0,'v12DdlTables':0,'v12DdlColumns':0,'v12DdlViews':0,'v12DdlTriggers':0}
     for ctx in model['ContextContracts']:
         for exp in ctx['Tables']:
             if exp['ExcludedFromMigrations']:continue # Owner context provides the shared table definition, separately checked.
@@ -67,6 +68,13 @@ def compare(model,v3,snapshot,catalog):
                 v=fk.get(x['Name']);require(v is not None and trusted(v) and vals(v['columns'])==x['Columns'] and vals(v['columns'],'principalName')==x['PrincipalColumns'] and v['principalSchema']==x['PrincipalSchema'] and v['principalTable']==x['PrincipalTable'] and delete_action(v['deleteAction'])==delete_action(x['DeleteAction']),f'Wrong FK {k}.{x["Name"]}');count['efForeignKeys']+=1
             for name in exp['Checks']:
                 require(name in ck and trusted(ck[name]),f'Missing/disabled/untrusted check {k}.{name}');count['efChecks']+=1
+    # All 131 V1/V2 DDL tables, including 38 absent from EF model.
+    for key,names in v12['Tables'].items():
+        require(key in tables,f'Missing V1/V2 DDL table {key}');count['v12DdlTables']+=1
+        cols=named(tables[key]['columns'])
+        for name in names:require(name in cols,f'Missing V1/V2 DDL column {key}.{name}');count['v12DdlColumns']+=1
+    for x in v12['Views']:require(x in views,f'Missing V1/V2 view {x}');count['v12DdlViews']+=1
+    for x in v12['Triggers']:require(x in triggers and active(triggers[x]),f'Missing/disabled V1/V2 trigger {x}');count['v12DdlTriggers']+=1
     for x in v3['Tables']:
         k=x['Name'];require(k in tables,f'Missing V3 table {k}');t=tables[k];count['v3Tables']+=1
         cols=named(t['columns']); cons=named(t['constraints']); checks=named(t['checks']); fks=named(t['foreignKeys'])
@@ -84,7 +92,7 @@ def compare(model,v3,snapshot,catalog):
     for x in v3['Triggers']:require(x in triggers and active(triggers[x]),f'Missing/disabled V3 trigger {x}');count['v3Triggers']+=1
     return count
 
-def fixture(model,v3):
+def fixture(model,v3,v12):
     tables={}
     def table(k):
         if k not in tables:
@@ -111,28 +119,38 @@ def fixture(model,v3):
     for x in v3['AlterColumns']:add(table(x['Table'])['columns'],dict(name=x['Name'],type='fixture-only',nullable=True))
     for x in v3['AlterConstraints']:add_v3_constraint(table(x['Table']),x['Name'])
     for x in v3['Indexes']:add(table(x['Table'])['indexes'],dict(name=x['Name'],unique=x['Unique'],primary=False,disabled=False,columns=[]))
+    for k,names in v12['Tables'].items():
+        for n in names:add(table(k)['columns'],dict(name=n,type='fixture-only',nullable=True))
     def obj(k):s,n=k.split('.',1);return dict(schema=s,name=n)
-    return dict(catalog='db99999999',tables=list(tables.values()),views=[obj(x) for x in v3['Views']],triggers=[dict(**obj(x),disabled=False) for x in v3['Triggers']])
+    return dict(catalog='db99999999',tables=list(tables.values()),views=[obj(x) for x in v3['Views']+v12['Views']],triggers=[dict(**obj(x),disabled=False) for x in v3['Triggers']+v12['Triggers']])
 
-def self_test(m,v):
-    f=fixture(m,v);c=compare(m,v,f,f['catalog']);print(json.dumps(c,ensure_ascii=False));
+def verify_ef_ddl(m,v12):
+    owned={t['Schema']+'.'+t['Name']:{c['Name'] for c in t['Columns']} for ctx in m['ContextContracts'] for t in ctx['Tables'] if not t['ExcludedFromMigrations']}
+    ddl=v12['Tables'];require(all(k in ddl and set(ddl[k])==c for k,c in owned.items()),'Reviewed EF model vs V1/V2 DDL name mismatch')
+    return len(set(ddl)-set(owned))
+
+def self_test(m,v,v12):
+    require(verify_ef_ddl(m,v12)==38,'Expected reviewed SQL-only table count')
+    f=fixture(m,v,v12);c=compare(m,v,v12,f,f['catalog']);print(json.dumps(c,ensure_ascii=False));
     def tbl(x,k):return next(t for t in x['tables'] if ident(t)==k)
     k=m['ContextContracts'][0]['Tables'][0];key=k['Schema']+'.'+k['Name'];v3key=v['Tables'][-1]['Name']
     withfk=next(ident(t) for t in f['tables'] if t['foreignKeys']);withck=next(ident(t) for t in f['tables'] if t['checks']);withix=next(ident(t) for t in f['tables'] if any(not x['primary'] for x in t['indexes']) and t['columns'][0]['type']!='fixture-only');
-    mutations=[lambda x:x.update(catalog='db88244'),lambda x:x['tables'].pop(0),lambda x:x['tables'].append(copy.deepcopy(x['tables'][0])),lambda x:tbl(x,key)['columns'].pop(0),lambda x:tbl(x,key)['columns'][0].update(type='wrong'),lambda x:tbl(x,key)['columns'][0].update(nullable=not tbl(x,key)['columns'][0]['nullable']),lambda x:tbl(x,key)['indexes'][0].update(disabled=True),lambda x:next(y for y in tbl(x,withix)['indexes'] if not y['primary']).update(unique=None),lambda x:tbl(x,withfk)['foreignKeys'][0].update(untrusted=True),lambda x:tbl(x,withfk)['foreignKeys'][0].update(principalTable='wrong'),lambda x:tbl(x,withfk)['foreignKeys'][0].update(deleteAction='WRONG_ACTION'),lambda x:tbl(x,withck)['checks'][0].update(disabled=True),lambda x:tbl(x,v3key)['columns'].pop(0),lambda x:tbl(x,v['AlterColumns'][0]['Table'])['columns'].remove(next(y for y in tbl(x,v['AlterColumns'][0]['Table'])['columns'] if y['name']==v['AlterColumns'][0]['Name'])),lambda x:tbl(x,v['AlterConstraints'][0]['Table'])['constraints'].pop(),lambda x:next(y for y in tbl(x,v['AlterConstraints'][0]['Table'])['checks'] if y['name']==v['AlterConstraints'][0]['Name']).update(untrusted=True),lambda x:x['views'].pop(),lambda x:x['triggers'][0].update(disabled=True)]
+    efkeys={t['Schema']+'.'+t['Name'] for c in m['ContextContracts'] for t in c['Tables'] if not t['ExcludedFromMigrations']};rawkey=next(k for k in v12['Tables'] if k not in efkeys)
+    mutations=[lambda x:x.update(catalog='db88244'),lambda x:x['tables'].pop(0),lambda x:x['tables'].append(copy.deepcopy(x['tables'][0])),lambda x:tbl(x,key)['columns'].pop(0),lambda x:tbl(x,key)['columns'][0].update(type='wrong'),lambda x:tbl(x,key)['columns'][0].update(nullable=not tbl(x,key)['columns'][0]['nullable']),lambda x:tbl(x,key)['indexes'][0].update(disabled=True),lambda x:next(y for y in tbl(x,withix)['indexes'] if not y['primary']).update(unique=None),lambda x:tbl(x,withfk)['foreignKeys'][0].update(untrusted=True),lambda x:tbl(x,withfk)['foreignKeys'][0].update(principalTable='wrong'),lambda x:tbl(x,withfk)['foreignKeys'][0].update(deleteAction='WRONG_ACTION'),lambda x:tbl(x,withck)['checks'][0].update(disabled=True),lambda x:tbl(x,v3key)['columns'].pop(0),lambda x:tbl(x,v['AlterColumns'][0]['Table'])['columns'].remove(next(y for y in tbl(x,v['AlterColumns'][0]['Table'])['columns'] if y['name']==v['AlterColumns'][0]['Name'])),lambda x:tbl(x,v['AlterConstraints'][0]['Table'])['constraints'].pop(),lambda x:next(y for y in tbl(x,v['AlterConstraints'][0]['Table'])['checks'] if y['name']==v['AlterConstraints'][0]['Name']).update(untrusted=True),lambda x:x['views'].pop(),lambda x:x['triggers'][0].update(disabled=True),lambda x:x['tables'].remove(tbl(x,rawkey)),lambda x:tbl(x,rawkey)['columns'].pop(),lambda x:x['views'].pop(),lambda x:x['triggers'][-1].update(disabled=True)]
     for change in mutations:
         test=copy.deepcopy(f);change(test)
-        try:compare(m,v,test,f['catalog'])
+        try:compare(m,v,v12,test,f['catalog'])
         except GateFailure:pass
         else:raise AssertionError('Fault was accepted')
     print(f'PASS {1+len(mutations)}/{1+len(mutations)} synthetic snapshot controls; NOT SQL')
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('model');p.add_argument('v3');g=p.add_mutually_exclusive_group(required=True);g.add_argument('--self-test',action='store_true');g.add_argument('--verify-snapshot');p.add_argument('--expected-catalog');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('model');p.add_argument('v3');p.add_argument('v12');g=p.add_mutually_exclusive_group(required=True);g.add_argument('--self-test',action='store_true');g.add_argument('--verify-snapshot');p.add_argument('--expected-catalog');a=p.parse_args()
     try:
-        m=load_pinned(a.model,MODEL_HASH);v=load_pinned(a.v3,V3_HASH)
-        if a.self_test:self_test(m,v);return 0
+        m=load_pinned(a.model,MODEL_HASH);v=load_pinned(a.v3,V3_HASH);v12=load_pinned(a.v12,V12_HASH)
+        verify_ef_ddl(m,v12)
+        if a.self_test:self_test(m,v,v12);return 0
         require(a.expected_catalog is not None,'Explicit verified staging catalog required')
-        b=Path(a.verify_snapshot).read_bytes();require(len(b)<=16*1024*1024,'Snapshot exceeds size boundary');n=json.loads(b);print(json.dumps(compare(m,v,n,a.expected_catalog)));print('Offline metadata comparison only, not runtime SQL acceptance.');return 0
+        b=Path(a.verify_snapshot).read_bytes();require(len(b)<=16*1024*1024,'Snapshot exceeds size boundary');n=json.loads(b);print(json.dumps(compare(m,v,v12,n,a.expected_catalog)));print('Offline metadata comparison only, not runtime SQL acceptance.');return 0
     except (GateFailure,ValueError,TypeError,KeyError,AttributeError,OSError) as e: print('FAIL schema snapshot gate: '+str(e),file=sys.stderr);return 2
 if __name__=='__main__':raise SystemExit(main())
