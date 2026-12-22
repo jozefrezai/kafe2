@@ -30,6 +30,14 @@ public sealed class GlobalOfferFloorStoreTests
     }
 
     [Fact]
+    public async Task MutationReadWithoutTransactionFailsBeforeConnection()
+    {
+        await using var db = Context();
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new GlobalOfferFloorStore(db, TimeProvider.System).ReadForMutationAsync());
+    }
+
+    [Fact]
     public async Task WrongPortalAndEmptyRequestFailBeforeOpeningConnection()
     {
         await using var db = Context();
