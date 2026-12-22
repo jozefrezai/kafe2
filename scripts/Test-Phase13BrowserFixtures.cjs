@@ -9,6 +9,12 @@ if(!fs.existsSync(path.join(modules,"playwright-core","package.json")))
     throw new Error("Install the project's pinned playwright-core using its existing lockfile first.");
 const suites=[
     "tests/Kafe2.MapRtl/persian-labels.cjs",
+    "tests/Kafe2.MapRtl/hosted-entry.cjs",
+    "tests/Kafe2.Step03A/entry.cjs",
+    "tests/Kafe2.Step04AppearanceHttp/appearance-refresh-order-browser.cjs",
+    "tests/Kafe2.Step04AppearanceHttp/appearance-tab-icon-browser.cjs",
+    "tests/Kafe2.Step04AppearanceHttp/appearance-theme-browser.cjs",
+    "tests/Kafe2.Step04Reports/report-ui.cjs",
     "tests/Kafe2.Step04AdmissionHttp/floor-settings-browser.cjs",
     "tests/Kafe2.Step04Reports.Browser/finance-revocation.cjs",
     "tests/Kafe2.Step05View/assignment-retry.cjs",
