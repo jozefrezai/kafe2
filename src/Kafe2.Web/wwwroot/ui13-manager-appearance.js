@@ -78,9 +78,12 @@ export function mount(account,onUnauthorized){
     const controls=[surface,palette,primary,accent,readability,geometry,font,textSize,effects,story,mark,art,tabIcon,preview,save,reset];
     const current=g=>g===epoch&&!account.hidden&&!panel.hidden;
     function state(value){busy=value;for(const control of controls)control.disabled=value||!loaded;}
+    function invalidateSettings(message){
+        loaded=false;rows.clear();sample.hidden=true;sample.replaceChildren();status.textContent=message;
+    }
     function clear(){
-        epoch++;loaded=false;rows.clear();panel.hidden=true;nav.setAttribute("aria-expanded","false");
-        sample.hidden=true;status.textContent="";state(false);
+        epoch++;invalidateSettings("");panel.hidden=true;nav.setAttribute("aria-expanded","false");
+        state(false);
     }
     function sync(){
         if(account.hidden){clear();nav.remove();panel.remove();}
@@ -121,10 +124,14 @@ export function mount(account,onUnauthorized){
     const good=row=>row&&Object.hasOwn(surfaces,row.surface)&&Number.isSafeInteger(row.revision)&&row.revision>=0&&
         valid(row.palette)&&validAccent(row.accent)&&validColorPreset(row.primaryPreset)&&validColorPreset(row.accentPreset)&&validReadability(row.readability)&&validGeometry(row.geometry)&&validTypography(row.fontFamily,row.textSize)&&validEffects(row.effects)&&validIdentity(row.storyPreset,row.markPreset)&&validArt(row.artPreset)&&validTabIcon(row.tabIconPreset)&&Object.hasOwn(palettes,row.palette.id);
     async function read(g){
+        // A permission change or a failed conflict refresh must never leave the
+        // old role configuration editable or a stale preview visible.
+        if(!current(g))return false;
+        invalidateSettings("در حال دریافت تنظیمات…");
         const response=await call("/settings");
         if(!current(g))return false;
         if(response.status===401){onUnauthorized();return false;}
-        if(!response.ok){loaded=false;status.textContent=response.status===403?"این حساب مجوز تنظیم سراسری ظاهر را ندارد.":"تنظیمات دریافت نشد.";return false;}
+        if(!response.ok){invalidateSettings(response.status===403?"این حساب مجوز تنظیم سراسری ظاهر را ندارد.":"تنظیمات دریافت نشد.");return false;}
         const data=await response.json();
         if(!current(g))return false;
         if(!Array.isArray(data.settings)||data.settings.length!==4||!data.settings.every(good))throw Error();
@@ -162,25 +169,36 @@ export function mount(account,onUnauthorized){
         try{
             const r=await call("/"+kind,data);
             if(!current(g))return;
-            if(r.status===401){onUnauthorized();return;}
+            if(r.status===401){invalidateSettings("");onUnauthorized();return;}
+            if(r.status===403){invalidateSettings("این حساب مجوز تنظیم سراسری ظاهر را ندارد.");return;}
             if(r.status===409){
                 if(await read(g))status.textContent="تنظیمات تغییر کرده بود. نسخهٔ تازه بارگیری شد؛ دوباره انتخاب کنید.";
                 return;
             }
-            if(!r.ok){status.textContent="درخواست انجام نشد.";return;}
+            if(!r.ok){
+                if(r.status>=500)invalidateSettings("پاسخ قطعی دریافت نشد؛ تنظیمات را دوباره باز کنید.");
+                else status.textContent="درخواست انجام نشد.";
+                return;
+            }
             const row=await r.json();
-            if(!current(g)||row.surface!==name||!valid(row.palette))return;
+            if(!current(g))return;
+            if(!row||row.surface!==name||!valid(row.palette))throw Error();
             if(kind==="preview"){
+                // Preview has no persisted revision, but every other property must
+                // be well formed before displaying it as an approved temporary sample.
+                if(!good({...row,revision:currentRow.revision}))throw Error();
                 sample.hidden=!paint(sample,row.palette,row.readability,row.geometry,row.fontFamily,row.textSize,row.effects,row.accent,row.accentPreset);
                 renderSample(row,surfaces[name]+" · پیش‌نمایش موقت");
                 status.textContent="پیش‌نمایش ذخیره نشده است.";
             }else{
-                if(!good(row))throw Error();
+                // The authoritative writer increments the exact expected revision by
+                // one. A stale/malformed 200 cannot establish that a write succeeded.
+                if(!good(row)||row.revision!==currentRow.revision+1)throw Error();
                 rows.set(name,row);draw(false);
                 if(name==="manager")void applyBrand("manager");
                 status.textContent=kind==="reset"?"رنگ پیش‌فرض بازیابی شد.":"رنگ ذخیره شد.";
             }
-        }catch{if(current(g))status.textContent="پاسخ قطعی دریافت نشد؛ تنظیمات را دوباره باز کنید.";}
+        }catch{if(current(g))invalidateSettings("پاسخ قطعی دریافت نشد؛ تنظیمات را دوباره باز کنید.");}
         finally{
             if(current(g)){
                 state(false);
