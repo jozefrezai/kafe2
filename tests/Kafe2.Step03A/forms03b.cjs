@@ -1,12 +1,12 @@
 "use strict";
-const {chromium}=require("../../artifacts/ui13-gate01/playwright/node_modules/playwright-core");
+const {chromium}=require("../Kafe2.Step04Reports.Browser/node_modules/playwright-core");
 const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const output=process.argv[2];
 assert.match(output,/^artifacts\/ui13-step03-b-[a-f0-9]{8}$/);
 const root=path.resolve("src/Kafe2.Web/wwwroot");
 const origin="http://127.0.0.1:5198";
 (async()=>{
-const browser=await chromium.launch({channel:"chrome",headless:true});
+const browser=await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH,headless:true} : {channel:"chrome",headless:true});
 let failures=0;
 try{
 for(const width of [390,1366]){
