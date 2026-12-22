@@ -14,7 +14,7 @@ import ssl
 import sys
 
 HOST = 'kafe2-test.runasp.net'
-BUILD = 'e49c86712279a2f797e5851998ea2547cc742455'
+BUILD = 'e717fc700c1bdae359f9d70bb18aa445389a5886'
 MAX_BODY = 2 * 1024 * 1024
 ROLES = ('/admin/login','/marketer/login','/owner/login','/login')
 PRIVATE_TEMPLATES = ('/ui13-enter.html','/ui13-organization.html','/ui13-customer.html','/Kafe2.IsolatedStaging')
