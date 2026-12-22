@@ -8,11 +8,13 @@ const browser=await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:
 try{for(const [role,allowed,width] of [["manager",true,390],["manager",true,1366],["manager",false,390],["marketer",false,390]]){
  const ctx=await browser.newContext({viewport:{width,height:900},serviceWorkers:"block"}),pre="/ui13/organization/"+role;
  try{
-  let signed=false,access=0,reports=0;
+  let signed=false,access=0,reports=0,probes=0;
+  const payload='<img src="/__synthetic_report_xss" onerror="window.__reportProbe=1">';
   const entry=role==="manager"?"/admin/login":"/marketer/login";
   await ctx.route("**/*",route=>{
    const url=new URL(route.request().url()),p=url.pathname;
    if(url.origin!==origin)return route.abort();
+   if(p==="/__synthetic_report_xss"){probes++;return route.abort();}
    if(p===entry)return route.fulfill({contentType:"text/html; charset=utf-8",body:title.replaceAll("{{role}}",role==="manager"?"مدیر":"بازاریاب").replaceAll("{{roleKey}}",role)});
    if(p===pre+"/signin"){signed=true;return route.fulfill({status:204});}
    if(p===pre+"/signout"){signed=false;return route.fulfill({status:204});}
@@ -24,7 +26,7 @@ try{for(const [role,allowed,width] of [["manager",true,390],["manager",true,1366
     if(url.searchParams.get("through")==="2026-12-20")return route.fulfill({status:400});
     assert.equal(url.searchParams.get("from"),"2026-12-19");
     assert.equal(url.searchParams.get("through"),"2026-12-19");
-    return route.fulfill({json:{branches:[{id:"00000000-0000-4000-8000-000000000001",name:"Report branch A",bookingRecords:3,arrived:1,cancelled:1,noShow:1}],truncated:false}});
+    return route.fulfill({json:{branches:[{id:"00000000-0000-4000-8000-000000000001",name:"Report branch A "+payload,bookingRecords:3,arrived:1,cancelled:1,noShow:1}],truncated:false}});
    }
    if(!/^\/(ui13-[a-z-]+\.js|[a-z0-9-]+\.css|cafe-icon\.svg|fonts\/[\w.-]+)$/.test(p))return route.abort();
    const asset=path.join(root,p.slice(1));return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});
@@ -44,6 +46,8 @@ try{for(const [role,allowed,width] of [["manager",true,390],["manager",true,1366
    await page.locator("#manager-report-apply").click();
    await rows.filter({hasText:"Report branch A"}).waitFor();
    assert.match(await rows.innerText(),/رکورد رزرو.*۳/);
+   assert.ok((await rows.innerText()).includes(payload));assert.equal(await rows.locator("img").count(),0);
+   assert.ok((await page.locator("#manager-report-branch option").last().innerText()).includes(payload));
    assert.match(await page.locator("#manager-report-status").innerText(),/محاسبه نمی‌شود/);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
    await page.locator("#manager-report-through").fill("۱۴۰۵/۰۹/۲۷");
@@ -55,7 +59,7 @@ try{for(const [role,allowed,width] of [["manager",true,390],["manager",true,1366
    await page.locator("#manager-report-status").filter({hasText:"بازهٔ تاریخ یا شعبه را بررسی کنید"}).waitFor();
    assert.equal(await rows.count(),0);assert.equal(reports,2);
   }else{assert.equal(await nav.isVisible(),false);assert.equal(reports,0);}
-  assert.equal(access,role==="manager"?1:0);
+  assert.equal(access,role==="manager"?1:0);assert.equal(probes,0);assert.equal(await page.evaluate(()=>window.__reportProbe),undefined);
   await page.locator("#portal-logout").click();await account.waitFor({state:"hidden"});
   assert.equal(await rows.count(),0);assert.equal(await nav.isVisible(),false);
   console.log("PASS browser fixture",role,allowed,width);
