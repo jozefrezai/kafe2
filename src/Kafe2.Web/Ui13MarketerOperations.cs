@@ -12,6 +12,30 @@ public static class Ui13MarketerOperations
     public static void Map(RouteGroupBuilder marketer)
     {
         marketer.MapGet("/operations", ReadAsync);
+        marketer.MapGet("/registration/cities", RegistrationCitiesAsync);
+    }
+
+    // A branch-specific grant cannot recruit a new branch. Exclude demo cities and
+    // return only the city choices this authenticated marketer may use.
+    private static async Task<IResult> RegistrationCitiesAsync(HttpContext http, OrganizationSessions sessions,
+        KafeDbContext db, CancellationToken ct)
+    {
+        if (http.Request.Query.Count != 0) return Results.BadRequest();
+        if (!http.Request.Cookies.TryGetValue(Ui13OrganizationPortal.MarketerCookie, out var bearer) ||
+            bearer is not { Length: 64 } || !bearer.All(char.IsAsciiHexDigit)) return Results.Unauthorized();
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
+        if (await sessions.AuthenticateForPortalAsync(bearer, OrganizationPortalRole.Marketer, ct) is not { } actor)
+            return Results.Unauthorized();
+        var grants = from a in db.Set<ScopedRoleAssignment>().AsNoTracking()
+                     join g in db.Set<RolePermission>().AsNoTracking() on a.RoleId equals g.RoleId
+                     where a.UserId == actor.UserId && a.BranchId == null && g.PermissionKey == "Branch.RegisterMarketer"
+                     select a.CityId;
+        if (!await grants.AnyAsync(ct)) return Results.StatusCode(403);
+        var cities = await db.Cities.AsNoTracking().Where(c => c.Name != "بوشهر نمونه" &&
+            grants.Any(scope => scope == null || scope == c.Id)).OrderBy(c => c.Name).ThenBy(c => c.Id)
+            .Select(c => new { c.Id, c.Name }).Take(101).ToArrayAsync(ct);
+        await tx.CommitAsync(ct);
+        return Results.Ok(new { cities = cities.Take(100), truncated = cities.Length > 100 });
     }
 
     private static async Task<IResult> ReadAsync(HttpContext http, OrganizationSessions sessions,
