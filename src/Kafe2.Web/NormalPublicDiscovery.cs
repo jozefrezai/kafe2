@@ -72,19 +72,20 @@ internal static class NormalPublicDiscovery
             ? new(city, zone, new RequestClock(clock.GetUtcNow())) : null;
     }
 
-    private static Task<bool> Visible(KafeDbContext db, Scope scope, Guid branchId, Guid offerId, CancellationToken ct)
+    private static async Task<bool> Visible(KafeDbContext db, Scope scope, Guid branchId, Guid offerId, CancellationToken ct)
     {
         var local = TimeZoneInfo.ConvertTime(scope.Clock.GetUtcNow(), scope.Zone);
         var day = DateOnly.FromDateTime(local.DateTime);
         var yesterday = day.AddDays(-1);
         var time = TimeOnly.FromDateTime(local.DateTime);
-        return (from branch in db.Branches.AsNoTracking()
+        var minimum = (await new GlobalOfferFloorStore(db, scope.Clock).ReadAsync(ct)).MinimumBasisPoints;
+        return await (from branch in db.Branches.AsNoTracking()
                 join offer in db.Set<BranchOffer>().AsNoTracking() on branch.Id equals offer.BranchId
                 where branch.Id == branchId && branch.CityId == scope.City &&
                     !branch.IsSuspended && branch.BusinessReview == ReviewState.Accepted && branch.MapReview == ReviewState.Accepted &&
                     branch.OwnerAcceptance == ReviewState.Accepted && branch.Latitude != null && branch.Longitude != null &&
                     offer.Id == offerId && offer.OwnerApproval == ReviewState.Accepted && offer.ManagerApproval == ReviewState.Accepted &&
-                    offer.StoppedUtc == null && offer.DiscountBasisPoints >= 1000 &&
+                    offer.StoppedUtc == null && offer.DiscountBasisPoints >= minimum && offer.DiscountBasisPoints < 10_000 &&
                     ((offer.FirstLocalDate <= day && offer.LastLocalDate >= day &&
                     ((offer.StartsAtLocal < offer.EndsAtLocal && offer.StartsAtLocal <= time && time < offer.EndsAtLocal) ||
                      (offer.StartsAtLocal > offer.EndsAtLocal && offer.StartsAtLocal <= time))) ||
