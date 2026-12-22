@@ -123,6 +123,12 @@ function mountOfferQueue(account,onUnauthorized,approved=false){
             if(!visible(v))return;
             if(r.status===401){onUnauthorized();return;}
             if(r.status===403){hide(true);return;}
+            if(r.ok){
+                const result=await r.json();
+                if(!visible(v))return;
+                const expected={approve:"approved",reject:"rejected",stop:"stopped"}[actionName];
+                if(r.status!==200||result?.status!==expected)throw Error();
+            }
             if(r.ok||r.status===404||r.status===409||r.status===422){
                 const result=r.ok?(actionName==="stop"?"پیشنهاد برای خرید جدید متوقف شد.":actionName==="approve"
                     ?"پیشنهاد تأیید شد.":"پیشنهاد رد شد."):r.status===409
@@ -275,9 +281,10 @@ export function mount(account,onUnauthorized){
             confirm,confirmLabel,submit,status);
         detail.replaceChildren(title,info,form);
         if(focus)title.focus();
+        let mustRefresh=false;
         form.addEventListener("submit",async e=>{
             e.preventDefault();
-            if(!live(g)||seq!==number||posting||!confirm.checked||!form.reportValidity())return;
+            if(!live(g)||seq!==number||posting||mustRefresh||!confirm.checked||!form.reportValidity())return;
             posting=true;submit.disabled=true;refresh.disabled=true;status.textContent="در حال ثبت تصمیم…";
             try{
                 const suspension=action.value==="suspend"||action.value==="resume";
@@ -289,6 +296,7 @@ export function mount(account,onUnauthorized){
                 if(r.status===404){await loadQueue(g); if(live(g))notice.textContent="این پرونده دیگر در محدودهٔ دسترسی نیست.";return;}
                 const payload=await r.json().catch(()=>({}));
                 if(!live(g)||seq!==number)return;
+                if(r.ok&&(r.status!==200||!["changed","unchanged"].includes(payload?.status)))throw Error();
                 if(r.ok||r.status===409&&payload.status==="stale-review"){
                     const text=r.ok?(payload.status==="unchanged"?"وضعیت پرونده از قبل همین بود.":"تصمیم ثبت شد."):
                         "پرونده پیش از ثبت تغییر کرده است. وضعیت تازه را ببینید و دوباره تصمیم بگیرید.";
@@ -299,11 +307,13 @@ export function mount(account,onUnauthorized){
                     if(live(g))notice.textContent=text;
                     return;
                 }
+                if(r.status>=500)throw Error();
                 status.textContent=r.status===409?"شرایط لازم برای تأیید کامل نیست؛ پرونده منتشر نشد.":"تصمیم ثبت نشد؛ گزینه‌ها را بررسی کنید.";
             }catch{
-                if(live(g)&&seq===number)status.textContent="پاسخ قطعی دریافت نشد؛ قبل از تلاش دوباره وضعیت را به‌روزرسانی کنید.";
+                if(live(g)&&seq===number){mustRefresh=true;confirm.checked=false;
+                    status.textContent="پاسخ قطعی دریافت نشد؛ قبل از تلاش دوباره وضعیت را به‌روزرسانی کنید.";}
             }finally{
-                if(live(g)){posting=false;submit.disabled=false;refresh.disabled=false;}
+                if(live(g)){posting=false;submit.disabled=mustRefresh;refresh.disabled=false;}
             }
         });
     }
