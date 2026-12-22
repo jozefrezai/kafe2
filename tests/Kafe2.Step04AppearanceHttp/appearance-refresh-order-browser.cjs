@@ -34,7 +34,7 @@ function hold(){
     return {captured:new Promise(r=>seen=r),released:new Promise(r=>unblock=r),see:()=>seen(),release:()=>unblock()};
 }
 (async()=>{
-    const browser=await chromium.launch({channel:"chrome",headless:true});
+    const browser=await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH,headless:true} : {channel:"chrome",headless:true});
     try{
         for(const [width,scheme] of [[390,"light"],[1366,"dark"]]){
             const rows=new Map(["owner","manager","marketer","customer"].map(role=>[role,roleDefault(role)]));
