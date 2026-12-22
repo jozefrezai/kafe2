@@ -102,7 +102,10 @@ await using(var off = new BootstrapHost(null,null))
     foreach(var role in new[]{"admin","marketer","owner","customer"})
     {
         var page=role=="customer"?"/login":"/"+role+"/login";
-        Check((await client.GetStringAsync(page)).Contains("<input disabled"),"disabled "+page);
+        var disabledHtml=await client.GetStringAsync(page);
+        Check(disabledHtml.Contains("<input disabled")&&disabledHtml.Contains("<button disabled")&&
+            disabledHtml.Contains("href=\"/\"")&&!disabledHtml.Contains("<script",StringComparison.OrdinalIgnoreCase),
+            "disabled controls and no active scripts "+page);
         var area=role=="customer"?"/ui13/customer/challenge":"/ui13/organization/"+(role=="admin"?"manager":role)+"/signin";
         using var r=await client.PostAsJsonAsync(area,new {});
         Check(r.StatusCode==HttpStatusCode.ServiceUnavailable&&!r.Headers.Contains("Set-Cookie"),"closed "+area);
