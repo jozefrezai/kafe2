@@ -185,6 +185,7 @@ internal static class Ui13OrganizationPortal
             if (role == OrganizationPortalRole.Manager) Ui13ManagerReports.Map(area, cookie);
             if (role == OrganizationPortalRole.Manager) Ui13ManagerAppearance.Map(area, cookie);
             if (role == OrganizationPortalRole.Manager) Ui13ManagerAdmission.Map(area, cookie);
+            if (role == OrganizationPortalRole.Manager) Ui13ManagerOfferFloor.Map(area, cookie);
             if (role == OrganizationPortalRole.Manager) Ui13ManagerRegions.Map(area, cookie);
             if (role == OrganizationPortalRole.Manager) Ui13ManagerGatewayConfiguration.Map(area, cookie);
             if (role == OrganizationPortalRole.Manager) Ui13ManagerMarketerAssignments.Map(area, cookie);
