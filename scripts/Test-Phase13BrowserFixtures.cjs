@@ -15,7 +15,8 @@ const suites=[
     "tests/Kafe2.Step05View/offline-map-edge.cjs",
     "tests/Kafe2.Step05View/coordinates-denied.cjs",
     "tests/Kafe2.Step06Owner/offer-retry.cjs",
-    "tests/Kafe2.Step06Owner/plan-readonly-fixture.cjs"
+    "tests/Kafe2.Step06Owner/plan-readonly-fixture.cjs",
+    "tests/Kafe2.Step06Owner/invitation-profile-fixture.cjs"
 ];
 const env={...process.env,NODE_PATH:modules+(process.env.NODE_PATH?path.delimiter+process.env.NODE_PATH:"")};
 let passed=0;
