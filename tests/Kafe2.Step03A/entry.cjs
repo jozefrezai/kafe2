@@ -9,7 +9,7 @@ const origin="https://localhost";
     try{
         const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:"block"});
         page.setDefaultTimeout(8000);
-        let role="unknown", sent=0, valid=true, escaped=false;
+        let role="unknown", responseMode="role", sent=0, valid=true, escaped=false;
         await page.route("**/*",route=>{
             const request=route.request(), url=new URL(request.url()), path=url.pathname;
             if(url.origin!==origin){escaped=true;return route.abort();}
@@ -24,6 +24,8 @@ const origin="https://localhost";
                 const data=request.postDataJSON();
                 sent++;
                 valid=valid && request.method()==="POST" && data.code==="123456" && !("role" in data);
+                if(responseMode==="limit")return route.fulfill({status:429});
+                if(responseMode==="offline")return route.abort("failed");
                 return route.fulfill({json:{role}});
             }
             if(["/admin/login","/marketer/login","/owner/login","/login"].includes(path))return html("<p>fixture</p>");
@@ -60,5 +62,23 @@ const origin="https://localhost";
         }
         assert.ok(valid && !escaped && sent===4);
         console.log("PASS shared entry mobile keyboard, OTP link and fixed destinations");
+        for(const [mode,expected] of [["limit","کمی صبر کنید"],["offline","ارتباط برقرار نشد"]]){
+            responseMode=mode;
+            const before=sent;
+            await page.goto(origin+"/enter");
+            await page.locator("#login").fill("synthetic");
+            await page.locator("#password").fill(require("node:crypto").randomUUID());
+            await page.locator("#code").fill("۱۲۳۴۵۶");
+            await page.locator("form button").click();
+            await page.getByText(expected,{exact:false}).waitFor();
+            assert.equal(page.url(),origin+"/enter");
+            assert.equal(await page.locator("#password").inputValue(),"");
+            assert.equal(await page.locator("#code").inputValue(),"");
+            assert.ok(await page.locator("form button").isEnabled());
+            assert.ok(await page.locator("#password").evaluate(el=>document.activeElement===el));
+            assert.equal(sent,before+1);
+            console.log("PASS shared entry "+mode+" clears proof and allows explicit retry");
+        }
+        assert.ok(valid && !escaped && sent===6);
     }finally{await browser.close();}
 })().catch(error=>{const line=String(error.stack).match(/entry\.cjs:(\d+):\d+/)?.[1]??"unknown";console.error("Shared entry browser check failed at line "+line);process.exitCode=1;});
