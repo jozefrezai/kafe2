@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kafe2.Infrastructure.Persistence;
 
-public enum FloorWrite { Invalid, Forbidden, Stale, Unchanged, Appended, Replayed, ChangedRequest }
+public enum FloorWrite { Invalid, Forbidden, Stale, Unchanged, Appended, Replayed, ChangedRequest, Unauthorized }
 public readonly record struct FloorWriteResult(FloorWrite Status, GlobalOfferFloor? Value = null);
 
 public sealed class GlobalOfferFloorStore(KafeDbContext db, TimeProvider clock)
@@ -20,16 +20,32 @@ public sealed class GlobalOfferFloorStore(KafeDbContext db, TimeProvider clock)
     }
 
     // Caller must supply the authenticated principal and portal, never values from the request body.
-    public async Task<FloorWriteResult> AppendAsync(OrganizationSessionPrincipal actor, OrganizationPortalRole portal,
+    public Task<FloorWriteResult> AppendAsync(OrganizationSessionPrincipal actor, OrganizationPortalRole portal,
         Guid requestId, int expectedRevision, decimal percent, CancellationToken ct = default)
+        => portal != OrganizationPortalRole.Manager || actor.UserId == Guid.Empty
+            ? Task.FromResult(new FloorWriteResult(FloorWrite.Forbidden))
+            : AppendCoreAsync(_ => Task.FromResult<OrganizationSessionPrincipal?>(actor), portal,
+                requestId, expectedRevision, percent, ct);
+
+    // Revalidate the session inside the transaction that changes the policy.
+    public Task<FloorWriteResult> AppendForManagerAsync(OrganizationSessions sessions, string? bearer,
+        Guid requestId, int expectedRevision, decimal percent, CancellationToken ct = default)
+        => bearer is not { Length: 64 } || !bearer.All(char.IsAsciiHexDigit)
+            ? Task.FromResult(new FloorWriteResult(FloorWrite.Unauthorized))
+            : AppendCoreAsync(token => sessions.AuthenticateForPortalAsync(bearer, OrganizationPortalRole.Manager, token),
+                OrganizationPortalRole.Manager, requestId, expectedRevision, percent, ct);
+
+    private async Task<FloorWriteResult> AppendCoreAsync(
+        Func<CancellationToken, Task<OrganizationSessionPrincipal?>> authenticate, OrganizationPortalRole portal,
+        Guid requestId, int expectedRevision, decimal percent, CancellationToken ct)
     {
-        if (portal != OrganizationPortalRole.Manager || actor.UserId == Guid.Empty)
-            return new(FloorWrite.Forbidden);
-        if (requestId == Guid.Empty || expectedRevision < 0) return new(FloorWrite.Invalid);
+        if (requestId == Guid.Empty || expectedRevision < 0 || percent is <= 0 or > 100 ||
+            decimal.Round(percent, 2) != percent) return new(FloorWrite.Invalid);
         if (db.Database.CurrentTransaction != null || db.ChangeTracker.Entries().Any())
             throw new InvalidOperationException("Use a fresh floor writer context.");
 
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        if (await authenticate(ct) is not { } actor) return new(FloorWrite.Unauthorized);
         await db.Database.ExecuteSqlRawAsync("""
             DECLARE @rc int;
             EXEC @rc = sys.sp_getapplock @Resource='Kafe2:GlobalOfferFloor', @LockMode='Exclusive',
