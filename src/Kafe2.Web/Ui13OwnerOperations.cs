@@ -27,7 +27,7 @@ internal static class Ui13OwnerOperations
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
             var zone = await OwnerZone(db, actor.UserId, branchId, ct);
             if (zone is null) return Results.NotFound();
-            var floor = await new GlobalOfferFloorStore(db, TimeProvider.System).ReadAsync(ct);
+            var floor = await new GlobalOfferFloorStore(db, TimeProvider.System).ReadForMutationAsync(ct);
             var minimum = floor.MinimumBasisPoints;
             var now = DateTimeOffset.UtcNow;
             var local = TimeZoneInfo.ConvertTime(now, zone).DateTime;
