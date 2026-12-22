@@ -52,6 +52,10 @@ Check(HostedTestProfileGuard.HasExpectedSchema(evidence,deployment)&&
       !HostedTestProfileGuard.HasExpectedSchema(evidence with {OutboundIntegrationsEnabled=true},deployment),
       "only matching versioned synthetic schema evidence with integrations disabled passes");
 
+Check(!HostedTestProfileGuard.HasExpectedSchema(
+    evidence with { MarkerRows = 2 }, deployment),
+    "duplicate schema markers fail closed");
+
 LocalMarketerGateProbe.Run();
 
 LocalMarketerGoogleProbe.Run();
