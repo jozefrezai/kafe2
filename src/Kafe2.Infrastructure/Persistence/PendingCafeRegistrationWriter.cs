@@ -8,6 +8,7 @@ namespace Kafe2.Infrastructure.Persistence;
 
 public enum PendingCafeRegistrationOutcome { Invalid, Unauthorized, Forbidden, Conflict, Created, Replayed }
 public sealed record PendingCafeRegistrationResult(PendingCafeRegistrationOutcome Outcome, Guid? BranchId=null);
+[System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
 public sealed record PendingCafeRegistrationRequest(Guid RequestId, Guid CityId, string? Name, string? Address,
     decimal? Latitude, decimal? Longitude, string? OwnerLogin, string? OwnerPassword)
 {
