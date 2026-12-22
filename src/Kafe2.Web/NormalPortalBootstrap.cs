@@ -10,11 +10,11 @@ internal static class NormalPortalBootstrap
 {
     // This connection is only for the normal portals and invitations.
     // Never inherit preview settings, the legacy Identity data store or an OTP sender.
-    internal static bool Register(WebApplicationBuilder builder)
+    internal static bool Register(WebApplicationBuilder builder,string? verifiedStageConnection=null)
     {
         if (!string.Equals(builder.Configuration["NormalPortal:Enabled"], "true", StringComparison.OrdinalIgnoreCase))
             return false;
-        var connection = builder.Configuration.GetConnectionString("NormalPortal");
+        var connection = verifiedStageConnection ?? builder.Configuration.GetConnectionString("NormalPortal");
         if (string.IsNullOrWhiteSpace(connection)) return false;
 
         SqlConnectionStringBuilder sql;
