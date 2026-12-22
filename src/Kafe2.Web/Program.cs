@@ -10,10 +10,17 @@ var builder = WebApplication.CreateBuilder(args);
 const string previewMarker = "Kafe2.AnonymousPreview";
 var anonymousPreview = File.Exists(Path.Combine(AppContext.BaseDirectory, previewMarker)) ||
     File.Exists(Path.Combine(builder.Environment.ContentRootPath, previewMarker));
+var stagingMarkers=new[]{Path.Combine(AppContext.BaseDirectory,Kafe2.Web.IsolatedStageProfile.MarkerFile),
+    Path.Combine(builder.Environment.ContentRootPath,Kafe2.Web.IsolatedStageProfile.MarkerFile)}.Distinct(StringComparer.Ordinal).Where(File.Exists).ToArray();
+var staging=stagingMarkers.Length!=0;
+if(staging&&stagingMarkers.Any(p=>File.ReadAllText(p)!=Kafe2.Web.IsolatedStageProfile.MarkerValue))
+    throw new InvalidOperationException("Invalid isolated staging package marker.");
 var name = Environment.GetEnvironmentVariable("KAFE2_WEB_SANDBOX");
 var sandbox = !string.IsNullOrEmpty(name);
 using var authorized=Phase10AuthorizedClientProfile.FromEnvironment(builder.Environment,
     Environment.GetEnvironmentVariable,sandbox);
+if (staging && (anonymousPreview || sandbox || authorized is not null))
+    throw new InvalidOperationException("Isolated staging cannot host another profile.");
 if (anonymousPreview && (sandbox || authorized is not null))
     throw new InvalidOperationException("Anonymous preview cannot host a test profile.");
 if(authorized is not null)
@@ -50,9 +57,18 @@ if(localGoogle is not null)
 var normalPortals = !anonymousPreview && !sandbox && authorized is null;
 if (normalPortals)
     CafeOwnerEnrollmentStore.RegisterInvitations(builder.Services);
-var portalOnlyDatabase = normalPortals && Kafe2.Web.NormalPortalBootstrap.Register(builder);
+// An isolated package with missing or invalid staging proof remains usable only as a closed portal shell.
+// Do not connect on an unconfigured package or auto-migrate.
+var verifiedStageConnection = staging && Kafe2.Web.IsolatedStageProfile.TryRead(builder.Configuration) is { } stageProfile
+    ? await stageProfile.VerifyAsync() : null;
+var portalOnlyDatabase = normalPortals && (!staging || verifiedStageConnection is not null) &&
+    Kafe2.Web.NormalPortalBootstrap.Register(builder,verifiedStageConnection);
 var app = builder.Build();
-var googleMarket = Kafe2.Web.GoogleMapMarketGate.FromEnvironment(sandbox, Environment.GetEnvironmentVariable);
+var googleMarket = staging ? null : Kafe2.Web.GoogleMapMarketGate.FromEnvironment(sandbox, Environment.GetEnvironmentVariable);
+if(staging)app.Use(async (http,next)=>{
+    if(!Kafe2.Web.IsolatedStageProfile.IsExpectedRequest(http)){http.Response.Headers.CacheControl="private, no-store";http.Response.StatusCode=403;return;}
+    await next();
+});
 if(authorized is not null)
     app.Use(async (http,next)=>{
         if(!authorized.IsExpectedRequest(http)){http.Response.StatusCode=403;return;}
