@@ -10,6 +10,10 @@ if(args is ["--self-test"])
     Check(Scan("CREATE TABLE dbo.SyntheticFixture(Id int);").Safe,"valid statement");
     Check(!Scan("CREATE TABLE dbo.SyntheticFixture(;").Safe,"syntax error rejected");
     Check(!Scan("DROP DATABASE [SyntheticOnly];").Safe,"database drop rejected");
+    Check(!Scan("ALTER DATABASE [SyntheticOnly] SET SINGLE_USER;").Safe,"database alter rejected");
+    Check(!Scan("EXEC(N'CREATE DATABASE [SyntheticOnly];');").Safe,"nested database create rejected");
+    Check(!Scan("TRUNCATE TABLE dbo.SyntheticFixture;").Safe,"truncate rejected");
+    Check(!Scan("DELETE FROM dbo.SyntheticFixture;").Safe,"delete rejected");
     Check(!Scan("USE [master];").Safe,"catalog switch rejected");
     Check(!Scan("EXEC(N'DROP TABLE dbo.SyntheticFixture;');").Safe,"nested destructive dynamic statement rejected");
     Check(Scan("EXEC(N'CREATE UNIQUE INDEX IX_Synthetic ON dbo.SyntheticFixture(Id);');").Safe,"literal dynamic syntax parsed");
@@ -20,7 +24,7 @@ if(args is ["--self-test"])
     Check(modules.Count==1&&!Scan(raw).Safe&&Scan(corrected).Safe,"guarded module normalized without SQL");
     var untouched=Normalize(corrected,"__EFMigrationsHistory",["20261222000000_Test"],out var none);
     Check(none.Count==0&&untouched==corrected,"already normalized script remains byte-identical");
-    Console.WriteLine("PASS 10/10 syntax review controls offline");return 0;
+    Console.WriteLine("PASS 14/14 syntax review controls offline");return 0;
 }
 string? directory=args is ["--offline",var input]?input:args is ["--normalize",var rawInput,var output]?rawInput:null;
 string? destination=args is ["--normalize",_,var newOutput]?newOutput:null;
@@ -113,6 +117,9 @@ sealed class SyntaxScan
     public void Parse(string text,int depth)
     {
         if(depth>4){UnknownDynamic++;return;}
+        // Fail closed on database-level SQL even if a future ScriptDom subtype does not dispatch the base visitor.
+        if(Regex.IsMatch(text,@"\b(?:CREATE|ALTER|DROP)\s+DATABASE\b|(?:^|\n)\s*:CONNECT\b",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant))
+            Blocked.Add("Database-level SQL token found (dynamic nesting="+depth+")");
         var parser=new TSql170Parser(initialQuotedIdentifiers:true);
         var tree=parser.Parse(new StringReader(text),out var errors);ParseErrors+=errors.Count;
         foreach(var error in errors.Take(12))Blocked.Add($"parser error line {error.Line}, col {error.Column}, number {error.Number}");
