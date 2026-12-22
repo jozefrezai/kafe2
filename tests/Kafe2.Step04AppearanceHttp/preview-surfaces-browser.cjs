@@ -37,7 +37,7 @@ const mountPreview='if(document.body.dataset.role==="manager"){document.getEleme
 const favicon=page=>page.locator("head #ui13-role-favicon[rel=icon][type='image/svg+xml']");
 const loginLogo=page=>page.locator(".role-story .ui13-login-monogram");
 (async()=>{
-    const browser=await chromium.launch({channel:"chrome",headless:true});
+    const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH,headless:true,args:["--disable-gpu"]}:{channel:"chrome",headless:true});
     try{
         for(const [width,scheme,forced] of [[390,"light","none"],[1366,"dark","none"],[1366,"dark","active"]]){
             const rows=new Map(["owner","manager","marketer","customer"].map(role=>[role,roleDefault(role)]));
