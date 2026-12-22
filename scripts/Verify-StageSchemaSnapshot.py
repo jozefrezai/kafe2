@@ -5,7 +5,7 @@ stage preflight is required. V3 inventory checks names/active objects only, not 
 """
 import argparse, copy, hashlib, json, re, sys
 from pathlib import Path
-MODEL_HASH='25b25c8e454b3a9c5370de3b16324d62b7be3dbade80e50355203e84137cf120'
+MODEL_HASH='b69e8f650aa0365820c3fe305801e988283b815de624730ab07a2e7f365ebeca'
 V12_HASH='724e2aacc9279e3d1da35a534b817f81f5fdc1e07d082a1b14af6210f9f2c424'
 V3_HASH='595a510c229e75398bb9003a880feae061fac94de142d3645d1e0a3670ece927'
 class GateFailure(Exception): pass
