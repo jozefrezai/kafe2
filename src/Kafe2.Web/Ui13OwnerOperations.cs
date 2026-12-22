@@ -10,14 +10,14 @@ internal static class Ui13OwnerOperations
     {
         Ui13OwnerRestaurantPlan.Map(area, cookie);
         const string offers = "/branches/{branchId:guid}/offers";
-        var minimum = new CheckoutPolicy().MinimumDiscountBasisPoints;
         area.MapGet(offers, async (Guid branchId, OrganizationSessions sessions, KafeDbContext db,
             HttpContext http, CancellationToken ct) =>
         {
             var actor = await sessions.AuthenticateForPortalAsync(http.Request.Cookies[cookie], OrganizationPortalRole.Owner, ct);
             if (actor is null) return Results.Unauthorized();
             if (await OwnerZone(db, actor.UserId, branchId, ct) is null) return Results.NotFound();
-            return Results.Ok(new { minimumPercent = minimum / 100m });
+            var floor = await new GlobalOfferFloorStore(db, TimeProvider.System).ReadAsync(ct);
+            return Results.Ok(new { minimumPercent = floor.MinimumBasisPoints / 100m });
         });
         area.MapPost(offers, async (Guid branchId, OwnerOffer input, OrganizationSessions sessions,
             KafeDbContext db, HttpContext http, CancellationToken ct) =>
@@ -27,6 +27,8 @@ internal static class Ui13OwnerOperations
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
             var zone = await OwnerZone(db, actor.UserId, branchId, ct);
             if (zone is null) return Results.NotFound();
+            var floor = await new GlobalOfferFloorStore(db, TimeProvider.System).ReadAsync(ct);
+            var minimum = floor.MinimumBasisPoints;
             var now = DateTimeOffset.UtcNow;
             var local = TimeZoneInfo.ConvertTime(now, zone).DateTime;
             if (input.Percent < minimum / 100m || input.Percent > 100 || decimal.Round(input.Percent, 2) != input.Percent ||
