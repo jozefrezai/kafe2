@@ -43,6 +43,7 @@ const loginLogo=page=>page.locator(".role-story .ui13-login-monogram");
             const rows=new Map(["owner","manager","marketer","customer"].map(role=>[role,roleDefault(role)]));
             let assetReads=0;
             const managerSaveRevisions=[];
+            const managerResetRevisions=[];
             const context=await browser.newContext({viewport:{width,height:900},colorScheme:scheme,forcedColors:forced,serviceWorkers:"block"});
             try{
                 await context.route("**/*",route=>{
@@ -60,6 +61,7 @@ const loginLogo=page=>page.locator(".role-story .ui13-login-monogram");
                     if(action){
                         const input=request.postDataJSON(),old=rows.get(input.surface);
                         if(action==="save" && input.surface==="manager") managerSaveRevisions.push(input.revision);
+                        if(action==="reset" && input.surface==="manager") managerResetRevisions.push(input.revision);
                         if(action!=="preview" && input.revision!==old.revision)
                             return route.fulfill({status:409,json:{error:"appearance_revision_conflict"}});
                         const next=action==="reset"?{...roleDefault(input.surface),revision:old.revision+1}
@@ -135,7 +137,21 @@ const loginLogo=page=>page.locator(".role-story .ui13-login-monogram");
                 await manager.locator("#manager-appearance-preview").click();
                 await sample.getByText("نمونهٔ دکمه").waitFor();assert.equal(await surfaces.count(),0);
                 await manager.locator("#manager-appearance-surface").selectOption("manager");
-                await manager.locator("#manager-appearance-reset").click();await eventually(startMenu[0]);
+                const reset=manager.locator("#manager-appearance-reset");
+                const peer={...rows.get("manager"),primaryPreset:"plum",revision:3};
+                rows.set("manager",peer);
+                await reset.click();
+                await waitStatus("نسخهٔ تازه بارگیری شد");
+                assert.deepEqual(managerResetRevisions,[2]);
+                assert.deepEqual(rows.get("manager"),peer);
+                assert.equal(await primary.inputValue(),"plum");
+                if(forced==="none")assert.equal((await bgfg(menu))[0],rgb(stock.plum[scheme==="light"?0:1][0]));
+                assert.deepEqual(await bgfg(ownerAction),startOwner);
+                await reset.click();
+                await waitStatus("رنگ پیش‌فرض بازیابی شد.");
+                assert.deepEqual(managerResetRevisions,[2,3]);
+                assert.equal(rows.get("manager").revision,4);
+                await eventually(startMenu[0]);
                 assert.equal(rows.get("manager").primaryPreset,"base");assert.equal(rows.get("owner").revision,0);
                 console.log("PASS "+width+" "+scheme+"/"+forced+" menu/card preview, isolation, 409 recovery, save/reload and reset");
             }finally{await context.close();}
