@@ -30,7 +30,8 @@ public static class InitialCheckoutEvidence
             d.EventKey == $"checkout:initial:{payment.Id:N}", ct);
         if (payment.TotalRial > 0)
             return payment.DiscountBasisPoints is >= 0 and < 10_000 && journal;
-        if (!IsExactZeroDue(order, payment) || journal) return false;
+        if (!IsExactZeroDue(order,payment) || journal ||
+            await db.Set<LedgerDocument>().AnyAsync(d=>d.PurchaseId==order.Id,ct)) return false;
         if (!await db.Database.SqlQuery<int>($"""
             SELECT COUNT(*) AS [Value] FROM dbo.ZeroDueCheckoutProofs
             WHERE PaymentId={payment.Id} AND PurchaseId={order.Id} AND BookingId={order.BookingId}
