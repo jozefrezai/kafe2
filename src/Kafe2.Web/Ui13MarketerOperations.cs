@@ -9,13 +9,32 @@ namespace Kafe2.Web;
 public static class Ui13MarketerOperations
 {
     // Register only on the authenticated marketer group.
-    public static void Map(RouteGroupBuilder marketer)
+    public static void Map(RouteGroupBuilder marketer,bool pendingOwnerEnabled=false)
     {
         marketer.MapGet("/operations", ReadAsync);
         marketer.MapGet("/registration/cities", RegistrationCitiesAsync);
-        // Fail closed until the consent + verified owner enrollment lifecycle
-        // passes disposable SQL acceptance. City directory remains read-only.
-        marketer.MapPost("/registration", () => PortalAvailability.Unavailable());
+        // Never enable the staged writer before the full onboarding release gate.
+        if (pendingOwnerEnabled)
+            marketer.MapPost("/registration", RegisterCafeAsync);
+        else
+            marketer.MapPost("/registration", () => PortalAvailability.Unavailable());
+    }
+
+    private static async Task<IResult> RegisterCafeAsync(PendingCafeRegistrationRequest input,HttpContext http,
+        OrganizationSessions sessions,KafeDbContext db,TimeProvider clock,CancellationToken ct)
+    {
+        if(http.Request.Query.Count!=0)return Results.BadRequest();
+        var result=await new PendingCafeRegistrationWriter(db,clock).RegisterAsync(sessions,
+            http.Request.Cookies[Ui13OrganizationPortal.MarketerCookie],input,ct);
+        return result.Outcome switch
+        {
+            PendingCafeRegistrationOutcome.Created or PendingCafeRegistrationOutcome.Replayed when result.BranchId is Guid branch =>
+                Results.Ok(new{branchId=branch,state="pending",replay=result.Outcome==PendingCafeRegistrationOutcome.Replayed}),
+            PendingCafeRegistrationOutcome.Unauthorized=>Results.Unauthorized(),
+            PendingCafeRegistrationOutcome.Forbidden=>Results.StatusCode(403),
+            PendingCafeRegistrationOutcome.Conflict=>Results.Conflict(),
+            _=>Results.BadRequest()
+        };
     }
 
     // A branch-specific grant cannot recruit a new branch. Exclude demo cities and
