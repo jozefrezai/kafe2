@@ -5,7 +5,7 @@ const fs=require("node:fs");
 const read=name=>fs.readFileSync("src/Kafe2.Web/wwwroot/"+name,"utf8");
 const origin="https://localhost";
 (async()=>{
-    const browser=await chromium.launch({channel:"chrome",headless:true});
+    const browser=await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH,headless:true} : {channel:"chrome",headless:true});
     try{
         const page=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:"block"});
         page.setDefaultTimeout(8000);
