@@ -190,6 +190,40 @@ try
     await Check("delegation removed",a.cookie,"",200,30,2,1,0,monthly);
     await db.Set<ScopedRoleAssignment>().Where(x=>x.UserId==a.id && x.CityId==local).ExecuteDeleteAsync();
     await Check("role removed",a.cookie,"",401);
+    async Task Directory(string label,string? token,string suffix,int status,Guid[]? expected=null)
+    {
+        using var req=new HttpRequestMessage(HttpMethod.Get,root+"/registration/cities"+suffix);
+        if(token!=null)req.Headers.Add("Cookie","__Host-kafe2-ui13-marketer="+token);
+        using var res=await client.SendAsync(req);
+        if((int)res.StatusCode!=status || res.Headers.CacheControl is not {Private:true,NoStore:true})
+            throw new Exception(label+" "+res.StatusCode);
+        if(status==200)
+        {
+            var body=await res.Content.ReadFromJsonAsync<JsonElement>();
+            if(body.GetProperty("truncated").GetBoolean() ||
+                body.GetProperty("cities").EnumerateArray().Any(c=>c.GetProperty("name").GetString()=="بوشهر نمونه" ||
+                    c.EnumerateObject().Count()!=2) ||
+                !body.GetProperty("cities").EnumerateArray().Select(c=>c.GetProperty("id").GetGuid()).Order()
+                    .SequenceEqual((expected??[]).Order()))
+                throw new Exception("registration city scope "+label);
+        }
+        Console.WriteLine($"PASS {++passed} {label} HTTP {status}");
+    }
+    await Directory("registration directory anonymous",null,"",401);
+    await Directory("registration directory manager token",manager.cookie,"",401);
+    await Directory("registration directory city scoped",b.cookie,"",200,[local]);
+    await Directory("registration directory query injection",b.cookie,"?city=away",400);
+    await Grant(empty.id,null,first,"Branch.RegisterMarketer");
+    await db.Set<ScopedRoleAssignment>().Where(x=>x.UserId==empty.id&&x.CityId==local).ExecuteDeleteAsync();
+    await Directory("registration denied to branch-only marketer",empty.cookie,"",403);
+    if(!await db.Cities.AnyAsync(c=>c.Name=="بوشهر نمونه"))
+    {
+        db.Add(new City{Id=Guid.NewGuid(),Name="بوشهر نمونه",TimeZoneId="Asia/Tehran"});
+        await db.SaveChangesAsync();db.ChangeTracker.Clear();
+    }
+    await Grant(b.id,null,null,"Branch.RegisterMarketer");
+    var eligible=await db.Cities.Where(c=>c.Name!="بوشهر نمونه").Select(c=>c.Id).ToArrayAsync();
+    await Directory("registration directory global excludes demo",b.cookie,"",200,eligible);
     await app.StopAsync();
 }
 catch(Exception ex)
