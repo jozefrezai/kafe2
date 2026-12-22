@@ -102,8 +102,15 @@ public sealed class BookingRescheduleWriter(KafeDbContext db, TimeProvider clock
         var offer = await db.Set<BranchOffer>().AsNoTracking().SingleOrDefaultAsync(o => o.Id == targetOffer &&
             o.BranchId == booking.BranchId && o.OwnerApproval == ReviewState.Accepted &&
             o.ManagerApproval == ReviewState.Accepted && o.StoppedUtc == null, ct);
-        if (offer is null || offer.DiscountBasisPoints < policy.MinimumDiscountBasisPoints || offer.DiscountBasisPoints >= 10_000)
+        if (offer is null || offer.DiscountBasisPoints is < 1 or >= 10_000)
             return new(RescheduleOutcome.OfferUnavailable);
+        // Keep the already-paid offer's agreed terms; a different offer or changed terms use today's floor.
+        if (targetOffer != initial.OfferId || offer.DiscountBasisPoints != purchase.DiscountBasisPoints)
+        {
+            var globalFloor = (await new GlobalOfferFloorStore(db, clock).ReadForMutationAsync(ct)).MinimumBasisPoints;
+            var effectiveFloor = settings is null ? globalFloor : Math.Max(policy.MinimumDiscountBasisPoints, globalFloor);
+            if (offer.DiscountBasisPoints < effectiveFloor) return new(RescheduleOutcome.OfferUnavailable);
+        }
 
         var zoneId = await (from b in db.Branches join c in db.Cities on b.CityId equals c.Id
             where b.Id == booking.BranchId select c.TimeZoneId).SingleAsync(ct);
