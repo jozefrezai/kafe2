@@ -121,6 +121,12 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
                 : new(CheckoutStartOutcome.ChangedRequest);
         }
 
+        // Replays above return the historical snapshot before the new global policy is read.
+        // A shared lock keeps the floor stable until a new purchase commits.
+        var globalFloor = await new GlobalOfferFloorStore(db, clock).ReadForMutationAsync(ct);
+        var effectiveFloor = platformSettings is null ? globalFloor.MinimumBasisPoints :
+            Math.Max(policy.MinimumDiscountBasisPoints, globalFloor.MinimumBasisPoints);
+
         if (input.StartsUtc <= now || input.StartsUtc > now.AddDays(policy.AdvanceBookingDays)) return Invalid;
         if (invitationId is null && directHoldId is null && await db.Bookings.AnyAsync(x => x.CustomerId == authenticatedCustomer && x.State == BookingState.Held, ct))
             return new(CheckoutStartOutcome.CapacityUnavailable);
@@ -164,7 +170,7 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
         var offer = await db.Set<BranchOffer>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == input.OfferId &&
             x.BranchId == input.BranchId && x.OwnerApproval == ReviewState.Accepted && x.ManagerApproval == ReviewState.Accepted &&
             x.StoppedUtc == null, ct);
-        if (offer is null || offer.DiscountBasisPoints < policy.MinimumDiscountBasisPoints || offer.DiscountBasisPoints >= 10_000) return new(CheckoutStartOutcome.OfferUnavailable);
+        if (offer is null || offer.DiscountBasisPoints < effectiveFloor || offer.DiscountBasisPoints >= 10_000) return new(CheckoutStartOutcome.OfferUnavailable);
         var zoneName = await (from b in db.Branches.AsNoTracking() join c in db.Cities.AsNoTracking() on b.CityId equals c.Id
             where b.Id == input.BranchId select c.TimeZoneId).SingleAsync(ct);
         var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneName);
@@ -313,7 +319,9 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
             BranchId = input.BranchId, OfferId = offer.Id, CommissionScheduleId = schedules[0].Id, Kind = input.Kind,
             NominalRial = nominal, PayableRial = total, DiscountBasisPoints = offer.DiscountBasisPoints, PurchasedUtc = now,
             PolicySnapshotJson = JsonSerializer.Serialize(new { RequestFingerprint = fingerprint, CommissionRevision = schedules[0].Revision, CommissionBands = frozenBands,
-                offer.DiscountBasisPoints, TerminalPolicy = terminalPolicy, SeatMinimumKind = seat.MinimumKind, SeatMinimumRial = seat.MinimumRial }) };
+                offer.DiscountBasisPoints, GlobalOfferFloorRevision = globalFloor.Revision,
+                GlobalOfferFloorBasisPoints = globalFloor.MinimumBasisPoints, EffectiveMinimumDiscountBasisPoints = effectiveFloor,
+                TerminalPolicy = terminalPolicy, SeatMinimumKind = seat.MinimumKind, SeatMinimumRial = seat.MinimumRial }) };
         var payment = new PurchasePayment { Id = Guid.NewGuid(), PurchaseId = order.Id, RequestedById = authenticatedCustomer,
             RequestKey = input.RequestKey, NominalRial = nominal, DiscountBasisPoints = offer.DiscountBasisPoints,
             TotalRial = total, WalletRial = input.WalletRequestedRial, GatewayRial = total - input.WalletRequestedRial,
