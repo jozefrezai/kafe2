@@ -10,7 +10,7 @@ const files = {
   "/hosted-preview.js": [fs.readFileSync(path.join(preview,"hosted-preview.js"),"utf8"),"text/javascript"]
 };
 (async () => {
-  const browser = await chromium.launch({channel:"chrome",headless:true});
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH,headless:true} : {channel:"chrome",headless:true});
   try {
     for (const width of [390,1366]) {
       const page = await browser.newPage({viewport:{width,height:820}});
