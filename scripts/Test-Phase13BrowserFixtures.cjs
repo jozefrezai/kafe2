@@ -18,6 +18,7 @@ const suites=[
     "tests/Kafe2.Step04AdmissionHttp/floor-settings-browser.cjs",
     "tests/Kafe2.Step04Reports.Browser/finance-revocation.cjs",
     "tests/Kafe2.Step05View/assignment-retry.cjs",
+    "tests/Kafe2.Step05View/operations-period-fixture.cjs",
     "tests/Kafe2.Step05View/offline-map-edge.cjs",
     "tests/Kafe2.Step05View/coordinates-denied.cjs",
     "tests/Kafe2.Step06Owner/offer-retry.cjs",
