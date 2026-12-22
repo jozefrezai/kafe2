@@ -21,7 +21,8 @@ const suites=[
     "tests/Kafe2.Step06Owner/owner-identity-fixture.cjs",
     "tests/Kafe2.Step04AppearanceHttp/appearance-revocation.cjs",
     "tests/Kafe2.Step04AppearanceHttp/preview-surfaces-browser.cjs",
-    "tests/Kafe2.Step04Reports.Browser/manager-delegation-fixture.cjs"
+    "tests/Kafe2.Step04Reports.Browser/manager-delegation-fixture.cjs",
+    "tests/Kafe2.Step04AdmissionHttp/admission-confirmation-fixture.cjs"
 ];
 const env={...process.env,NODE_PATH:modules+(process.env.NODE_PATH?path.delimiter+process.env.NODE_PATH:"")};
 let passed=0;
