@@ -5,7 +5,7 @@ namespace Kafe2.Infrastructure.Persistence;
 
 public enum OfferSort { Discount = 1, Distance, Name }
 public sealed record OfferSearch(Guid CityId, string? Query, OfferSort Sort, decimal? NearLatitude, decimal? NearLongitude,
-    VenueType? VenueType = null, int MinDiscountBasisPoints = 1000, int Take = 30);
+    VenueType? VenueType = null, int MinDiscountBasisPoints = 1, int Take = 30);
 public sealed record PublicOffer(Guid BranchId, string BranchName, string Address, VenueType VenueType,
     decimal Latitude, decimal Longitude, Guid OfferId, int DiscountBasisPoints, double? DistanceKilometers);
 
@@ -30,6 +30,7 @@ public sealed class PublicOfferSearch(KafeDbContext db, TimeProvider clock)
         var yesterday = today.AddDays(-1);
         var localTime = TimeOnly.FromDateTime(nowLocal.DateTime);
 
+        var minimum = Math.Max(search.MinDiscountBasisPoints, (await new GlobalOfferFloorStore(db, clock).ReadAsync(ct)).MinimumBasisPoints);
         var candidates = await (from branch in db.Branches.AsNoTracking()
             join business in db.Businesses.AsNoTracking() on branch.BusinessId equals business.Id
             join offer in db.Set<BranchOffer>().AsNoTracking() on branch.Id equals offer.BranchId
@@ -39,7 +40,7 @@ public sealed class PublicOfferSearch(KafeDbContext db, TimeProvider clock)
                 (search.VenueType == null || business.Type == search.VenueType) &&
                 (query == null || query == "" || branch.Name.Contains(query) || business.PublicName.Contains(query)) &&
                 offer.OwnerApproval == ReviewState.Accepted && offer.ManagerApproval == ReviewState.Accepted &&
-                offer.StoppedUtc == null && offer.DiscountBasisPoints >= search.MinDiscountBasisPoints &&
+                offer.StoppedUtc == null && offer.DiscountBasisPoints >= minimum && offer.DiscountBasisPoints < 10_000 &&
                 (
                     (offer.FirstLocalDate <= today && offer.LastLocalDate >= today &&
                         ((offer.StartsAtLocal < offer.EndsAtLocal && offer.StartsAtLocal <= localTime && localTime < offer.EndsAtLocal) ||
