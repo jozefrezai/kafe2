@@ -52,6 +52,14 @@ await using(var off = new BootstrapHost(null,null))
         var problem=await denied.Content.ReadFromJsonAsync<JsonElement>();
         Check(problem.GetProperty("status").GetInt32()==503 && !problem.TryGetProperty("role",out _) &&
             !problem.TryGetProperty("destination",out _),"disabled sign-in problem details");
+        using var floorGet=await client.GetAsync("/ui13/organization/manager/offer-floor");
+        using var floorPost=await client.PostAsJsonAsync("/ui13/organization/manager/offer-floor",
+            new { requestId=Guid.NewGuid(), expectedRevision=0, minimumPercent=12m });
+        foreach(var floor in new[]{floorGet,floorPost})
+            Check(floor.StatusCode==HttpStatusCode.ServiceUnavailable &&
+                floor.Headers.CacheControl is {Private:true,NoStore:true} && !floor.Headers.Contains("Set-Cookie"),
+                "unconfigured floor settings fail closed");
+        Console.WriteLine("PASS unconfigured floor GET/POST fail closed");
         Console.WriteLine("PASS unconfigured HTTPS shared entry, customer link, private no-store and 503 without role or cookie");
         return;
     }
