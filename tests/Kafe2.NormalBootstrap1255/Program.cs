@@ -114,17 +114,20 @@ await using(var off = new BootstrapHost(null,null))
 }
 var dbName="Kafe2_Test_"+Guid.NewGuid().ToString("N")[..12];
 var local=$@"Server=(localdb)\MSSQLLocalDB;Initial Catalog={dbName};Integrated Security=true;Encrypt=True;Connect Timeout=10";
-if(!orgOnly)await CustomerWiring.Verify(local,args is not ["--customer-resolve"]);
+if(!orgOnly)await CustomerWiring.Verify(local,args is not ["--customer-resolve"] and not ["--configuration-only"]);
 if(args is ["--incomplete-only"] or ["--customer-resolve"])return;
 foreach(var (flag,sql) in new (string?,string?)[]{
-    (null,local),("true",null),("true","invalid"),("true",local.Replace("Encrypt=True","Encrypt=False"))})
+    (null,local),("true",null),("true","invalid"),("true",local.Replace("Encrypt=True","Encrypt=False")),
+    ("true",local+";TrustServerCertificate=True"),("true",local+";Persist Security Info=True"),
+    ("true",local+";AttachDbFilename=synthetic.mdf"),("true",local.Replace("Initial Catalog="+dbName+";","")),
+    ("true",local.Replace(@"Server=(localdb)\MSSQLLocalDB;",""))})
 {
     await using var closed=new BootstrapHost(flag,sql);
     using var c=Client(closed);
     Check((await c.GetStringAsync("/admin/login")).Contains("<input disabled"),"incomplete configuration");
     Check(!closed.Services.GetRequiredService<IServiceProviderIsService>().IsService(typeof(KafeDbContext)),"unexpected database");
 }
-Console.WriteLine("Closed: missing opt-in, missing SQL, malformed SQL, optional encryption");
+Console.WriteLine("PASS 9 invalid SQL configurations closed: no provider, including TLS bypass, attachment and missing target");
 var recoveryClock=args is ["--org-recovery"]?new RecoveryClock():null;
 using var fixture=offline?new SmsFixture():null;
 await using var app=new BootstrapHost("true",local,offline?CustomerWiring.Valid():null,clock:recoveryClock,fixture:fixture);
@@ -142,6 +145,11 @@ Console.WriteLine("Customer: no delivery provider or session service, form disab
 using var http=app.CreateClient(new WebApplicationFactoryClientOptions{BaseAddress=new Uri("http://localhost")});
 Check((await http.GetStringAsync("/admin/login")).Contains("<input disabled"),"plaintext login page");
 Check((await http.GetAsync("/ui13/organization/manager/sessions")).StatusCode==HttpStatusCode.ServiceUnavailable,"plaintext sessions");
+if(args is ["--configuration-only"])
+{
+    Console.WriteLine("PASS HTTP plaintext disabled and no-cookie session route; no SQL call made");
+    return;
+}
 var discovery=await browser.GetFromJsonAsync<JsonElement>("/api/discovery");
 Check(!discovery.GetProperty("preview").GetBoolean(),"discovery preview");
 Console.WriteLine("HTTP portal disabled; HTTPS guest discovery preview=false");
