@@ -607,11 +607,13 @@ try
             offOrigin.Headers.TryAddWithoutValidation("Origin", "https://example.invalid");
             using var rejectedOrigin = await client.SendAsync(offOrigin);
             Need(rejectedOrigin.StatusCode == HttpStatusCode.Forbidden, "other origin cannot create");
-            var posted = await Task.WhenAll(client.PostAsJsonAsync(path + "/cities", new { name = "City D" }),
-                client.PostAsJsonAsync(path + "/cities", new { name = "City D" }));
+            const string canonicalCityName = "کوی آزمایشی";
+            const string alternateCityName = "  \u0643و\u064A آزما\u064Aش\u064A  ";
+            var posted = await Task.WhenAll(client.PostAsJsonAsync(path + "/cities", new { name = canonicalCityName }),
+                client.PostAsJsonAsync(path + "/cities", new { name = alternateCityName }));
             try { Need(posted.All(x => x.StatusCode == HttpStatusCode.NoContent), "creation and replay"); }
             finally { foreach (var response in posted) response.Dispose(); }
-            var newCity = await db.Cities.AsNoTracking().SingleAsync(c => c.Name == "City D");
+            var newCity = await db.Cities.AsNoTracking().SingleAsync(c => c.Name == canonicalCityName);
             Need(newCity.TimeZoneId == "Asia/Tehran" &&
                 await db.Set<AuditRecord>().CountAsync(a => a.TargetId == newCity.Id && a.TargetKind == "City" && a.Action == "CityCreated" && a.ActorId == global.Id) == 1,
                 "same city once and one audit");
