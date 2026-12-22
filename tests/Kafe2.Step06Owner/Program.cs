@@ -374,6 +374,34 @@ try
                 o.ManagerApproval == ReviewState.Pending && o.OwnerApproval == ReviewState.Accepted &&
                 (o.DiscountBasisPoints == 1000 || o.DiscountBasisPoints == 10000)) == 2, "Pending owner submissions");
             await OwnerBrowser.Run(client, actor == a ? 390 : 1366, "owner-offer");
+            if (actor == b)
+            {
+                const string floorUrl = "/ui13/organization/manager/offer-floor";
+                Need((await anon.GetAsync(floorUrl)).StatusCode == HttpStatusCode.Unauthorized &&
+                    (await client.GetAsync(floorUrl)).StatusCode == HttpStatusCode.Unauthorized &&
+                    (await admin.GetAsync(floorUrl)).StatusCode == HttpStatusCode.Forbidden, "Global floor scope isolation");
+                const string permission = GlobalOfferFloor.Permission;
+                if (!await db.Set<Permission>().AnyAsync(x => x.Key == permission)) db.Add(new Permission { Key = permission });
+                var global = new IdentityRole<Guid> { Id = Guid.NewGuid() };
+                db.AddRange(global, new ScopedRoleAssignment { Id = Guid.NewGuid(), UserId = manager.Id, RoleId = global.Id },
+                    new RolePermission { RoleId = global.Id, PermissionKey = permission });
+                await db.SaveChangesAsync();
+                var initial = await admin.GetFromJsonAsync<JsonElement>(floorUrl);
+                Need(initial.GetProperty("revision").GetInt32() == 0 && initial.GetProperty("minimumPercent").GetDecimal() == 10m, "Default global floor");
+                var update = new { requestId = Guid.NewGuid(), expectedRevision = 0, minimumPercent = 12.75m };
+                using var changed = await admin.PostAsJsonAsync(floorUrl, update);
+                Need(changed.StatusCode == HttpStatusCode.OK, "Global floor update");
+                using var replayed = await admin.PostAsJsonAsync(floorUrl, update);
+                Need(replayed.StatusCode == HttpStatusCode.OK && (await replayed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString() == "replayed", "Global floor replay");
+                Need((await admin.PostAsJsonAsync(floorUrl, update with { requestId = Guid.NewGuid() })).StatusCode == HttpStatusCode.Conflict &&
+                    (await admin.PostAsJsonAsync(floorUrl, update with { minimumPercent = 15m })).StatusCode == HttpStatusCode.Conflict, "Stale and changed request conflict");
+                Need((await client.GetFromJsonAsync<JsonElement>(urlOffer)).GetProperty("minimumPercent").GetDecimal() == 12.75m, "Owner sees new floor");
+                Need((await client.PostAsJsonAsync(urlOffer, payload with { percent = 12.74m })).StatusCode == HttpStatusCode.BadRequest &&
+                     (await client.PostAsJsonAsync(urlOffer, payload with { percent = 12.75m })).StatusCode == HttpStatusCode.OK, "Owner cannot submit below updated floor");
+                Need(await db.Set<BranchOffer>().CountAsync(o => o.BranchId == own && o.DiscountBasisPoints == 1000 &&
+                    o.ManagerApproval == ReviewState.Pending) == 1, "Prior pending offer is not rewritten");
+                Console.WriteLine("PASS manager floor authorization, update/replay/conflict, new owner floor and unchanged prior offer");
+            }
         }
         var begins = new DateTimeOffset(tomorrow.ToDateTime(new TimeOnly(12,0)), TimeSpan.FromMinutes(210)).ToUniversalTime();
         var customer = new KafeUser { Id = Guid.NewGuid() };
