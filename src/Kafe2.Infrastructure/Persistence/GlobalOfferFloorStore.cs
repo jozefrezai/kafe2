@@ -19,6 +19,20 @@ public sealed class GlobalOfferFloorStore(KafeDbContext db, TimeProvider clock)
         return row is null ? GlobalOfferFloor.Initial : new(row.Revision, row.MinimumBasisPoints);
     }
 
+    // Hold policy stable until the caller commits its new offer or purchase.
+    public async Task<GlobalOfferFloor> ReadForMutationAsync(CancellationToken ct = default)
+    {
+        if (db.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("The floor reader requires a transaction.");
+        await db.Database.ExecuteSqlRawAsync("""
+            DECLARE @rc int;
+            EXEC @rc = sys.sp_getapplock @Resource='Kafe2:GlobalOfferFloor', @LockMode='Shared',
+                @LockOwner='Transaction', @LockTimeout=5000;
+            IF @rc < 0 THROW 51003, 'Offer floor lock unavailable.', 1;
+            """, ct);
+        return await ReadAsync(ct);
+    }
+
     // Caller must supply the authenticated principal and portal, never values from the request body.
     public Task<FloorWriteResult> AppendAsync(OrganizationSessionPrincipal actor, OrganizationPortalRole portal,
         Guid requestId, int expectedRevision, decimal percent, CancellationToken ct = default)
