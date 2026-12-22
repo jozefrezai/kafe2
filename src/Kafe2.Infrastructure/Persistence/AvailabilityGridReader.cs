@@ -21,9 +21,10 @@ public sealed class AvailabilityGridReader(KafeDbContext db, TimeProvider clock)
         var now = clock.GetUtcNow();
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
         if (localDay < today || localDay > today.AddDays(90)) return null;
+        var minimumFloor = (await new GlobalOfferFloorStore(db, clock).ReadAsync(ct)).MinimumBasisPoints;
         var offer = await db.Set<BranchOffer>().AsNoTracking().SingleOrDefaultAsync(o => o.Id == offerId && o.BranchId == branchId &&
             o.ManagerApproval == ReviewState.Accepted && o.OwnerApproval == ReviewState.Accepted && o.StoppedUtc == null &&
-            o.DiscountBasisPoints >= 1000, ct);
+            o.DiscountBasisPoints >= minimumFloor && o.DiscountBasisPoints < 10_000, ct);
         if (offer is null) return null;
         var seats = await db.SeatResources.AsNoTracking().Where(s => s.BranchId == branchId && s.OnlineSeats >= party)
             .OrderBy(s => s.Seats).ThenBy(s => s.Id).Take(201).ToListAsync(ct);
