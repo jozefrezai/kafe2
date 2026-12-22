@@ -26,7 +26,8 @@ if(args is ["--self-test"])
     Check(none.Count==0&&untouched==corrected,"already normalized script remains byte-identical");
     Console.WriteLine("PASS 14/14 syntax review controls offline");return 0;
 }
-string? directory=args is ["--offline",var input]?input:args is ["--normalize",var rawInput,var output]?rawInput:null;
+string? directory=args is ["--offline",var input]?input:args is ["--normalize",var rawInput,var output]?rawInput:args is ["--batch-plan",var planInput]?planInput:null;
+var batchPlanning=args is ["--batch-plan",_];
 string? destination=args is ["--normalize",_,var newOutput]?newOutput:null;
 if(directory is null||!Regex.IsMatch(directory,@"\Aartifacts/stage-migrations-(?:fixed-)?[a-f0-9]{8,16}\z",RegexOptions.CultureInvariant))return 2;
 if(destination is not null&&(!Regex.IsMatch(destination,@"\Aartifacts/stage-migrations-fixed-[a-f0-9]{8,16}\z",RegexOptions.CultureInvariant)||
@@ -40,6 +41,7 @@ string[] names=["01-V1.sql","02-V2.sql","03-V3.sql"];
 if(rows.Length!=names.Length)return 4;
 var ok=true;
 var correctedFiles=new List<(string Name,byte[] Bytes,object Metadata)>();
+var batchPlan=new List<object>();
 for(var i=0;i<names.Length;i++)
 {
     var f=Path.Combine(root,names[i]);var row=rows[i];
@@ -60,6 +62,11 @@ for(var i=0;i<names.Length;i++)
         Console.WriteLine("  preserved "+ids.Length+" history identifiers; module wrappers="+modules.Count+", SHA256="+fixedSha);
     }
     Console.WriteLine($"{(result.Safe?"PASS":"FAIL")} {names[i]}: top-level batches={result.Batches}, parsed dynamic literals={result.Dynamic}, syntax errors={result.ParseErrors}, blocked statements={result.Blocked.Count}, unreviewed dynamic calls={result.UnknownDynamic}, constraint/index drop review flags={result.ReviewFlags}");
+    if(batchPlanning&&result.Safe){
+        var plan=PlanBatches(text,history,ids,names[i],digest);
+        batchPlan.AddRange(plan);
+        Console.WriteLine("  PASS exact batch boundaries and transaction/migration history mapping: "+plan.Count);
+    }
     foreach(var error in result.Blocked)Console.WriteLine("  REVIEW: "+error);
 }
 if(ok&&destination is not null)
@@ -76,10 +83,39 @@ if(ok&&destination is not null)
     }finally{if(Directory.Exists(temp))Directory.Delete(temp,true);}
     Console.WriteLine("PASS normalized scripts and review manifest exported; no SQL executed.");
 }
+if(ok&&batchPlanning)
+{
+    var planPath=Path.Combine(root,"batch-review-plan.json");
+    // Never overwrite an earlier review artifact. File contains only offsets and hashes, not executable SQL.
+    using var planOutput=new FileStream(planPath,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+    JsonSerializer.Serialize(planOutput,new{status="OFFLINE REVIEW PLAN ONLY - NEVER AUTO-EXECUTE",sourceManifestSha256=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(manifestFile))),offsetUnit="UTF-16 string index as returned by ScriptDom",rules="Verified staging and backup required; run a reviewed batch at a time with stop on first error; check migration ID after each commit; no blind retry or provider bulk-import continuation.",batches=batchPlan},new JsonSerializerOptions{WriteIndented=true});
+    Console.WriteLine("PASS "+batchPlan.Count+" batch review entries; no SQL executed.");
+}
 Console.WriteLine("Offline SQL Server 2025 parser only. Constraint/index review flags still need migration review; no SQL was executed.");return ok?0:1;
 
 static void Check(bool success,string label){if(!success)throw new InvalidOperationException(label);Console.WriteLine("PASS "+label);}
 static SyntaxScan Scan(string text){var scan=new SyntaxScan();scan.Parse(text,0);return scan;}
+
+static List<object> PlanBatches(string text,string history,string[] migrations,string file,string digest)
+{
+    var parser=new TSql170Parser(true);var parsed=parser.Parse(new StringReader(text),out var errors);
+    if(errors.Count!=0||parsed is not TSqlScript script||script.Batches.Count!=migrations.Length+1)throw new InvalidOperationException("Expected exactly one history setup batch plus one batch per migration.");
+    var table=history=="__EFMigrationsHistory"?@"\[__EFMigrationsHistory\]":history=="__GrowthMigrationsHistory"?@"\[v2\]\.\[__GrowthMigrationsHistory\]":history=="__KafeV3WebMigrationsHistory"?@"\[dbo\]\.\[__KafeV3WebMigrationsHistory\]":throw new InvalidOperationException("Unknown history table.");
+    var rows=new List<object>();
+    for(var i=0;i<script.Batches.Count;i++){
+        var batch=script.Batches[i];var fragment=text.Substring(batch.StartOffset,batch.FragmentLength);
+        var inserts=Regex.Matches(fragment,@"INSERT\s+INTO\s+"+table+@"\s*\(\[MigrationId\],\s*\[ProductVersion\]\)\s*VALUES\s*\(N'(?<id>[0-9]{14}_[A-Za-z0-9_]+)'",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        if(i==0){if(inserts.Count!=0||!fragment.Contains(history,StringComparison.Ordinal))throw new InvalidOperationException("Invalid history bootstrap batch.");}
+        else{
+            if(inserts.Count!=1||inserts[0].Groups["id"].Value!=migrations[i-1]||
+                batch.Statements.FirstOrDefault()is not BeginTransactionStatement||batch.Statements.LastOrDefault()is not CommitTransactionStatement)
+                throw new InvalidOperationException("Migration batch history or transaction boundary mismatch: "+migrations[i-1]);
+        }
+        rows.Add(new{file,fileSha256=digest,history,batch=i+1,migrationId=i==0?null:migrations[i-1],historySetup=i==0,startOffset=batch.StartOffset,length=batch.FragmentLength,sha256=Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(fragment)))});
+    }
+    return rows;
+}
+
 
 static string Normalize(string script,string history,string[] migrations,out List<string> modules)
 {
