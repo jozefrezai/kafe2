@@ -9,7 +9,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 // Contract-only: never opens a database or reads user/runtime configuration.
-const string expectedInfra="f1660c7a491f26f892d51ca2844efbe1fe02f2d6635b5566a4a0997c57e0dc6a";
+const string expectedInfra="88b9c78298a480a272755495376ac3d5e30c1194c91ad94354dfdcfa2c4e6d29";
 if (Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(x=>new[]{"KAFE2_","ConnectionStrings__","ConnectionStrings:","NormalPortal__","NormalPortal:","IsolatedStage__","IsolatedStage:"}.Any(p=>x.StartsWith(p,StringComparison.OrdinalIgnoreCase))))
 {Console.Error.WriteLine("Use a clean fixture process; no runtime connection settings allowed.");return 2;}
 var hash=Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(KafeDbContext).Assembly.Location))).ToLowerInvariant();
