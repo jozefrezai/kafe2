@@ -20,6 +20,11 @@ using Microsoft.Extensions.Logging;
 if(Environment.GetEnvironmentVariables().Keys.Cast<string>().Any(x=>x.StartsWith("KAFE2_",StringComparison.OrdinalIgnoreCase)))
     throw new InvalidOperationException("Clean test environment required");
 Console.WriteLine("Release SHA256 "+Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(typeof(GoogleMapMarketGate).Assembly.Location))));
+if(args is ["--isolated-stage-package",var stageRoot])
+{
+    await IsolatedStagePackage.VerifyAsync(stageRoot);
+    return;
+}
 if(args is ["--anonymous-package", var packageRoot])
 {
     await AnonymousPackage.VerifyAsync(packageRoot);
