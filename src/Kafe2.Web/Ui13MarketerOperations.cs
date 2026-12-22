@@ -13,6 +13,9 @@ public static class Ui13MarketerOperations
     {
         marketer.MapGet("/operations", ReadAsync);
         marketer.MapGet("/registration/cities", RegistrationCitiesAsync);
+        // Fail closed until the consent + verified owner enrollment lifecycle
+        // passes disposable SQL acceptance. City directory remains read-only.
+        marketer.MapPost("/registration", () => PortalAvailability.Unavailable());
     }
 
     // A branch-specific grant cannot recruit a new branch. Exclude demo cities and
