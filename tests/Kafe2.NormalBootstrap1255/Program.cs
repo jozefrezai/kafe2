@@ -82,6 +82,16 @@ await using(var off = new BootstrapHost(null,null))
         }
         Check(!(await ownerPage.Content.ReadAsStringAsync()).Contains("data-pending-owner-onboarding"),
             "owner identity feature gate not active");
+        foreach(var roleKey in new[]{"manager","marketer"})
+        {
+            using var commission=await client.GetAsync("/ui13/organization/"+roleKey+"/commission-policy/branches");
+            using var commissionWrite=await client.PostAsJsonAsync("/ui13/organization/"+roleKey+"/commission-policy/"+Guid.NewGuid(),new {});
+            foreach(var guarded in new[]{commission,commissionWrite})
+                Check(guarded.StatusCode==HttpStatusCode.ServiceUnavailable&&
+                    guarded.Headers.CacheControl is {Private:true,NoStore:true}&&!guarded.Headers.Contains("Set-Cookie"),
+                    "unconfigured commission editing fail closed");
+        }
+        Console.WriteLine("PASS unconfigured commission editor manager/marketer GET/POST fail closed");
         Console.WriteLine("PASS all four unconfigured pending identity routes 503, no cookies");
         Console.WriteLine("PASS unconfigured pending owner profile 503 and no active entry");
         Console.WriteLine("PASS unconfigured recruitment/consent routes fail closed");
