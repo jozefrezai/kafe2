@@ -23,7 +23,7 @@ function editor(title, action, fields, send, menu) {
     submit.type = "submit";
     details.append(element("summary", title), form);
     if (menu) form.append(element("p", "پیش‌نویس برای مشتری نمایش داده نمی‌شود."));
-    const inputs = fields.map(([name, caption, limit, min]) => {
+    const inputs = fields.map(([name, caption, limit, min, unit]) => {
         const input = element("input");
         input.id = "owner-" + name;
         input.name = name;
@@ -32,29 +32,35 @@ function editor(title, action, fields, send, menu) {
         label.htmlFor = input.id;
         if (min === undefined) input.maxLength = limit;
         else {
-            input.inputMode = "numeric";
+            input.inputMode = unit === "toman" ? "decimal" : "numeric";
             input.dir = "ltr";
-            input.maxLength = 10;
+            input.maxLength = unit === "toman" ? 16 : 10;
         }
         input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
         form.append(label, input);
-        return {input, caption, limit, min};
+        return {input, caption, limit, min, unit};
     });
     form.append(submit, notice);
     form.addEventListener("submit", async event => {
         event.preventDefault();
         if (submit.disabled) return;
         const body = {};
-        for (const {input, caption, limit, min} of inputs) {
+        for (const {input, caption, limit, min, unit} of inputs) {
             let value = input.value.trim();
             if (min !== undefined) {
                 value = value.replace(/[۰-۹٠-٩]/g, digit => String(digit.charCodeAt(0) & 15));
-                value = /^\d+$/.test(value) ? Number(value) : NaN;
+                if (unit === "toman") {
+                    // UI uses toman; preserve every whole rial exactly and reject excess precision.
+                    const match = /^(\d+)(?:[.٫](\d))?$/.exec(value);
+                    value = match && match[1].length <= 9
+                        ? Number(match[1]) * 10 + Number(match[2] || "0") : NaN;
+                } else value = /^\d+$/.test(value) ? Number(value) : NaN;
             }
             const max = input.name === "onlineSeats" ? body.seats : limit;
             if (min === undefined ? input.required && !value : !Number.isInteger(value) || value < min || value > max) {
                 input.setAttribute("aria-invalid", "true");
                 notice.textContent = min === undefined ? caption + " را وارد کنید." :
+                    unit === "toman" ? caption + " باید بین " + (min/10).toLocaleString("fa-IR") + " و " + (max/10).toLocaleString("fa-IR") + " تومان، حداکثر با یک رقم اعشار باشد." :
                     caption + " باید عدد صحیح بین " + min.toLocaleString("fa-IR") + " و " + max.toLocaleString("fa-IR") + " باشد.";
                 input.focus();
                 return;
@@ -118,11 +124,11 @@ export function mount(info, id, post) {
     const path = "/branches/" + encodeURIComponent(id);
     panel.append(editor("افزودن میز", "ثبت میز", [
         ["label", "نام میز", 80], ["seats", "ظرفیت کل", 100, 1], ["onlineSeats", "ظرفیت رزرو آنلاین", 100, 0],
-        ["minutes", "مدت حضور (دقیقه)", 240, 15], ["minimumRial", "حداقل خرید (ریال)", 1000000000, 0]
+        ["minutes", "مدت حضور (دقیقه)", 240, 15], ["minimumRial", "حداقل خرید (تومان)", 1000000000, 0, "toman"]
     ], body => post(path + "/seats", body), false),
     editor("افزودن آیتم منو", "ذخیره پیش‌نویس", [
         ["category", "دسته", 120], ["title", "نام آیتم", 100], ["size", "اندازه", 60],
-        ["priceRial", "قیمت (ریال)", 1000000000, 10], ["preparation", "زمان آماده‌سازی (دقیقه)", 180, 0],
+        ["priceRial", "قیمت (تومان)", 1000000000, 10, "toman"], ["preparation", "زمان آماده‌سازی (دقیقه)", 180, 0],
         ["stock", "موجودی", 100000, 0], ["ingredients", "مواد اولیه (اختیاری)", 300]
     ], body => post(path + "/menu-drafts", body), true));
     panel.append(menuPublication(path + '/menu-publication', post));
