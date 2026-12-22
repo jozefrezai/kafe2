@@ -59,6 +59,14 @@ await using(var off = new BootstrapHost(null,null))
             Check(floor.StatusCode==HttpStatusCode.ServiceUnavailable &&
                 floor.Headers.CacheControl is {Private:true,NoStore:true} && !floor.Headers.Contains("Set-Cookie"),
                 "unconfigured floor settings fail closed");
+        using var cities=await client.GetAsync("/ui13/organization/marketer/registration/cities");
+        using var recruit=await client.PostAsJsonAsync("/ui13/organization/marketer/registration",new {});
+        using var consent=await client.PostAsJsonAsync("/ui13/customer/cafe-registration-consent",new {});
+        foreach(var guarded in new[]{cities,recruit,consent})
+            Check(guarded.StatusCode==HttpStatusCode.ServiceUnavailable &&
+                guarded.Headers.CacheControl is {Private:true,NoStore:true} && !guarded.Headers.Contains("Set-Cookie"),
+                "unconfigured cafe registration routes fail closed");
+        Console.WriteLine("PASS unconfigured recruitment/consent routes fail closed");
         Console.WriteLine("PASS unconfigured floor GET/POST fail closed");
         Console.WriteLine("PASS unconfigured HTTPS shared entry, customer link, private no-store and 503 without role or cookie");
         return;
