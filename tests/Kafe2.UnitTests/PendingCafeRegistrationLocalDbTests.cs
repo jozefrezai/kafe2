@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using Kafe2.Application.Auth;
+using System.Collections.Concurrent;
 using Kafe2.Domain.Trading;
 using Kafe2.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
@@ -11,6 +13,13 @@ namespace Kafe2.UnitTests;
 
 public sealed class PendingCafeRegistrationLocalDbTests
 {
+    private sealed class FakeSender:ICustomerCodeSender
+    {
+        public ConcurrentDictionary<Guid,string> Capture {get;}=new();
+        public Task SendAsync(Guid deliveryId,string destination,string code,CancellationToken ct)
+        {Capture.TryAdd(deliveryId,code);return Task.CompletedTask;}
+    }
+
     [LocalDbFact]
     public async Task ScopedMarketerCreatesOneNonAuthenticatingPendingOwnerAndInvitation()
     {
@@ -81,7 +90,37 @@ public sealed class PendingCafeRegistrationLocalDbTests
             var session=await invitation.SignInAsync(req.OwnerLogin,req.OwnerPassword);
             Assert.NotNull(session);Assert.Equal(branch.Id,session.BranchId);
             Assert.Equal(branch.Id,(await invitation.ReadAsync(session.Token))?.BranchId);
+            // The profile phone is explicit, and the proof is bound to the exact
+            // pending branch; a customer session does not get converted.
             Assert.True(await invitation.SaveAsync(session.Token,"Synthetic Owner","+12025550177","Draft"));
+            var sender=new FakeSender();var otpKey=RandomNumberGenerator.GetBytes(32);
+            async Task<PendingOwnerPhoneResult> IssuePhone(string token,string phone){
+                await using var db=Context();
+                return await new PendingOwnerPhoneWriter(db,clock,new CustomerOtpCodes(db,clock,sender,otpKey))
+                    .IssueAsync(token,phone);
+            }
+            async Task<PendingOwnerPhoneResult> VerifyPhone(string token,string phone,Guid id,string code){
+                await using var db=Context();
+                return await new PendingOwnerPhoneWriter(db,clock,new CustomerOtpCodes(db,clock,sender,otpKey))
+                    .VerifyAsync(token,phone,id,code);
+            }
+            Assert.Equal(PendingOwnerPhoneOutcome.Unauthorized,(await IssuePhone(new string('F',64),"+12025550177")).Outcome);
+            Assert.Equal(PendingOwnerPhoneOutcome.Invalid,(await IssuePhone(session.Token,"+12025550178")).Outcome);
+            Assert.Empty(sender.Capture);
+            var challenge=await IssuePhone(session.Token,"+12025550177");
+            Assert.Equal(PendingOwnerPhoneOutcome.ChallengeIssued,challenge.Outcome);
+            var challengeId=challenge.ChallengeId!.Value;
+            var otp=sender.Capture[challengeId];
+            Assert.Equal(PendingOwnerPhoneOutcome.PhoneVerified,(await VerifyPhone(session.Token,"+12025550177",challengeId,otp)).Outcome);
+            await using var verified=Context();
+            var bound=await verified.Users.AsNoTracking().SingleAsync(u=>u.Id==owner.Id);
+            Assert.True(bound.PhoneNumberConfirmed);Assert.Equal("+12025550177",bound.PhoneNumber);
+            Assert.Null(bound.UserName);Assert.Null(bound.PasswordHash);Assert.False(bound.TwoFactorEnabled);
+            Assert.False((await verified.Branches.SingleAsync()).IsPublished);
+            Assert.Equal(0,await verified.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value] FROM dbo.OrganizationMfa WHERE UserId={bound.Id}
+                """).SingleAsync());
+            Assert.Equal(PendingOwnerPhoneOutcome.AlreadyVerified,(await VerifyPhone(session.Token,"+12025550177",challengeId,otp)).Outcome);
             Assert.True(await invitation.LogoutAsync(session.Token));
             Assert.Null(await invitation.ReadAsync(session.Token));
 
