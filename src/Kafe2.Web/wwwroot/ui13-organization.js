@@ -1123,5 +1123,6 @@
     });
     if(document.body.dataset.role==="manager")void import("/ui13-manager-admission.js").then(m=>m.mount(account,()=>{closed();status.textContent="نشست پایان یافته؛ دوباره وارد شوید.";})).catch(()=>{});
     if(document.body.dataset.role==="manager")void import("/ui13-manager-appearance.js").then(m=>m.mount(account,()=>{closed();status.textContent="نشست پایان یافته؛ دوباره وارد شوید.";})).catch(()=>{});
+    if(document.body.dataset.role==="manager")void import("/ui13-manager-offer-floor.js").then(m=>m.mount(account,()=>{closed();status.textContent="نشست پایان یافته؛ دوباره وارد شوید.";})).catch(()=>{});
     read().catch(()=>{status.textContent="وضعیت ورود دریافت نشد."});
 })();
