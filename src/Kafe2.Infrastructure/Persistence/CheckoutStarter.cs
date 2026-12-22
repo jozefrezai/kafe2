@@ -40,6 +40,17 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
             : StartCoreAsync(authenticatedCustomer, input, null, ct, zeroDueClaim: true);
     }
 
+    // A genuine free preorder still consumes the same frozen stock components
+    // as a paid confirmed preorder. This internal path does not authorize public
+    // manager approval or bypass the ordinary quote/capacity checks.
+    public Task<CheckoutStarted> ClaimZeroDuePreorderAsync(Guid authenticatedCustomer,CheckoutStartRequest input,
+        CancellationToken ct=default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return input.Kind!=PurchaseKind.Preorder||input.WalletRequestedRial!=0
+            ?Task.FromResult(Invalid):StartCoreAsync(authenticatedCustomer,input,null,ct,zeroDueClaim:true);
+    }
+
     // The amount is an optimistic precondition, not an authenticated quote or a price override.
     public Task<CheckoutStarted> StartWithExpectedTotalAsync(Guid authenticatedCustomer, CheckoutStartRequest input,
         long expectedTotalRial, CancellationToken ct = default)
@@ -327,6 +338,13 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
             if(holdUntil<=clock.GetUtcNow()) return new(CheckoutStartOutcome.CapacityUnavailable);
         }
         if (review is not null && review.ExpiresUtc<=clock.GetUtcNow()) return new(CheckoutStartOutcome.ReviewExpired);
+        List<(MenuVariant Variant,int Quantity)>? zeroDueStock=null;
+        if(zeroDueClaim&&input.Kind==PurchaseKind.Preorder){
+            if(!CheckoutStockAllocation.TryCollect(quote.Select(x=>new CheckoutStockLine(x.VariantId,x.Quantity,x.Options)),
+                true,out var needed))return Invalid;
+            zeroDueStock=await CheckoutStockAllocation.LockAvailableAsync(db,input.BranchId,needed,ct);
+            if(zeroDueStock is null)return new(CheckoutStartOutcome.CapacityUnavailable);
+        }
         var booking = acceptedHold ?? new Booking { Id = Guid.NewGuid(), BranchId = input.BranchId, SeatResourceId = seat.Id, CustomerId = authenticatedCustomer,
             PartySize = input.Guests, StartsUtc = input.StartsUtc, VisitEndsUtc = visitEnd, BlocksUntilUtc = blockedUntil,
             HoldExpiresUtc = zeroDueClaim ? null : holdUntil, State = zeroDueClaim ? BookingState.Confirmed : BookingState.Held };
@@ -345,6 +363,7 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
         if (zeroDueClaim)
         {
             if (!InitialCheckoutEvidence.IsExactZeroDue(order, payment)) return Invalid;
+            if(zeroDueStock is not null)CheckoutStockAllocation.Apply(zeroDueStock);
             db.AddRange(order, payment,
                 new ScheduledJob { Id = Guid.NewGuid(), JobKey = $"booking-no-show:{booking.Id:N}",
                     Kind = NoShowJobWorker.Kind, TargetId = booking.Id, NextAttemptUtc = booking.StartsUtc.AddMinutes(terminalPolicy.Timing.NoShowMinutes), State = JobState.Pending },
