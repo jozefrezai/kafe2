@@ -143,3 +143,16 @@ export function mountMarketerRegistration(account){
     window.addEventListener("pagehide",clear);
     return ()=>{active=false;observer.disconnect();window.removeEventListener("pagehide",clear);clear();details.remove();};
 }
+
+// No automatic mounting until the server explicitly marks the release gate.
+const registrationAccount=document.getElementById("portal-account");
+if(document.body.dataset.role==="marketer"&&document.body.dataset.pendingOwnerOnboarding==="true"&&registrationAccount){
+    let dispose;
+    const sync=()=>{
+        if(registrationAccount.hidden){dispose?.();dispose=undefined;}
+        else dispose??=mountMarketerRegistration(registrationAccount);
+    };
+    new MutationObserver(sync).observe(registrationAccount,{attributes:true,attributeFilter:["hidden"]});
+    window.addEventListener("pagehide",()=>{dispose?.();dispose=undefined;});
+    window.addEventListener("pageshow",sync);sync();
+}
