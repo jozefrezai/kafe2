@@ -66,6 +66,12 @@ public sealed class OfferWorkflow(KafeDbContext db, TimeProvider clock)
             ? Task.FromResult(OfferWriteOutcome.Invalid)
             : ManagerReviewCoreAsync(actor, offerId, ManagerOfferCommand.Approve, expectedVersion, localToday, localTime, ct, minimumDiscount);
 
+    public Task<OfferWriteOutcome> ApproveFromManagerQueueWithGlobalFloorAsync(Guid actor, Guid offerId, byte[] expectedVersion,
+        DateOnly localToday, TimeOnly localTime, CancellationToken ct = default) =>
+        expectedVersion is not { Length: 8 } || offerId == Guid.Empty
+            ? Task.FromResult(OfferWriteOutcome.Invalid)
+            : ManagerReviewCoreAsync(actor, offerId, ManagerOfferCommand.Approve, expectedVersion, localToday, localTime, ct, useGlobalFloor: true);
+
     public Task<OfferWriteOutcome> RejectFromManagerQueueAsync(Guid actor, Guid offerId, byte[] expectedVersion,
         DateOnly localToday, CancellationToken ct = default) =>
         expectedVersion is not { Length: 8 } || offerId == Guid.Empty
@@ -80,10 +86,14 @@ public sealed class OfferWorkflow(KafeDbContext db, TimeProvider clock)
 
     private async Task<OfferWriteOutcome> ManagerReviewCoreAsync(Guid actor, Guid offerId, ManagerOfferCommand command,
         byte[]? expectedVersion, DateOnly? localToday, TimeOnly? localTime, CancellationToken ct,
-        int? minimumDiscount = null)
+        int? minimumDiscount = null, bool useGlobalFloor = false)
     {
         EnsureFresh();
         if (!Enum.IsDefined(command)) return OfferWriteOutcome.Invalid;
+        await using var tx = useGlobalFloor
+            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct) : null;
+        if (useGlobalFloor)
+            minimumDiscount = (await new GlobalOfferFloorStore(db, clock).ReadForMutationAsync(ct)).MinimumBasisPoints;
         var offer = await db.Set<BranchOffer>().SingleOrDefaultAsync(x => x.Id == offerId, ct);
         if (offer is null) return OfferWriteOutcome.Missing;
         if (!await new BranchAccessReader(db).HasScopedPermissionAsync(actor, offer.BranchId, "Offers.Review", ct))
@@ -126,7 +136,9 @@ public sealed class OfferWorkflow(KafeDbContext db, TimeProvider clock)
             offer.ManagerApproval = target;
             Note(actor, offer.BranchId, offer.Id, command == ManagerOfferCommand.Approve ? "OfferApproved" : "OfferRejected");
         }
-        return await CommitAsync(ct);
+        var outcome = await CommitAsync(ct);
+        if (tx is not null && outcome == OfferWriteOutcome.Updated) await tx.CommitAsync(ct);
+        return outcome;
     }
 
     private void Note(Guid actor, Guid branch, Guid offer, string action) =>
