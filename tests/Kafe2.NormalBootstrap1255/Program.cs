@@ -114,6 +114,25 @@ await using(var off = new BootstrapHost(null,null))
 }
 var dbName="Kafe2_Test_"+Guid.NewGuid().ToString("N")[..12];
 var local=$@"Server=(localdb)\MSSQLLocalDB;Initial Catalog={dbName};Integrated Security=true;Encrypt=True;Connect Timeout=10";
+if(args is ["--render-fixture",var output])
+{
+    Check(System.Text.RegularExpressions.Regex.IsMatch(output,@"\Aartifacts/ui13-step03-b-[a-f0-9]{8}\z")&&!Directory.Exists(output),"fresh fixture output");
+    using var synthetic=new SmsFixture();
+    await using var forms=new BootstrapHost("true",local,CustomerWiring.Valid(),fixture:synthetic);
+    using var client=Client(forms);
+    Directory.CreateDirectory(output);
+    foreach(var role in new[]{"admin","marketer","owner","customer"})
+    {
+        var route=role=="customer"?"/login":"/"+role+"/login";
+        using var response=await client.GetAsync(route);
+        var html=await response.Content.ReadAsStringAsync();
+        Check(response.StatusCode==HttpStatusCode.OK&&!response.Headers.Contains("Set-Cookie")&&
+            html.Contains(role=="customer"?"id=\"portal-customer-phone\"":"id=\"portal-form\"")&&!html.Contains("<input disabled"),"active synthetic form "+role);
+        await File.WriteAllTextAsync(Path.Combine(output,role+".html"),html);
+        Console.WriteLine("PASS render-only "+role+"; no SQL call, sign-in or delivery");
+    }
+    return;
+}
 if(!orgOnly)await CustomerWiring.Verify(local,args is not ["--customer-resolve"] and not ["--configuration-only"]);
 if(args is ["--incomplete-only"] or ["--customer-resolve"])return;
 foreach(var (flag,sql) in new (string?,string?)[]{
