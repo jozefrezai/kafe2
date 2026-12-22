@@ -58,11 +58,12 @@ public sealed class RestaurantModelDraftReview(KafeDbContext db,TimeProvider clo
                 : new(RestaurantDraftReviewState.NeedsOwnerReview,
                     string.IsNullOrWhiteSpace(item.SizeName)?item.Name:item.Name+" · "+item.SizeName,item.PriceRial);
         }
+        var minimum = (await new GlobalOfferFloorStore(db, clock).ReadAsync(ct)).MinimumBasisPoints;
         var offer=await (from o in db.Set<BranchOffer>().AsNoTracking()
             join b in db.Branches.AsNoTracking() on o.BranchId equals b.Id
             join c in db.Cities.AsNoTracking() on b.CityId equals c.Id
             where o.Id==id&&o.BranchId==branch&&o.OwnerApproval==ReviewState.Accepted&&o.ManagerApproval==ReviewState.Accepted&&
-                o.StoppedUtc==null&&o.DiscountBasisPoints>=1000&&o.DiscountBasisPoints<10000
+                o.StoppedUtc==null&&o.DiscountBasisPoints>=minimum&&o.DiscountBasisPoints<10000
             select new {b.Name,c.TimeZoneId,o.DiscountBasisPoints,o.FirstLocalDate,o.LastLocalDate}).SingleOrDefaultAsync(ct);
         if(offer is null) return new(RestaurantDraftReviewState.NotAvailable);
         var local=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now,TimeZoneInfo.FindSystemTimeZoneById(offer.TimeZoneId)).DateTime);
