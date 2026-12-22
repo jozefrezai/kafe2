@@ -66,6 +66,14 @@ await using(var off = new BootstrapHost(null,null))
             Check(guarded.StatusCode==HttpStatusCode.ServiceUnavailable &&
                 guarded.Headers.CacheControl is {Private:true,NoStore:true} && !guarded.Headers.Contains("Set-Cookie"),
                 "unconfigured cafe registration routes fail closed");
+        using var ownerPage=await client.GetAsync("/owner/login");
+        Check(!(await ownerPage.Content.ReadAsStringAsync()).Contains("/ui13-owner-invitation.js"),
+            "owner invitation controls absent without provider");
+        using var initialProfile=await client.GetAsync("/api/discovery/cafe-enrollment/profile");
+        Check(initialProfile.StatusCode==HttpStatusCode.ServiceUnavailable &&
+            initialProfile.Headers.CacheControl is {Private:true,NoStore:true} && !initialProfile.Headers.Contains("Set-Cookie"),
+            "initial profile fail closed");
+        Console.WriteLine("PASS unconfigured pending owner profile 503 and no active entry");
         Console.WriteLine("PASS unconfigured recruitment/consent routes fail closed");
         Console.WriteLine("PASS unconfigured floor GET/POST fail closed");
         Console.WriteLine("PASS unconfigured HTTPS shared entry, customer link, private no-store and 503 without role or cookie");
