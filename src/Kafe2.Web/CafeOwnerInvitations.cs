@@ -13,8 +13,11 @@ internal static class CafeOwnerInvitations
 {
     private const string Cookie = "__Host-kafe2-invitation";
     private const string Prefix = "/api/discovery/cafe-enrollment";
+    [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
     private sealed record Invite(Guid BranchId, string? Login, string? Temporary);
+    [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
     private sealed record Credentials(string? Login, string? Password);
+    [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
     private sealed record Profile(string? OwnerName, string? ContactPhone, string? Description);
 
     internal static void Map(WebApplication app)
@@ -45,7 +48,7 @@ internal static class CafeOwnerInvitations
         routes.AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
-            http.Response.Headers.CacheControl = "no-store";
+            http.Response.Headers.CacheControl = "private, no-store";
             if (!http.Request.IsHttps) return PortalAvailability.Unavailable();
             if (!HttpMethods.IsGet(http.Request.Method) &&
                 (!http.Request.HasJsonContentType() || !string.Equals(http.Request.Headers.Origin.ToString(),
