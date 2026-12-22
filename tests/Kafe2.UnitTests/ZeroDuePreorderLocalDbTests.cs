@@ -65,6 +65,20 @@ public sealed class ZeroDuePreorderLocalDbTests
             Assert.False(await verify.Set<LedgerDocument>().AnyAsync(d=>d.PurchaseId==purchase.Id));
             Assert.False(await verify.Set<WalletHold>().AnyAsync(h=>h.PaymentId==payment.Id));
             Assert.False(await verify.Set<GatewayAttempt>().AnyAsync(g=>g.PaymentId==payment.Id));
+            var move=new RescheduleRequest(Guid.NewGuid(),booking.Id,booking.StartsUtc,now.AddHours(3),seat.Id);
+            await using var moveDb=Context();var moved=await new BookingRescheduleWriter(moveDb,clock).MoveAsync(data.Other,move);
+            Assert.Equal(RescheduleOutcome.Moved,moved.Outcome);Assert.Equal(0,moved.DifferenceRial);
+            await using var movedAgain=Context();
+            Assert.Equal(RescheduleOutcome.Replayed,(await new BookingRescheduleWriter(movedAgain,clock).MoveAsync(data.Other,move)).Outcome);
+            await using var afterMove=Context();
+            Assert.Equal(move.NewStartUtc,(await afterMove.Bookings.AsNoTracking().SingleAsync(b=>b.Id==booking.Id)).StartsUtc);
+            Assert.Equal(1,(await afterMove.Set<MenuVariant>().AsNoTracking().SingleAsync(v=>v.Id==component.Id)).StockOnHand);
+            Assert.Equal(1,await afterMove.Set<PurchasePayment>().CountAsync(p=>p.PurchaseId==purchase.Id));
+            Assert.False(await afterMove.Set<LedgerDocument>().AnyAsync(d=>d.PurchaseId==purchase.Id));
+            Assert.Equal(0,await afterMove.Database.SqlQuery<int>($"""
+                SELECT COUNT(*) AS [Value] FROM dbo.RescheduleFinancialQuotes WHERE PurchaseId={purchase.Id}
+                """).SingleAsync());
+
         }
         finally{await seed.Database.EnsureDeletedAsync();}
     }
