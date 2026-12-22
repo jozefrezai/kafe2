@@ -88,7 +88,7 @@ internal static class Ui13ManagerAdmission
                     offer.StartsAtLocal, offer.EndsAtLocal, offer.QuotaPerWindow })
                 .Take(MaxQueue + 1).ToListAsync(ct);
             return Results.Ok(new { offers = results.Take(MaxQueue), truncated = results.Count > MaxQueue,
-                minimumDiscountBasisPoints = new CheckoutPolicy().MinimumDiscountBasisPoints });
+                minimumDiscountBasisPoints = (await new GlobalOfferFloorStore(db, clock).ReadAsync(ct)).MinimumBasisPoints });
         }
         // The review transitions change offer eligibility, never existing financial records.
         routes.MapPost("/offers/{offerId:guid}/approve", (Guid offerId, OfferQueueCommandRequest proof,
@@ -112,8 +112,8 @@ internal static class Ui13ManagerAdmission
             var workflow = new OfferWorkflow(db, clock);
             var outcome = command switch
             {
-                ManagerOfferCommand.Approve => await workflow.ApproveFromManagerQueueAsync(actor.UserId, offerId, version, today,
-                    TimeOnly.FromDateTime(local), new CheckoutPolicy().MinimumDiscountBasisPoints, ct),
+                ManagerOfferCommand.Approve => await workflow.ApproveFromManagerQueueWithGlobalFloorAsync(actor.UserId, offerId, version, today,
+                    TimeOnly.FromDateTime(local), ct),
                 ManagerOfferCommand.Stop => await workflow.StopFromManagerQueueAsync(actor.UserId, offerId, version, today, TimeOnly.FromDateTime(local), ct),
                 _ => await workflow.RejectFromManagerQueueAsync(actor.UserId, offerId, version, today, ct)
             };
