@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.Buffers.Binary;
+using System.Globalization;
 using Kafe2.Application.Auth;
 using System.Collections.Concurrent;
 using Kafe2.Domain.Trading;
@@ -120,11 +122,68 @@ public sealed class PendingCafeRegistrationLocalDbTests
             Assert.Equal(0,await verified.Database.SqlQuery<int>($"""
                 SELECT COUNT(*) AS [Value] FROM dbo.OrganizationMfa WHERE UserId={bound.Id}
                 """).SingleAsync());
-            Assert.Equal(PendingOwnerPhoneOutcome.AlreadyVerified,(await VerifyPhone(session.Token,"+12025550177",challengeId,otp)).Outcome);
-            Assert.True(await invitation.LogoutAsync(session.Token));
+            Assert.Equal(PendingOwnerPhoneOutcome.Invalid,(await VerifyPhone(session.Token,"+12025550177",challengeId,otp)).Outcome);
+
+            // One fresh proof may start exactly one MFA pairing for this session.
+            var protection=new EphemeralDataProtectionProvider();var hasher=new PasswordHasher<KafeUser>();
+            async Task<PendingOwnerMfaResult> BeginMfa(string token,Guid proof){
+                await using var db=Context();
+                return await new PendingOwnerMfaWriter(db,clock,protection,hasher).BeginAsync(token,proof);
+            }
+            async Task<PendingOwnerMfaResult> CompleteMfa(string token,Guid pairing,string secret,string otp,bool accept){
+                await using var db=Context();
+                return await new PendingOwnerMfaWriter(db,clock,protection,hasher)
+                    .CompleteAsync(token,pairing,req.OwnerLogin,secret,otp,accept);
+            }
+            Assert.Equal(PendingOwnerMfaOutcome.Unauthorized,(await BeginMfa(new string('F',64),challengeId)).Outcome);
+            var pair=await BeginMfa(session.Token,challengeId);Assert.Equal(PendingOwnerMfaOutcome.Begun,pair.Outcome);
+            Assert.NotNull(pair.PairingKey);var pairing=pair.EnrollmentId!.Value;
+            Assert.Equal(PendingOwnerMfaOutcome.Unavailable,(await BeginMfa(session.Token,challengeId)).Outcome);
+            var secretBytes=DecodeBase32(pair.PairingKey!);var totp=Code(secretBytes,now);
+            Assert.Equal(PendingOwnerMfaOutcome.Invalid,(await CompleteMfa(session.Token,pairing,req.OwnerPassword!,totp,false)).Outcome);
+            await using(var genericDb=Context())
+            {
+                // A regular enrollment request cannot consume the restricted owner's pairing.
+                var generic=new OrganizationEnrollmentWriter(genericDb,clock,new CustomerOtpCodes(genericDb,clock,sender,otpKey),
+                    protection,hasher);
+                Assert.Equal(EnrollmentOutcome.Prohibited,(await generic.CompleteAsync(owner.Id,pairing,req.OwnerLogin!,
+                    req.OwnerPassword!,totp)).Outcome);
+            }
+            Assert.Equal(PendingOwnerMfaOutcome.Invalid,(await CompleteMfa(session.Token,pairing,"Wrong-Synthetic-Password",totp,true)).Outcome);
+            Assert.Equal(PendingOwnerMfaOutcome.Verified,(await CompleteMfa(session.Token,pairing,req.OwnerPassword!,totp,true)).Outcome);
             Assert.Null(await invitation.ReadAsync(session.Token));
+            Assert.Null(await invitation.SignInAsync(req.OwnerLogin,req.OwnerPassword));
+            await using var complete=Context();
+            var finalOwner=await complete.Users.AsNoTracking().SingleAsync(u=>u.Id==owner.Id);
+            var finalBranch=await complete.Branches.AsNoTracking().SingleAsync(b=>b.Id==branch.Id);
+            Assert.True(finalOwner.TwoFactorEnabled);Assert.True(finalOwner.PhoneNumberConfirmed);
+            Assert.Equal(req.OwnerLogin,finalOwner.UserName);
+            Assert.NotEqual(PasswordVerificationResult.Failed,hasher.VerifyHashedPassword(finalOwner,finalOwner.PasswordHash!,req.OwnerPassword!));
+            Assert.Equal(ReviewState.Accepted,finalBranch.OwnerAcceptance);
+            Assert.Equal(ReviewState.Pending,finalBranch.BusinessReview);Assert.Equal(ReviewState.Pending,finalBranch.MapReview);
+            Assert.False(finalBranch.IsPublished);
+            // After pairing, sign in through the ordinary owner portal with a new TOTP step.
+            await using var authDb=Context();
+            var after=now.AddSeconds(30);var auth=new OrganizationSessions(authDb,new Phase02SqlFixture.FixedClock(after),protection,hasher);
+            var logged=await auth.SignInForPortalAsync(req.OwnerLogin!.ToUpperInvariant(),req.OwnerPassword!,Code(secretBytes,after),OrganizationPortalRole.Owner);
+            Assert.Equal(OrganizationSignInOutcome.Issued,logged.Outcome);
+            Assert.NotNull(logged.Bearer);
+            CryptographicOperations.ZeroMemory(secretBytes);
 
         }
         finally{await seed.Database.EnsureDeletedAsync();}
+    }
+    private static byte[] DecodeBase32(string text){
+        const string alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        var output=new List<byte>();int pending=0,bits=0;
+        foreach(var c in text){pending=(pending<<5)|alphabet.IndexOf(c);bits+=5;
+            if(bits>=8){bits-=8;output.Add((byte)(pending>>bits));pending&=(1<<bits)-1;}}
+        return output.ToArray();
+    }
+    private static string Code(byte[] key,DateTimeOffset now){
+        Span<byte> time=stackalloc byte[8];BinaryPrimitives.WriteInt64BigEndian(time,now.ToUnixTimeSeconds()/30);
+        var mac=HMACSHA1.HashData(key,time);var offset=mac[^1]&15;
+        return ((BinaryPrimitives.ReadInt32BigEndian(mac.AsSpan(offset,4))&int.MaxValue)%1_000_000)
+            .ToString("D6",CultureInfo.InvariantCulture);
     }
 }
