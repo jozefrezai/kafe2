@@ -15,14 +15,23 @@ public sealed class CustomerOtpCodes(KafeDbContext db, TimeProvider clock, ICust
     private readonly byte[] key = protectedKey is { Length: >=32 }
         ? protectedKey.ToArray() : throw new ArgumentException("Supply an independent protected OTP key.");
 
-    public async Task<CustomerCodeIssue> IssueAsync(string mobile, CancellationToken ct = default)
+    public Task<CustomerCodeIssue> IssueAsync(string mobile, CancellationToken ct = default) =>
+        IssueCoreAsync(mobile,null,ct);
+
+    // Caller must first verify the restricted invitation and its exact pending branch.
+    // These proofs cannot be used by the customer sign-in or ordinary MFA flow.
+    public Task<CustomerCodeIssue> IssueForOwnerEnrollmentAsync(Guid branch, string mobile, CancellationToken ct = default) =>
+        branch == Guid.Empty ? Task.FromResult(new CustomerCodeIssue(CustomerCodeSendOutcome.Invalid,null)) :
+            IssueCoreAsync(mobile,branch,ct);
+
+    private async Task<CustomerCodeIssue> IssueCoreAsync(string mobile, Guid? ownerBranch, CancellationToken ct)
     {
         if (!IsE164(mobile)) return new(CustomerCodeSendOutcome.Invalid, null);
         EnsureFresh();
         var subject = Hash($"kafe2:otp:subject:v1:{mobile}");
         var id = Guid.NewGuid();
         var code = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6", CultureInfo.InvariantCulture);
-        var proof = Hash($"kafe2:otp:proof:v1:{id:N}:{mobile}:{code}");
+        var proof = ProofHash(id,mobile,code,ownerBranch);
         var now = clock.GetUtcNow();
 
         await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct))
@@ -42,6 +51,9 @@ public sealed class CustomerOtpCodes(KafeDbContext db, TimeProvider clock, ICust
             await NonQueryAsync("INSERT dbo.CustomerOtpChallenges(Id,SubjectHash,ProofHash,IssuedUtc,ExpiresUtc,AttemptsRemaining) VALUES(@id,@subject,@proof,@now,@expiry,5);",
                 ct, ("@id", id, DbType.Guid), ("@subject", subject, DbType.String), ("@proof", proof, DbType.String),
                 ("@now", now, DbType.DateTimeOffset), ("@expiry", now.AddMinutes(5), DbType.DateTimeOffset));
+            if (ownerBranch is Guid branch)
+                await NonQueryAsync("INSERT dbo.OwnerEnrollmentOtpBindings(ChallengeId,BranchId) VALUES(@id,@branch);",
+                    ct, ("@id", id, DbType.Guid), ("@branch", branch, DbType.Guid));
             await tx.CommitAsync(ct);
         }
 
@@ -55,21 +67,34 @@ public sealed class CustomerOtpCodes(KafeDbContext db, TimeProvider clock, ICust
         return confirmation == 1 ? new(CustomerCodeSendOutcome.Sent, id) : new(CustomerCodeSendOutcome.DeliveryNotConfirmed, null);
     }
 
-    public async Task<VerifiedMobile> VerifyAsync(Guid id, string mobile, string code, CancellationToken ct = default)
+    public Task<VerifiedMobile> VerifyAsync(Guid id, string mobile, string code, CancellationToken ct = default) =>
+        VerifyCoreAsync(id,mobile,code,null,ct);
+
+    public Task<VerifiedMobile> VerifyForOwnerEnrollmentAsync(Guid branch, Guid id, string mobile, string code,
+        CancellationToken ct = default) =>
+        branch == Guid.Empty ? Task.FromResult(new VerifiedMobile(CustomerCodeVerifyOutcome.Invalid,null)) :
+            VerifyCoreAsync(id,mobile,code,branch,ct);
+
+    private async Task<VerifiedMobile> VerifyCoreAsync(Guid id, string mobile, string code, Guid? ownerBranch,
+        CancellationToken ct)
     {
         if (id == Guid.Empty || !IsE164(mobile) || code is null ||
             code.Length != 6 || !code.All(c => c is >= '0' and <= '9'))
             return new(CustomerCodeVerifyOutcome.Invalid, null);
         EnsureFresh();
         var subject = Hash($"kafe2:otp:subject:v1:{mobile}");
-        var testHash = Hash($"kafe2:otp:proof:v1:{id:N}:{mobile}:{code}");
+        var testHash = ProofHash(id,mobile,code,ownerBranch);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         string stored;
         DateTimeOffset expires;
         int remaining;
         await using (var command = Prepare(
-            "SELECT ProofHash,ExpiresUtc,AttemptsRemaining FROM dbo.CustomerOtpChallenges WITH (UPDLOCK,HOLDLOCK) WHERE Id=@id AND SubjectHash=@subject AND DeliveredUtc IS NOT NULL AND ConsumedUtc IS NULL AND InvalidatedUtc IS NULL;",
-            ("@id", id, DbType.Guid), ("@subject", subject, DbType.String)))
+            "SELECT c.ProofHash,c.ExpiresUtc,c.AttemptsRemaining FROM dbo.CustomerOtpChallenges c WITH (UPDLOCK,HOLDLOCK) " +
+            "WHERE c.Id=@id AND c.SubjectHash=@subject AND c.DeliveredUtc IS NOT NULL AND c.ConsumedUtc IS NULL AND c.InvalidatedUtc IS NULL " +
+            "AND ((@branch IS NULL AND NOT EXISTS(SELECT 1 FROM dbo.OwnerEnrollmentOtpBindings b WHERE b.ChallengeId=c.Id)) " +
+            "OR (@branch IS NOT NULL AND EXISTS(SELECT 1 FROM dbo.OwnerEnrollmentOtpBindings b WHERE b.ChallengeId=c.Id AND b.BranchId=@branch)));",
+            ("@id", id, DbType.Guid), ("@subject", subject, DbType.String),
+            ("@branch", ownerBranch.HasValue ? (object)ownerBranch.Value : DBNull.Value, DbType.Guid)))
         await using (var reader = await command.ExecuteReaderAsync(ct))
         {
             if (!await reader.ReadAsync(ct)) return new(CustomerCodeVerifyOutcome.Invalid, null);
@@ -101,6 +126,11 @@ public sealed class CustomerOtpCodes(KafeDbContext db, TimeProvider clock, ICust
 
     private static bool IsE164(string mobile) => mobile is { Length: >=10 and <=16 } && mobile[0] == '+' &&
         mobile[1] is >= '1' and <= '9' && mobile.AsSpan(2).ToArray().All(c => c is >= '0' and <= '9');
+    private string ProofHash(Guid id,string mobile,string code,Guid? ownerBranch) =>
+        Hash(ownerBranch is Guid branch
+            ? $"kafe2:otp:owner-enrollment:proof:v1:{branch:N}:{id:N}:{mobile}:{code}"
+            : $"kafe2:otp:proof:v1:{id:N}:{mobile}:{code}");
+
     private string Hash(string domain) => Convert.ToHexString(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(domain)));
 
     private DbCommand Prepare(string constantSql, params (string Name, object Value, DbType Type)[] args)
