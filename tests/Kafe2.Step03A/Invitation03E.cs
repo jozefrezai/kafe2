@@ -64,6 +64,15 @@ internal static class Invitation03E
             await Post(invited,Root+"/signin",new {login,password=nextPassword},HttpStatusCode.Unauthorized);
             await Post(invited,Root+"/signin",new {login,password},HttpStatusCode.OK);
             Require((await invited.GetAsync("/ui13/organization/owner/branches")).StatusCode==HttpStatusCode.Unauthorized,"operational isolation");
+            // The profile surface does not accept a client-selected branch.
+            await Post(invited,Root+"/profile",new {branchId=b.Id,ownerName=draft.ownerName,
+                contactPhone=draft.contactPhone,description=draft.description},HttpStatusCode.BadRequest);
+            using(var ownerPage=await invited.GetAsync("/owner/login"))
+            {
+                Require((await ownerPage.Content.ReadAsStringAsync()).Contains("/ui13-owner-invitation.js"),"owner invitation entry");
+                Require(ownerPage.Headers.CacheControl is { Private:true,NoStore:true },"private owner page");
+            }
+            Require(!(await invited.GetStringAsync("/marketer/login")).Contains("/ui13-owner-invitation.js"),"owner-only entry");
             await Post(invited,Root+"/profile",draft,HttpStatusCode.OK);
             var saved=await invited.GetFromJsonAsync<CafeEnrollmentProfile>(Root+"/profile");
             Require(saved?.BranchId==a.Id && saved.Description==draft.description,"draft saved");
