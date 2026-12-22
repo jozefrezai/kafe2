@@ -98,6 +98,9 @@ internal static class Ui13CustomerPortal
             http.Response.Cookies.Append(Cookie, result.BearerToken, Options(input.RememberBrowser ? age : null));
             return Results.NoContent();
         });
+        // A verified, isolated owner account must finish organizational enrollment
+        // before any customer role transition can be enabled in the normal portal.
+        routes.MapPost("/cafe-registration-consent", () => PortalAvailability.Unavailable());
         routes.MapGet("/session", async (CustomerSessions sessions, HttpContext http, CancellationToken ct) =>
             await sessions.AuthenticateAsync(http.Request.Cookies[Cookie], ct) is null
                 ? Results.Unauthorized() : Results.NoContent());
