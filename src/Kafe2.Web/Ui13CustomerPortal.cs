@@ -33,7 +33,7 @@ internal static class Ui13CustomerPortal
     private sealed record VerifyRequest(Guid ChallengeId, string? Code, bool RememberBrowser, string? Mobile = null);
 
     internal static bool IsPage(PathString p) => p.Value is "/login";
-    internal static bool IsAsset(PathString p) => p.Value is "/ui13-customer.js";
+    internal static bool IsAsset(PathString p) => p.Value is "/ui13-customer.js" or "/ui13-step09-mobile-nav.mjs";
     internal static bool IsEndpoint(PathString p) => p.StartsWithSegments("/ui13/customer");
 
     internal static void Register(IServiceCollection services)
