@@ -39,5 +39,14 @@ public sealed class GlobalOfferFloorStoreTests
             Guid.NewGuid(), 0, 12m)).Status);
         Assert.Equal(FloorWrite.Invalid, (await store.AppendAsync(actor, OrganizationPortalRole.Manager,
             Guid.Empty, 0, 12m)).Status);
+        Assert.Equal(FloorWrite.Invalid, (await store.AppendAsync(actor, OrganizationPortalRole.Manager,
+            Guid.NewGuid(), 0, 12.001m)).Status);
+        var sessions = new OrganizationSessions(db, TimeProvider.System,
+            new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(),
+            new Microsoft.AspNetCore.Identity.PasswordHasher<KafeUser>());
+        Assert.Equal(FloorWrite.Unauthorized, (await store.AppendForManagerAsync(sessions, null,
+            Guid.NewGuid(), 0, 12m)).Status);
+        Assert.Equal(FloorWrite.Unauthorized, (await store.AppendForManagerAsync(sessions, new string('x', 64),
+            Guid.NewGuid(), 0, 12m)).Status);
     }
 }
