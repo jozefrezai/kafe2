@@ -2,7 +2,7 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
-const { chromium }=require("../../artifacts/ui13-gate01/playwright/node_modules/playwright-core");
+const { chromium }=require("../Kafe2.Step04Reports.Browser/node_modules/playwright-core");
 const base=path.resolve(__dirname,"../../src/Kafe2.Web/wwwroot");
 const origin="https://kafe2-tab-icon-fixture.local";
 const file=(name)=>fs.readFileSync(path.join(base,name));
@@ -37,7 +37,7 @@ const mountPreview='if(document.body.dataset.role==="manager"){document.getEleme
 const favicon=page=>page.locator("head #ui13-role-favicon[rel=icon][type='image/svg+xml']");
 const loginLogo=page=>page.locator(".role-story .ui13-login-monogram");
 (async()=>{
-    const browser=await chromium.launch({channel:"chrome",headless:true});
+    const browser=await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH,headless:true} : {channel:"chrome",headless:true});
     try{
         for(const [width,scheme,forced] of [[390,"light","none"],[1366,"dark","none"],[1366,"dark","active"]]){
             const rows=new Map(["owner","manager","marketer","customer"].map(role=>[role,roleDefault(role)]));
