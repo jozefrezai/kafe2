@@ -40,8 +40,8 @@ public sealed class PendingOwnerPhoneWriter(KafeDbContext db, TimeProvider clock
         var draft=await Read(Digest(invitationBearer!),ct);
         if(draft is null)return new(PendingOwnerPhoneOutcome.Unauthorized);
         if(CanonicalContact(draft.ContactPhone)!=canonical)return new(PendingOwnerPhoneOutcome.Invalid);
-        if(draft.PhoneNumberConfirmed)
-            return new(draft.PhoneNumber==canonical?PendingOwnerPhoneOutcome.AlreadyVerified:PendingOwnerPhoneOutcome.Unavailable);
+        if(draft.PhoneNumberConfirmed&&draft.PhoneNumber!=canonical)
+            return new(PendingOwnerPhoneOutcome.Unavailable);
         if(await OtherOrganizationUsesPhone(draft.OwnerId,canonical,ct))
             return new(PendingOwnerPhoneOutcome.Unavailable);
         var issue=await codes.IssueForOwnerEnrollmentAsync(draft.BranchId,canonical,ct);
@@ -66,8 +66,8 @@ public sealed class PendingOwnerPhoneWriter(KafeDbContext db, TimeProvider clock
         var draft=await Read(digest,ct);
         if(draft is null)return new(PendingOwnerPhoneOutcome.Unauthorized);
         if(CanonicalContact(draft.ContactPhone)!=canonical)return new(PendingOwnerPhoneOutcome.Invalid);
-        if(draft.PhoneNumberConfirmed)
-            return new(draft.PhoneNumber==canonical?PendingOwnerPhoneOutcome.AlreadyVerified:PendingOwnerPhoneOutcome.Unavailable);
+        if(draft.PhoneNumberConfirmed&&draft.PhoneNumber!=canonical)
+            return new(PendingOwnerPhoneOutcome.Unavailable);
         var proof=await codes.VerifyForOwnerEnrollmentAsync(draft.BranchId,challenge,canonical,otp,ct);
         if(proof.Outcome!=CustomerCodeVerifyOutcome.Verified||proof.Mobile!=canonical)
             return new(PendingOwnerPhoneOutcome.Invalid);
@@ -81,17 +81,24 @@ public sealed class PendingOwnerPhoneWriter(KafeDbContext db, TimeProvider clock
         if(current is null||current.OwnerId!=draft.OwnerId||current.BranchId!=draft.BranchId||
             CanonicalContact(current.ContactPhone)!=canonical)
             return new(PendingOwnerPhoneOutcome.Unauthorized);
-        if(current.PhoneNumberConfirmed)
-            return new(current.PhoneNumber==canonical?PendingOwnerPhoneOutcome.AlreadyVerified:PendingOwnerPhoneOutcome.Unavailable);
+        if(current.PhoneNumberConfirmed&&current.PhoneNumber!=canonical)
+            return new(PendingOwnerPhoneOutcome.Unavailable);
         if(await OtherOrganizationUsesPhone(current.OwnerId,canonical,ct))
             return new(PendingOwnerPhoneOutcome.Unavailable);
         var owner=await db.Users.SingleAsync(u=>u.Id==current.OwnerId,ct);
+        var now=clock.GetUtcNow();var already=owner.PhoneNumberConfirmed;
         owner.PhoneNumber=canonical;owner.PhoneNumberConfirmed=true;
         // Never set UserName, PasswordHash, organization role, MFA or branch approval here.
         owner.SecurityStamp=Guid.NewGuid().ToString("N");owner.ConcurrencyStamp=Guid.NewGuid().ToString("N");
         db.Add(new AuditRecord{Id=Guid.NewGuid(),ActorId=owner.Id,BranchId=current.BranchId,TargetId=owner.Id,
-            TargetKind="PendingOwner",Action="PendingOwnerPhoneVerified",CorrelationId=challenge,RecordedUtc=clock.GetUtcNow()});
+            TargetKind="PendingOwner",Action=already?"PendingOwnerPhoneReverified":"PendingOwnerPhoneVerified",
+            CorrelationId=challenge,RecordedUtc=now});
         await db.SaveChangesAsync(ct);
+        // Same active invitation session + exact owner/branch + one consumed OTP.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT dbo.PendingOwnerPhoneProofs(ChallengeId,BranchId,OwnerId,InvitationSessionDigest,VerifiedUtc)
+            VALUES({challenge},{current.BranchId},{owner.Id},{digest},{now})
+            """,ct);
         await tx.CommitAsync(ct);
         return new(PendingOwnerPhoneOutcome.PhoneVerified);
     }
