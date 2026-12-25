@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark"><meta name="theme-color" content="#0b57d0">
   <title>کافه‌یاب | کشف کافه‌های بوشهر</title><link rel="manifest" href="/manifest.webmanifest?v=blue-1"><link rel="icon" href="/cafe-icon.svg?v=blue-1"><link rel="apple-touch-icon" href="/cafe-192.png?v=blue-1">
-  <link rel="stylesheet" href="/discovery.css?v=entry-1"><link rel="stylesheet" href="/vendor/maplibre-5.24.0/maplibre-gl.css"><script src="/vendor/maplibre-5.24.0/maplibre-gl-csp.js" defer></script><script src="/openfreemap.js?v=4" defer></script><script src="/street-map.js" defer></script><script src="/theme.js?v=1" defer></script><script src="/discovery.js?v=ui13-portal-1" defer></script><script src="/app-install.js" defer></script>
+  <link rel="stylesheet" href="/discovery.css?v=catalog-menu-category-1"><link rel="stylesheet" href="/vendor/maplibre-5.24.0/maplibre-gl.css"><script src="/vendor/maplibre-5.24.0/maplibre-gl-csp.js" defer></script><script src="/openfreemap.js?v=4" defer></script><script src="/street-map.js" defer></script><script src="/theme.js?v=1" defer></script><script src="/discovery.js?v=catalog-menu-category-1" defer></script><script src="/app-install.js" defer></script>
 <script defer src="/form-feedback.js"></script><link rel="stylesheet" href="/ops-panels.css?v=1"></head>
 <body class="map-homepage">
 <a class="skip" href="#results">رفتن به فهرست کافه‌ها</a>
@@ -20,10 +20,21 @@
 <section class="search" aria-label="جست‌وجو و فیلترهای کافه‌یاب">
     <form id="filters" role="search">
       <label class="sr" for="query">جست‌وجوی کافه، رستوران یا نشانی</label>
-      <input id="query" type="search" maxlength="120" placeholder="نام کافه، رستوران یا نشانی" />
+      <input id="query" type="search" maxlength="120" placeholder="نام کافه، رستوران یا نشانی" aria-controls="current-suggestion-panel" />
       <button type="button" class="clear-search" id="clear-search" aria-label="پاک کردن جست‌وجو" hidden>×</button>
       <button type="submit" class="search-submit" aria-label="جست‌وجو"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg></button>
     </form>
+    <button type="button" id="recent-search-toggle" class="secondary" aria-controls="recent-search-panel" aria-expanded="false" aria-label="جست‌وجوهای اخیر" hidden>اخیر</button>
+    <section id="recent-search-panel" aria-label="جست‌وجوهای اخیر همین صفحه" hidden>
+      <p>جست‌وجوهای اخیر همین صفحه</p>
+      <ul id="recent-search-list"></ul>
+      <button type="button" id="recent-search-clear" class="secondary">پاک کردن تاریخچه</button>
+    </section>
+    <section id="current-suggestion-panel" aria-label="پیشنهاد از نتایج فعلی" hidden>
+      <p>پیشنهاد از نتایج فعلی</p>
+      <ul id="current-suggestion-list"></ul>
+    </section>
+    <span id="current-suggestion-status" role="status" class="sr"></span>
   </section>
     <details id="panel" open>
       <summary><span>پیشنهادهای بوشهر</span><output id="count"></output></summary>
@@ -34,7 +45,13 @@
       <section id="branch-details" class="branch-details" aria-live="polite" hidden>
         <div class="detail-top"><h2 id="branch-title" tabindex="-1"></h2><button class="secondary" type="button" id="branch-back">بازگشت به نتایج</button></div><p id="branch-address"></p><p id="public-stars"></p>
         <div class="party-box" role="group" aria-labelledby="party-label"><strong id="party-label">تعداد نفرات</strong><div class="stepper"><button id="party-minus" type="button" aria-label="کم کردن یک نفر">−</button><output id="party-count" aria-live="polite"></output><button id="party-plus" type="button" aria-label="اضافه کردن یک نفر">+</button></div></div><select id="party" hidden aria-label="تعداد نفرات"><option value="1">۱ نفر</option><option value="2" selected>۲ نفر</option><option value="3">۳ نفر</option><option value="4">۴ نفر</option></select>
-        <p id="branch-app" role="status"></p><button id="branch-retry" class="secondary" type="button" hidden>تلاش دوباره</button><h3 class="slots-heading">انتخاب سانس</h3><div id="visit-day-field" class="purchase-guide" hidden><label for="visit-day">تاریخ مراجعه (شمسی)</label><select id="visit-day"></select></div><ul id="branch-slots" aria-label="سانس‌های قابل انتخاب"></ul><p id="slot-status" role="status"></p><ul id="branch-menu"></ul>
+        <p id="branch-app" role="status"></p><button id="branch-retry" class="secondary" type="button" hidden>تلاش دوباره</button><h3 class="slots-heading">انتخاب سانس</h3><div id="visit-day-field" class="purchase-guide" hidden><label for="visit-day">تاریخ مراجعه (شمسی)</label><select id="visit-day"></select></div><ul id="branch-slots" aria-label="سانس‌های قابل انتخاب"></ul><p id="slot-status" role="status"></p><div id="catalog-menu-filter" class="catalog-menu-filter" hidden>
+          <div id="catalog-menu-categories" role="group" aria-label="دسته‌بندی اقلام نمایش‌داده‌شده" hidden></div>
+          <label for="catalog-menu-query">جستجو در اقلام نمایش‌داده‌شده</label>
+          <input id="catalog-menu-query" type="search" maxlength="120" autocomplete="off" placeholder="نام یا اندازه" aria-describedby="catalog-menu-limit" aria-controls="branch-menu">
+          <small id="catalog-menu-limit">حداکثر ۴۰ قلم از این منو نمایش داده می‌شود.</small>
+          <p id="catalog-menu-status" role="status" aria-live="polite"></p>
+        </div><ul id="branch-menu"></ul>
         <section id="test-purchase" hidden>
           <h3>رزرو میز</h3>
           <label for="slot-select">زمان</label><select id="slot-select"></select>

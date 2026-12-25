@@ -107,6 +107,7 @@
     }
     const ownerOverview=el("div","dash-results");
     document.addEventListener("kafe:owner-workspace",e=>{
+        if(!e.detail){ownerOverview.replaceChildren();return;}
         if(navRole!=="Owner")return;
         const d=e.detail, b=d.bookings||[], seats=d.seats||[], menu=d.menu||[], ss=d.settlements||[];
         const count=(arr,test)=>arr.filter(test).length;
@@ -226,7 +227,7 @@
         await load();
     }
     document.addEventListener("kafe:ops-session",event=>{
-        const v=event.detail;current={};++request;navigation(v);
+        const v=event.detail;current={};++request;ownerOverview.replaceChildren();navigation(v);
         const role=v?.role;if(!Object.hasOwn(titles,role)){delete work.dataset.marketerView;activeView="home";lastMobileButton=null;mount.hidden=true;mount.replaceChildren();return;}
         mount.hidden=false;mount.dataset.role=role;mount.replaceChildren(hero(role));
         if(role==="Marketer"){openMobile(activeView);stats(mount,v,current);}else{delete work.dataset.marketerView;activeView="home";lastMobileButton=null;mount.append(role==="Owner"&&dedication?ownerOverview:operational(v));}

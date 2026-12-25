@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kafe2.Infrastructure.Persistence;
 
-public enum OfferWriteOutcome { Created, Updated, Missing, Forbidden, Invalid, OutOfOrder, Unchanged, Conflict }
+public enum OfferWriteOutcome { Created, Updated, Missing, Forbidden, Invalid, OutOfOrder, Unchanged, Conflict, Unauthorized }
 public enum ManagerOfferCommand { Approve = 1, Reject, Stop }
 public readonly record struct OfferDraft(Guid BranchId, DateOnly FirstLocalDate, DateOnly LastLocalDate,
     TimeOnly StartsAtLocal, TimeOnly EndsAtLocal, int DiscountBasisPoints, int QuotaPerWindow);
@@ -66,6 +66,12 @@ public sealed class OfferWorkflow(KafeDbContext db, TimeProvider clock)
             ? Task.FromResult(OfferWriteOutcome.Invalid)
             : ManagerReviewCoreAsync(actor, offerId, ManagerOfferCommand.Approve, expectedVersion, localToday, localTime, ct, minimumDiscount);
 
+    public Task<OfferWriteOutcome> ApproveFromManagerQueueWithGlobalFloorAsync(Guid actor, Guid offerId, byte[] expectedVersion,
+        DateOnly localToday, TimeOnly localTime, CancellationToken ct = default) =>
+        expectedVersion is not { Length: 8 } || offerId == Guid.Empty
+            ? Task.FromResult(OfferWriteOutcome.Invalid)
+            : ManagerReviewCoreAsync(actor, offerId, ManagerOfferCommand.Approve, expectedVersion, localToday, localTime, ct, useGlobalFloor: true);
+
     public Task<OfferWriteOutcome> RejectFromManagerQueueAsync(Guid actor, Guid offerId, byte[] expectedVersion,
         DateOnly localToday, CancellationToken ct = default) =>
         expectedVersion is not { Length: 8 } || offerId == Guid.Empty
@@ -78,34 +84,80 @@ public sealed class OfferWorkflow(KafeDbContext db, TimeProvider clock)
             ? Task.FromResult(OfferWriteOutcome.Invalid)
             : ManagerReviewCoreAsync(actor, offerId, ManagerOfferCommand.Stop, expectedVersion, localToday, localTime, ct);
 
+    private sealed record PortalGuard(OrganizationSessions Sessions, string Bearer, OrganizationSessionPrincipal Principal);
+    private async Task<bool> SamePortalAsync(PortalGuard guard,CancellationToken ct) =>
+        await guard.Sessions.AuthenticateForPortalAsync(guard.Bearer,OrganizationPortalRole.Manager,ct) is {} latest &&
+        latest==guard.Principal && latest.ExpiresUtc>clock.GetUtcNow();
+
+    // Normal queue only: the scoped server principal must remain current through commit.
+    public Task<OfferWriteOutcome> ReviewForManagerPortalAsync(OrganizationSessions sessions,string? bearer,
+        OrganizationSessionPrincipal actor,Guid offerId,byte[] expectedVersion,ManagerOfferCommand command,CancellationToken ct=default)
+    {
+        if(!sessions.UsesContext(db)||!OrganizationSessions.IsPortalBearer(bearer,OrganizationPortalRole.Manager)||
+            actor.UserId==Guid.Empty||actor.ExpiresUtc<=clock.GetUtcNow())
+            return Task.FromResult(OfferWriteOutcome.Unauthorized);
+        if(offerId==Guid.Empty||expectedVersion is not {Length:8}||!Enum.IsDefined(command))
+            return Task.FromResult(OfferWriteOutcome.Invalid);
+        return ManagerReviewCoreAsync(actor.UserId,offerId,command,expectedVersion.ToArray(),null,null,ct,
+            useGlobalFloor:command==ManagerOfferCommand.Approve,guard:new(sessions,bearer!,actor));
+    }
+
+    private static (DateOnly Date,TimeOnly Time) BushehrNow(DateTimeOffset utc)
+    {
+        var local=TimeZoneInfo.ConvertTime(utc,TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran")).DateTime;
+        return(DateOnly.FromDateTime(local),TimeOnly.FromDateTime(local));
+    }
+
+    internal static bool ManagerWindowAllows(ManagerOfferCommand command,DateOnly last,TimeOnly starts,
+        TimeOnly ends,DateOnly? localToday,TimeOnly? localTime)
+    {
+        var overnightTail=command==ManagerOfferCommand.Stop&&localToday is {} today&&localTime is {} time&&
+            today>DateOnly.MinValue&&last==today.AddDays(-1)&&starts>ends&&time<ends;
+        var finishedToday=command==ManagerOfferCommand.Approve&&last==localToday&&starts<ends&&localTime>=ends;
+        return !(finishedToday||(!overnightTail&&last<localToday));
+    }
+
     private async Task<OfferWriteOutcome> ManagerReviewCoreAsync(Guid actor, Guid offerId, ManagerOfferCommand command,
         byte[]? expectedVersion, DateOnly? localToday, TimeOnly? localTime, CancellationToken ct,
-        int? minimumDiscount = null)
+        int? minimumDiscount = null, bool useGlobalFloor = false, PortalGuard? guard=null)
     {
         EnsureFresh();
         if (!Enum.IsDefined(command)) return OfferWriteOutcome.Invalid;
+        await using var tx = useGlobalFloor || guard is not null
+            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct) : null;
+        if (useGlobalFloor)
+            minimumDiscount = (await new GlobalOfferFloorStore(db, clock).ReadForMutationAsync(ct)).MinimumBasisPoints;
+        if(guard is not null && !await SamePortalAsync(guard,ct)) return OfferWriteOutcome.Unauthorized;
         var offer = await db.Set<BranchOffer>().SingleOrDefaultAsync(x => x.Id == offerId, ct);
         if (offer is null) return OfferWriteOutcome.Missing;
-        if (!await new BranchAccessReader(db).HasScopedPermissionAsync(actor, offer.BranchId, "Offers.Review", ct))
-            return OfferWriteOutcome.Forbidden;
+        var access = new BranchAccessReader(db);
+        var allowed = expectedVersion is not null
+            ? await access.ExactOfferReviewBranchIds(actor).AnyAsync(id => id == offer.BranchId, ct)
+            : await access.HasScopedPermissionAsync(actor, offer.BranchId, "Offers.Review", ct);
+        if (!allowed) return OfferWriteOutcome.Forbidden;
 
+        var originalLast=offer.LastLocalDate;
+        var originalStarts=offer.StartsAtLocal;
+        var originalEnds=offer.EndsAtLocal;
+        var originalBranch=offer.BranchId;
+        if(guard is not null){
+            var now=clock.GetUtcNow();
+            if(guard.Principal.ExpiresUtc<=now)return OfferWriteOutcome.Unauthorized;
+            var local=BushehrNow(now);localToday=local.Date;localTime=local.Time;
+        }
         // The normal queue acts on exactly the row last seen by this reviewer.
         if (expectedVersion is not null)
         {
             var stopping = command == ManagerOfferCommand.Stop;
-            var overnightTail = stopping && localToday is { } today && localTime is { } time && today > DateOnly.MinValue &&
-                offer.LastLocalDate == today.AddDays(-1) && offer.StartsAtLocal > offer.EndsAtLocal && time < offer.EndsAtLocal;
-            var finishedToday = command == ManagerOfferCommand.Approve && offer.LastLocalDate == localToday &&
-                offer.StartsAtLocal < offer.EndsAtLocal && localTime >= offer.EndsAtLocal;
-            if (!offer.Version.AsSpan().SequenceEqual(expectedVersion) || finishedToday ||
-                (!overnightTail && offer.LastLocalDate < localToday) || offer.StoppedUtc is not null ||
+            if (!offer.Version.AsSpan().SequenceEqual(expectedVersion) ||
+                !ManagerWindowAllows(command,originalLast,originalStarts,originalEnds,localToday,localTime) || offer.StoppedUtc is not null ||
                 offer.OwnerApproval != ReviewState.Accepted ||
                 offer.ManagerApproval != (stopping ? ReviewState.Accepted : ReviewState.Pending))
                 return OfferWriteOutcome.Conflict;
         }
 
         // A 100% submission is valid business input; do not make it public until normal checkout can confirm zero due.
-        if (minimumDiscount is int floor && (offer.DiscountBasisPoints < floor || offer.DiscountBasisPoints >= 10_000))
+        if (minimumDiscount is int floor && !PublicOfferPublicationPolicy.CanPublish(floor,offer.DiscountBasisPoints))
             return OfferWriteOutcome.Invalid;
 
         if (command == ManagerOfferCommand.Stop)
@@ -126,7 +178,17 @@ public sealed class OfferWorkflow(KafeDbContext db, TimeProvider clock)
             offer.ManagerApproval = target;
             Note(actor, offer.BranchId, offer.Id, command == ManagerOfferCommand.Approve ? "OfferApproved" : "OfferRejected");
         }
-        return await CommitAsync(ct);
+        var outcome = await CommitAsync(ct);
+        if(outcome==OfferWriteOutcome.Updated && guard is not null){
+            if(!await access.ExactOfferReviewBranchIds(actor).AnyAsync(id=>id==originalBranch,ct))return OfferWriteOutcome.Forbidden;
+            if(!await SamePortalAsync(guard,ct))return OfferWriteOutcome.Unauthorized;
+            var now=clock.GetUtcNow();
+            if(guard.Principal.ExpiresUtc<=now)return OfferWriteOutcome.Unauthorized;
+            var local=BushehrNow(now);
+            if(!ManagerWindowAllows(command,originalLast,originalStarts,originalEnds,local.Date,local.Time))return OfferWriteOutcome.Conflict;
+        }
+        if (tx is not null && outcome == OfferWriteOutcome.Updated) await tx.CommitAsync(ct);
+        return outcome;
     }
 
     private void Note(Guid actor, Guid branch, Guid offer, string action) =>

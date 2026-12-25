@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using Kafe2.Application.Growth;
 using Kafe2.Domain.Trading;
@@ -9,6 +10,8 @@ namespace Kafe2.Web;
 /// <summary>Read-only manager report. The caller must be authenticated as Manager and have Reports.Branch on each row.</summary>
 internal static class Ui13ManagerReports
 {
+    private const string Exact = "Latin1_General_100_BIN2";
+    private const string ReportPermission = "Reports.Branch";
     private const int PageSize = 100;
     private const int ActivitySize = 20;
     private const int MarketerSize = 50;
@@ -20,18 +23,32 @@ internal static class Ui13ManagerReports
         Ui13ManagerFinance.Map(manager, managerCookie);
         Ui13ManagerLayouts.Map(manager, managerCookie);
         Ui13ManagerChartPolicyAccess.Map(manager, managerCookie);
-        manager.MapGet("/reports/access", async (HttpContext http, OrganizationSessions sessions, KafeDbContext db, CancellationToken ct) =>
+        manager.MapGet("/reports/access", async (HttpContext http, OrganizationSessions sessions, KafeDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
-            var principal = await sessions.AuthenticateForPortalAsync(http.Request.Cookies[managerCookie], OrganizationPortalRole.Manager, ct);
-            if (principal is null) return Results.Unauthorized();
-            return await new BranchAccessReader(db).ScopedBranchIds(principal.UserId, "Reports.Branch").AnyAsync(ct) ||
-                await Ui13CustomerGrowthReport.GlobalGrant(db, principal.UserId, ct)
-                ? Results.NoContent() : Results.StatusCode(StatusCodes.Status403Forbidden);
+            http.Response.Headers.CacheControl = "private, no-store";
+            var bearer = http.Request.Cookies[managerCookie];
+            var principal = await sessions.AuthenticateForPortalAsync(bearer, OrganizationPortalRole.Manager, ct);
+            if (!Fresh(principal, clock)) return Results.Unauthorized();
+            var allowed = await Scope(db, principal!.UserId, ReportPermission).AnyAsync(ct) ||
+                await Ui13CustomerGrowthReport.GlobalGrant(db, principal.UserId, ct);
+            if (!Fresh(principal, clock)) return Results.Unauthorized();
+            if (!allowed) return Results.StatusCode(403);
+            var current = await sessions.AuthenticateForPortalAsync(bearer, OrganizationPortalRole.Manager, ct);
+            var denied = await ReportFence(principal, current, actor => ReportAccess(db, actor, ct), clock);
+            return denied ?? Results.NoContent();
         });
-        manager.MapGet("/reports", async (HttpContext http, OrganizationSessions sessions, KafeDbContext db, CancellationToken ct) =>
+        manager.MapGet("/reports", async (HttpContext http, OrganizationSessions sessions, KafeDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
-            var principal = await sessions.AuthenticateForPortalAsync(http.Request.Cookies[managerCookie], OrganizationPortalRole.Manager, ct);
-            if (principal is null) return Results.Unauthorized();
+            http.Response.Headers.CacheControl = "private, no-store";
+            var bearer = http.Request.Cookies[managerCookie];
+            if (!OrganizationSessions.IsPortalBearer(bearer, OrganizationPortalRole.Manager)) return Results.Unauthorized();
+            // The aggregate and activity subqueries may touch different grant rows.
+            // Retain the report scope and relevant grants in one serializable read
+            // transaction, then recheck the same session and filtered scope.
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            var principal = await sessions.AuthenticateForPortalAsync(bearer, OrganizationPortalRole.Manager, ct);
+            if (!Fresh(principal, clock)) return Results.Unauthorized();
+            var actor = principal!.UserId;
 
             var query = http.Request.Query;
             var export = query.TryGetValue("format", out var format);
@@ -46,7 +63,9 @@ internal static class Ui13ManagerReports
             var start = ToUtc(from);
             var end = ToUtc(through.AddDays(1));
             if (start is null || end is null) return Results.BadRequest();
-            var scoped = new BranchAccessReader(db).ScopedBranchIds(principal.UserId, "Reports.Branch");
+            var scoped = Scope(db, actor, ReportPermission);
+            if (!await scoped.AnyAsync(ct)) return Results.StatusCode(403);
+            if (!Fresh(principal, clock)) return Results.Unauthorized();
             if (query.TryGetValue("branchId", out var filter))
             {
                 if (filter.Count != 1 || !Guid.TryParseExact(filter[0], "D", out var branchId) ||
@@ -54,6 +73,17 @@ internal static class Ui13ManagerReports
                     return Results.BadRequest();
                 scoped = scoped.Where(id => id == branchId);
             }
+            async Task<IResult> Finish(IResult result)
+            {
+                var current = await sessions.AuthenticateForPortalAsync(bearer, OrganizationPortalRole.Manager, ct);
+                var denied = await ReportFence(principal, current, _ => scoped.AnyAsync(ct), clock);
+                if (denied is not null) return denied;
+                if (!Fresh(principal, clock)) return Results.Unauthorized();
+                await tx.CommitAsync(ct);
+                if (!Fresh(principal, clock)) return Results.Unauthorized();
+                return result;
+            }
+
             var priorFrom = from.AddDays(-(through.DayNumber - from.DayNumber + 1));
             var priorStart = priorFrom.Year >= 1900 ? ToUtc(priorFrom) : null;
             var bookings = db.Bookings.Where(r => r.StartsUtc >= start.Value && r.StartsUtc < end.Value);
@@ -88,17 +118,17 @@ internal static class Ui13ManagerReports
                 {
                     http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
                     http.Response.Headers["Referrer-Policy"] = "no-referrer";
-                    return Results.Content(GrowthReportExport.BookingPrintHtml(from, through, previousStart, previousEnd,
-                        limited, lines), "text/html; charset=utf-8");
+                    return await Finish(Results.Content(GrowthReportExport.BookingPrintHtml(from, through, previousStart, previousEnd,
+                        limited, lines), "text/html; charset=utf-8"));
                 }
-                return Results.File(GrowthReportExport.BookingXlsx(from, through, previousStart, previousEnd, limited, lines),
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "branch-booking-report.xlsx");
+                return await Finish(Results.File(GrowthReportExport.BookingXlsx(from, through, previousStart, previousEnd, limited, lines),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "branch-booking-report.xlsx"));
             }
             // This operational feed is not a generic audit log. Authorize the same branch and
             // date range as the main report; exclude records not targeting the branch itself.
-            const string exact = "Latin1_General_100_BIN2";
+            const string exact = Exact;
             // Location approval is a separate permission; reporting alone must not disclose it.
-            var mapApprovalBranches = new BranchAccessReader(db).ScopedBranchIds(principal.UserId, "Branch.MapApprove");
+            var mapApprovalBranches = Scope(db, actor, "Branch.MapApprove");
             var decisions = from audit in db.Set<AuditRecord>().AsNoTracking()
                 join branch in db.Branches.AsNoTracking() on audit.BranchId equals (Guid?)branch.Id
                 where scoped.Contains(branch.Id) && audit.TargetId == branch.Id &&
@@ -127,19 +157,21 @@ internal static class Ui13ManagerReports
                     events.Key.Action, sortId = events.Key.Id };
             registrations = registrations.Where(row => row.RecordedUtc >= start.Value);
             // Offer decisions require both reporting and offer-review scope on the same branch.
-            var offerReview = new BranchAccessReader(db).ScopedBranchIds(principal.UserId, "Offers.Review");
+            var offerReview = Scope(db, actor, "Offers.Review");
             var offerDecisions = from audit in db.Set<AuditRecord>().AsNoTracking()
                 join branch in db.Branches.AsNoTracking() on audit.BranchId equals (Guid?)branch.Id
                 join offer in db.Set<BranchOffer>().AsNoTracking() on audit.TargetId equals offer.Id
                 where scoped.Contains(branch.Id) && offerReview.Contains(branch.Id) && offer.BranchId == branch.Id &&
                       audit.RecordedUtc >= start.Value && audit.RecordedUtc < end.Value &&
                       EF.Functions.Collate(audit.TargetKind, exact) == "BranchOffer" && EF.Functions.DataLength(audit.TargetKind) == 22 &&
-                      ((EF.Functions.Collate(audit.Action, exact) == "OfferRejected" && EF.Functions.DataLength(audit.Action) == 26) ||
+                      ((EF.Functions.Collate(audit.Action, exact) == "OfferApproved" && EF.Functions.DataLength(audit.Action) == 26 &&
+                        audit.ActorId.HasValue && audit.CorrelationId != Guid.Empty) ||
+                       (EF.Functions.Collate(audit.Action, exact) == "OfferRejected" && EF.Functions.DataLength(audit.Action) == 26) ||
                        (EF.Functions.Collate(audit.Action, exact) == "OfferStopped" && EF.Functions.DataLength(audit.Action) == 24))
                 select new { branchName = branch.Name, audit.RecordedUtc, audit.Action, sortId = audit.Id };
             // A financial decision is shown only when the branch report and review grants intersect,
             // and only if the stored audit matches the resolved case and its exact purchase.
-            var noShowReview = new BranchAccessReader(db).ScopedBranchIds(principal.UserId, NoShowRefundWriter.Permission);
+            var noShowReview = Scope(db, actor, NoShowRefundWriter.Permission);
             var noShowDecisions = from audit in db.Set<AuditRecord>().AsNoTracking()
                 join review in db.Set<PurchaseCase>().AsNoTracking() on audit.TargetId equals review.Id
                 join purchase in db.Set<Purchase>().AsNoTracking() on review.PurchaseId equals purchase.Id
@@ -156,7 +188,7 @@ internal static class Ui13ManagerReports
                 group audit by new { branch.Id, branch.Name, audit.TargetId, audit.Action, audit.RecordedUtc } into events
                 select new { branchName = events.Key.Name, events.Key.RecordedUtc, events.Key.Action, sortId = events.Key.TargetId };
             // A correction is shown only when the immutable replacement and previous revision substantiate it.
-            var invoicesAllowed = new BranchAccessReader(db).ScopedBranchIds(principal.UserId, InvoiceIssueWriter.ResolvePermission);
+            var invoicesAllowed = Scope(db, actor, InvoiceIssueWriter.ResolvePermission);
             var invoiceRows = db.Set<PurchaseInvoice>().AsNoTracking();
             var invoiceCorrections = from audit in db.Set<AuditRecord>().AsNoTracking()
                 join invoice in invoiceRows on audit.TargetId equals invoice.Id
@@ -174,7 +206,7 @@ internal static class Ui13ManagerReports
                 select new { branchName = events.Key.Name, events.Key.RecordedUtc, events.Key.Action, sortId = events.Key.TargetId };
             // Report submitted delegation commands, not current assignments. A revoke or an
             // eligibility change need not erase history. No account or capability is projected.
-            var delegationScope = new BranchAccessReader(db).ScopedBranchIds(principal.UserId, "Roles.AssignMarketer");
+            var delegationScope = Scope(db, actor, "Roles.AssignMarketer");
             const string delegationKind = Ui13ManagerMarketerDelegation.Kind;
             const string delegationGrant = Ui13ManagerMarketerDelegation.GrantAction;
             const string delegationRevoke = Ui13ManagerMarketerDelegation.RevokeAction;
@@ -207,6 +239,7 @@ internal static class Ui13ManagerReports
                         "RequestCorrections" => "branchCorrectionsRequested",
                         "SuspendBranch" => "branchSuspended",
                         "ResumeBranch" => "branchResumed",
+                        "OfferApproved" => "offerApproved",
                         "OfferRejected" => "offerRejected",
                         "OfferStopped" => "offerStopped",
                         "NoShowRefundApproved" => "noShowRefundApproved",
@@ -222,20 +255,28 @@ internal static class Ui13ManagerReports
                                join business in db.Businesses.AsNoTracking() on branch.BusinessId equals business.Id
                                where business.Type == VenueType.Cafe && scoped.Contains(branch.Id)
                                select new { branch.Id, branch.CityId, business.RecruitedById };
-            var introductions = from branch in cafeBranches
-                                where branch.RecruitedById.HasValue && db.Set<AuditRecord>().Any(audit =>
-                                    audit.BranchId == branch.Id && audit.TargetId == branch.Id &&
-                                    audit.ActorId == branch.RecruitedById && audit.RecordedUtc >= start.Value && audit.RecordedUtc < end.Value &&
-                                    EF.Functions.Collate(audit.TargetKind, exact) == "Branch" && EF.Functions.DataLength(audit.TargetKind) == 12 &&
-                                    EF.Functions.Collate(audit.Action, exact) == "BranchRegistered" && EF.Functions.DataLength(audit.Action) == 32)
-                                select new { Marketer = branch.RecruitedById!.Value, Branch = branch.Id, Introduced = true };
+            // Match the activity feed: anchor each introduction to its earliest exact
+            // registration before the interval end, not a later replay-looking audit.
+            var firstIntroductions = from branch in cafeBranches
+                                     join audit in db.Set<AuditRecord>().AsNoTracking() on (Guid?)branch.Id equals audit.BranchId
+                                     where branch.RecruitedById.HasValue && audit.TargetId == branch.Id &&
+                                           audit.ActorId == branch.RecruitedById && audit.RecordedUtc < end.Value &&
+                                           EF.Functions.Collate(audit.TargetKind, exact) == "Branch" && EF.Functions.DataLength(audit.TargetKind) == 12 &&
+                                           EF.Functions.Collate(audit.Action, exact) == "BranchRegistered" && EF.Functions.DataLength(audit.Action) == 32
+                                     group audit by new { branch.Id, branch.RecruitedById } into events
+                                     select new { Marketer = events.Key.RecruitedById!.Value, Branch = events.Key.Id,
+                                         First = events.Min(row => row.RecordedUtc) };
+            var introductions = firstIntroductions.Where(row => row.First >= start.Value)
+                .Select(row => new { row.Marketer, row.Branch, Introduced = true });
             var grants = from assignment in db.Set<ScopedRoleAssignment>().AsNoTracking()
                          join role in db.Set<RolePermission>().AsNoTracking() on assignment.RoleId equals role.RoleId
                          select new { assignment.UserId, assignment.CityId, assignment.BranchId, role.PermissionKey };
             var assignments = (from branch in cafeBranches
                                join grant in grants on (Guid?)branch.Id equals grant.BranchId
-                               where (grant.PermissionKey == "Offers.Draft" || grant.PermissionKey == "Commission.Configure") &&
-                                     grants.Any(scope => scope.UserId == grant.UserId && scope.PermissionKey == "Branch.RegisterMarketer" &&
+                               where ((EF.Functions.Collate(grant.PermissionKey, Exact) == "Offers.Draft" && EF.Functions.DataLength(grant.PermissionKey) == 24) ||
+                                      (EF.Functions.Collate(grant.PermissionKey, Exact) == "Commission.Configure" && EF.Functions.DataLength(grant.PermissionKey) == 40)) &&
+                                     grants.Any(scope => scope.UserId == grant.UserId &&
+                                          EF.Functions.Collate(scope.PermissionKey, Exact) == "Branch.RegisterMarketer" && EF.Functions.DataLength(scope.PermissionKey) == "Branch.RegisterMarketer".Length * 2 &&
                                           ((scope.CityId == null && scope.BranchId == null) || scope.CityId == branch.CityId || scope.BranchId == branch.Id))
                                select new { Marketer = grant.UserId, Branch = branch.Id, Introduced = false }).Distinct();
             var marketerRows = await introductions.Concat(assignments).GroupBy(row => row.Marketer)
@@ -247,12 +288,41 @@ internal static class Ui13ManagerReports
             var marketerComparison = new { introducedDateBasis = "branchRegistration", assignmentBasis = "currentBranchGrant",
                 truncated = marketerRows.Count > MarketerSize, items = marketerRows.Take(MarketerSize)
                     .Select((row, i) => new { ordinal = i + 1, row.Introduced, row.Assigned }) };
-            return Results.Ok(new { from, through, timeZone = BushehrTime.Id,
+            return await Finish(Results.Ok(new { from, through, timeZone = BushehrTime.Id,
                 previousFrom = priorStart.HasValue ? (DateOnly?)priorFrom : null,
                 previousThrough = priorStart.HasValue ? (DateOnly?)from.AddDays(-1) : null,
-                branches = rows.Take(PageSize), truncated = rows.Count > PageSize, recentActivity, marketerComparison, profitStatus = "notCalculated" });
+                branches = rows.Take(PageSize), truncated = rows.Count > PageSize, recentActivity, marketerComparison, profitStatus = "notCalculated" }));
         });
     }
+
+    private static bool Fresh(OrganizationSessionPrincipal? principal, TimeProvider clock) =>
+        principal is not null && principal.UserId != Guid.Empty && principal.ExpiresUtc > clock.GetUtcNow();
+
+    internal static async Task<IResult?> ReportFence(OrganizationSessionPrincipal? original,
+        OrganizationSessionPrincipal? current, Func<Guid, Task<bool>> hasScope, TimeProvider clock)
+    {
+        if (!Fresh(original, clock) || current is null || original!.UserId != current.UserId ||
+            original.ExpiresUtc != current.ExpiresUtc || !Fresh(current, clock)) return Results.Unauthorized();
+        var allowed = await hasScope(current.UserId);
+        if (!Fresh(current, clock)) return Results.Unauthorized();
+        return allowed ? null : Results.StatusCode(403);
+    }
+
+    private static async Task<bool> ReportAccess(KafeDbContext db, Guid actor, CancellationToken ct) =>
+        await Scope(db, actor, ReportPermission).AnyAsync(ct) ||
+        await Ui13CustomerGrowthReport.GlobalGrant(db, actor, ct);
+
+    // Keep exact permission matching local to this report. Other modules using
+    // BranchAccessReader retain their existing contract.
+    internal static IQueryable<Guid> Scope(KafeDbContext db, Guid actor, string permission) =>
+        (from branch in db.Branches.AsNoTracking()
+         from assignment in db.Set<ScopedRoleAssignment>().AsNoTracking()
+         join grant in db.Set<RolePermission>().AsNoTracking() on assignment.RoleId equals grant.RoleId
+         where assignment.UserId == actor && EF.Functions.Collate(grant.PermissionKey, Exact) == permission &&
+             EF.Functions.DataLength(grant.PermissionKey) == permission.Length * 2 &&
+             ((assignment.BranchId == null && assignment.CityId == null) ||
+               assignment.BranchId == branch.Id || assignment.CityId == branch.CityId)
+         select branch.Id).Distinct();
 
     internal static DateTimeOffset? ToUtc(DateOnly day)
     {

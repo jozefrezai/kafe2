@@ -382,7 +382,8 @@ try{
         Need(r.IsSuccessStatusCode && r.Headers.CacheControl is {NoStore:true,Private:true},"ordinary commission detail is private");
         var data=await r.Content.ReadFromJsonAsync<JsonElement>();
         Need(data.EnumerateObject().Select(x=>x.Name).Order(StringComparer.Ordinal).SequenceEqual(
-            new[]{"asOfUtc","bands","branchName","status"}),"no commission IDs, actual amounts or beneficiary");
+            new[]{"asOfUtc","bands","branchId","branchName","status"}) && data.GetProperty("branchId").GetGuid()==branch,
+            "exact requested scoped branch echo, no commission IDs, actual amounts or beneficiary");
         return data;
     }
     var tierPath=area+"/commission-tiers";

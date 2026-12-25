@@ -1,0 +1,32 @@
+'use strict';
+const assert=require('node:assert/strict');
+const test=require('node:test');
+const vm=require('node:vm');
+const path=require('node:path');
+const fs=require('node:fs');
+const code=fs.readFileSync(path.resolve(__dirname,'../../src/Kafe2.Web/wwwroot/ui13-enter.js'),'utf8');
+function fixture({ready='true',protocol='https:',reply,status=200,media='application/json',storageThrows=false}={}){
+ const writes=[],requests=[],destinations=[],listeners=new Map();
+ function node(){return {value:'',checked:false,hidden:true,disabled:false,open:false,textContent:'',focused:false,attrs:{},events:new Map(),setAttribute(k,v){this.attrs[k]=v},addEventListener(k,v){this.events.set(k,v)},focus(){this.focused=true}};}
+ const names=['status','role-entrances','code','login','password','remember','password-reveal'];const nodes=Object.fromEntries(names.map(x=>[x,node()]));
+ const button=node(),form=node();form.querySelector=(s)=>{assert.equal(s,'button[type=submit]');return button;};
+ const document={querySelector:s=>{assert.equal(s,'form');return form;},getElementById:s=>nodes[s],documentElement:{dataset:{}},body:{dataset:{ready}},hidden:false,addEventListener(){}};
+ const response={status,headers:{get:s=>{assert.equal(s,'content-type');return media;}},text:async()=>reply??'{"role":"manager"}'};
+ const location={protocol,replace:x=>destinations.push(x)};
+ const f={document,location,localStorage:{getItem:k=>{assert.equal(k,'kafe2-color-mode');if(storageThrows)throw Error('disabled');return 'dark';},setItem:(k,v)=>writes.push([k,v])},window:{addEventListener:(k,v)=>listeners.set(k,v)},fetch:async(url,opts)=>{requests.push({url,opts});return response;}};
+ const context=vm.createContext(f);new vm.Script(code,{filename:'ui13-enter.js'}).runInContext(context);
+ function fill(c='۱۲٣٤۵۶'){nodes.login.value=' test-user ';nodes.password.value='synthetic-only-password';nodes.code.value=c;nodes.remember.checked=true;}
+ async function submit(){let prevented=false;const handler=form.events.get('submit');if(!handler)return;await handler({preventDefault(){prevented=true;}});assert.equal(prevented,true);}
+ return {nodes,button,form,document,context,requests,destinations,writes,listeners,fill,submit};
+}
+for(const [role,route] of [['manager','/admin/login'],['marketer','/marketer/login'],['owner','/owner/login']])test('unified entry directs only verified role '+role,async()=>{const f=fixture({reply:JSON.stringify({role}),media:'application/json; charset=utf-8'});f.fill();await f.submit();assert.deepEqual(f.destinations,[route]);assert.equal(f.requests.length,1);const {url,opts}=f.requests[0];assert.equal(url,'/ui13/organization/signin');assert.equal(opts.method,'POST');assert.equal(opts.credentials,'same-origin');assert.equal(opts.redirect,'error');assert.equal(opts.cache,'no-store');assert.deepEqual(JSON.parse(opts.body),{login:'test-user',password:'synthetic-only-password',code:'123456',rememberBrowser:true});assert.equal(f.nodes.password.value,'');assert.equal(f.nodes.code.value,'');assert.equal(f.writes.length,0);});
+for(const [label,reply,media] of [
+ ['duplicate role key','{"role":"manager","role":"owner"}'],['escaped key','{"r\\u006fle":"manager"}'],['escaped role','{"role":"m\\u0061nager"}'],['additional field','{"role":"manager","extra":true}'],['prototype name','{"role":"__proto__"}'],['invalid role','{"role":"administrator"}'],['array','[{"role":"manager"}]'],['oversized whitespace',' '.repeat(130)+'{"role":"manager"}'],['wrong media','{"role":"manager"}','text/plain']
+])test('unified entry refuses '+label,async()=>{const f=fixture({reply,media:media??'application/json'});f.fill();await f.submit();assert.deepEqual(f.destinations,[]);assert.equal(f.nodes['role-entrances'].open,true);assert.equal(f.button.disabled,false);assert.equal(f.form.attrs['aria-busy'],'false');assert.equal(f.nodes.password.value,'');assert.equal(f.nodes.code.value,'');assert.equal(f.writes.length,0);});
+for(const [label,options] of [['disabled staging',{ready:'false'}],['insecure protocol',{protocol:'http:'}]])test('unified entry cannot submit in '+label,async()=>{const f=fixture(options);f.fill();await f.submit();assert.equal(f.form.hidden,true);assert.equal(f.requests.length,0);assert.equal(f.destinations.length,0);});
+test('malformed authenticator code prevents fetch',async()=>{const f=fixture();f.fill('۱۲۳۴۵');await f.submit();assert.equal(f.requests.length,0);assert.equal(f.nodes.code.focused,true);assert.equal(f.button.disabled,false);});
+test('401 and 403 give identical fallback without exposing role',async()=>{const msgs=[];for(const status of [401,403]){const f=fixture({status});f.fill();await f.submit();assert.equal(f.destinations.length,0);assert.equal(f.nodes['role-entrances'].open,true);assert.equal(f.nodes.password.focused,true);assert.equal(f.button.disabled,false);msgs.push(f.nodes.status.textContent);}assert.equal(msgs[0],msgs[1]);});
+test('429 never navigates and reenables submit',async()=>{const f=fixture({status:429});f.fill();await f.submit();assert.equal(f.destinations.length,0);assert.equal(f.nodes.status.focused,true);assert.equal(f.button.disabled,false);assert.equal(f.form.attrs['aria-busy'],'false');});
+test('pending request consumes only one submission and clears factors before answer',async()=>{const f=fixture();let done;f.context.fetch=(url,opts)=>{f.requests.push({url,opts});return new Promise(resolve=>{done=resolve;});};f.fill();const first=f.submit();assert.equal(f.button.disabled,true);assert.equal(f.nodes.password.value,'');assert.equal(f.nodes.code.value,'');await f.submit();assert.equal(f.requests.length,1);done({status:503,headers:{get:()=>null}});await first;assert.equal(f.button.disabled,false);assert.deepEqual(f.destinations,[]);assert.equal(f.nodes['role-entrances'].open,true);});
+test('fetch error returns generic fallback with factors cleared',async()=>{const f=fixture();f.context.fetch=async()=>{throw Error('network');};f.fill();await f.submit();assert.equal(f.button.disabled,false);assert.equal(f.nodes.password.value,'');assert.equal(f.nodes.code.value,'');assert.equal(f.nodes['role-entrances'].open,true);assert.equal(f.destinations.length,0);});
+test('storage denied leaves auto color and still permits secure flow',async()=>{const f=fixture({storageThrows:true});assert.equal(f.document.documentElement.dataset.theme,'auto');f.fill();await f.submit();assert.deepEqual(f.destinations,['/admin/login']);assert.equal(f.writes.length,0);});

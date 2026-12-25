@@ -10,14 +10,14 @@ internal static class Ui13OwnerOperations
     {
         Ui13OwnerRestaurantPlan.Map(area, cookie);
         const string offers = "/branches/{branchId:guid}/offers";
-        var minimum = new CheckoutPolicy().MinimumDiscountBasisPoints;
         area.MapGet(offers, async (Guid branchId, OrganizationSessions sessions, KafeDbContext db,
             HttpContext http, CancellationToken ct) =>
         {
             var actor = await sessions.AuthenticateForPortalAsync(http.Request.Cookies[cookie], OrganizationPortalRole.Owner, ct);
             if (actor is null) return Results.Unauthorized();
             if (await OwnerZone(db, actor.UserId, branchId, ct) is null) return Results.NotFound();
-            return Results.Ok(new { minimumPercent = minimum / 100m });
+            var floor = await new GlobalOfferFloorStore(db, TimeProvider.System).ReadAsync(ct);
+            return Results.Ok(new { minimumPercent = floor.MinimumBasisPoints / 100m });
         });
         area.MapPost(offers, async (Guid branchId, OwnerOffer input, OrganizationSessions sessions,
             KafeDbContext db, HttpContext http, CancellationToken ct) =>
@@ -27,6 +27,8 @@ internal static class Ui13OwnerOperations
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
             var zone = await OwnerZone(db, actor.UserId, branchId, ct);
             if (zone is null) return Results.NotFound();
+            var floor = await new GlobalOfferFloorStore(db, TimeProvider.System).ReadForMutationAsync(ct);
+            var minimum = floor.MinimumBasisPoints;
             var now = DateTimeOffset.UtcNow;
             var local = TimeZoneInfo.ConvertTime(now, zone).DateTime;
             if (input.Percent < minimum / 100m || input.Percent > 100 || decimal.Round(input.Percent, 2) != input.Percent ||
@@ -60,18 +62,15 @@ internal static class Ui13OwnerOperations
         area.MapPost(publication + "/{itemId:guid}", async (Guid branchId, Guid itemId, Publication input,
             OrganizationSessions sessions, KafeDbContext db, HttpContext http, CancellationToken ct) =>
         {
-            var actor = await sessions.AuthenticateForPortalAsync(http.Request.Cookies[cookie], OrganizationPortalRole.Owner, ct);
-            if (actor is null) return Results.Unauthorized();
-            if (await OwnerZone(db, actor.UserId, branchId, ct) is null) return Results.NotFound();
-            if (input.Publish && await new PublicBranchReader(db).FindAsync(branchId, ct) is null)
-                return Results.Conflict(new { reason = "branch" });
             var result = await new MenuPublicationWriter(db, TimeProvider.System)
-                .SetPublishedAsync(actor.UserId, branchId, itemId, input.Publish, ct);
+                .SetPublishedForOwnerAsync(sessions, http.Request.Cookies[cookie], branchId, itemId, input.Publish, ct);
             return result switch
             {
                 MenuPublishOutcome.Changed or MenuPublishOutcome.Replayed =>
                     Results.Ok(new { active = input.Publish, changed = result == MenuPublishOutcome.Changed }),
                 MenuPublishOutcome.PrerequisiteMissing => Results.Conflict(new { reason = "item" }),
+                MenuPublishOutcome.BranchNotPublic => Results.Conflict(new { reason = "branch" }),
+                MenuPublishOutcome.Unauthorized => Results.Unauthorized(),
                 MenuPublishOutcome.Forbidden or MenuPublishOutcome.Missing => Results.NotFound(),
                 _ => Results.BadRequest()
             };

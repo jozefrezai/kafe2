@@ -5,6 +5,34 @@ const statuses=new Map([
     ["resolved","رسیدگی‌شده"],["rejected","اعتراض رد شده"],["unknown","وضعیت نامشخص"]
 ]);
 const time=new Intl.DateTimeFormat("fa-IR-u-ca-persian",{timeZone:"Asia/Tehran",dateStyle:"short",timeStyle:"short"});
+const exact=(value,keys)=>value!==null&&typeof value==="object"&&!Array.isArray(value)&&
+    Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
+function dateTicks(value){
+    if(typeof value!=="string")return null;
+    const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,7}))?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+    if(!m||m[0]!==value)return null;
+    const [y,mo,d,h,mi,s]=m.slice(1,7).map(Number),leap=y%4===0&&(y%100!==0||y%400===0);
+    const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31],zone=m[8];
+    if(y<1||mo<1||mo>12||d<1||d>days[mo-1]||h>23||mi>59||s>59)return null;
+    if(zone!=="Z"){const zh=Number(zone.slice(1,3)),zm=Number(zone.slice(4,6));if(zh>14||zm>59||zh===14&&zm!==0)return null;}
+    const second=Date.parse(value.slice(0,19)+zone);
+    return Number.isFinite(second)?BigInt(second)*10000n+BigInt((m[7]??"").padEnd(7,"0")):null;
+}
+function validQueue(data,selected){
+    if(!exact(data,["cases","truncated"])||typeof data.truncated!=="boolean"||!Array.isArray(data.cases)||
+        data.cases.length>100||data.truncated&&data.cases.length!==100)return false;
+    return data.cases.every(row=>{
+        if(!exact(row,["branchName","status","openedUtc","resolvedUtc"])||typeof row.branchName!=="string"||
+            !row.branchName.trim()||row.branchName.length>160||!statuses.has(row.status)||(selected&&row.status!==selected))return false;
+        const opened=dateTicks(row.openedUtc);
+        if(opened===null||opened===-621355968000000000n)return false;
+        if(row.status==="pending"||row.status==="needsReview")return row.resolvedUtc===null;
+        if(row.status==="unknown"&&row.resolvedUtc===null)return true;
+        const resolved=dateTicks(row.resolvedUtc);
+        return resolved!==null&&resolved>=opened;
+    });
+}
+
 function el(tag,props={},text=""){
     const node=document.createElement(tag);
     for(const [name,value] of Object.entries(props))node.setAttribute(name,value);
@@ -36,7 +64,8 @@ export function mount(account,onUnauthorized){
     nav.append(open);
     panel.append(title,el("p",{},"این فهرست فقط برای مشاهدهٔ وضعیت اعتراض‌هاست و فاکتور یا پرداخت را تغییر نمی‌دهد."),
         filterLabel,filter,searchForm,refresh,status,queue);
-    let epoch=0,inflight;
+    let epoch=0,inflight,pageHidden=false;
+    const eligible=()=>!pageHidden&&!document.hidden&&!account.hidden&&document.body.dataset.role==="manager";
     function clear(){
         epoch++;inflight?.abort();
         panel.hidden=true;open.setAttribute("aria-expanded","false");
@@ -45,11 +74,13 @@ export function mount(account,onUnauthorized){
     function hide(restoreIfBody=false){
         const focused=nav.contains(document.activeElement)||panel.contains(document.activeElement)||(restoreIfBody&&document.activeElement===document.body);
         clear();nav.remove();panel.remove();
-        if(focused&&!account.hidden)account.querySelector("#portal-logout")?.focus();
+        if(focused&&eligible())account.querySelector("#portal-logout")?.focus();
     }
-    function current(f){return epoch===f&&!account.hidden;}
+    function current(f){return epoch===f&&eligible();}
     async function read(visibilityOnly=false){
-        if(account.hidden){hide();return;}
+        if(!eligible()){hide();return;}
+        if(visibilityOnly)hide();
+        else if(!nav.isConnected||!panel.isConnected)return;
         inflight?.abort();
         const signal=(inflight=new AbortController()).signal;
         const active=++epoch,selected=filter.value,branch=search.value.trim();
@@ -73,13 +104,12 @@ export function mount(account,onUnauthorized){
             if(!current(active))return;
             if(r.status===401){hide(true);onUnauthorized();return;}
             if(r.status===403){hide(true);return;}
-            if(visibilityOnly){if(r.status===204&&!nav.isConnected)account.append(nav,panel);return;}
+            if(visibilityOnly){if(r.status===204&&!r.redirected&&!nav.isConnected)account.append(nav,panel);else if(r.status!==204||r.redirected)hide(true);return;}
             if(r.status===400&&hasDate){status.textContent="بازهٔ تاریخ ثبت معتبر نیست؛ حداکثر یک سال انتخاب کنید.";return;}
-            if(!r.ok)throw Error();
+            if(r.status!==200||r.redirected)throw Error();
             const data=await r.json();
             if(!current(active))return;
-            if(!Array.isArray(data.cases)||data.cases.some(x=>typeof x.branchName!=="string"||!statuses.has(x.status)||(selected&&x.status!==selected))
-                ||typeof data.truncated!=="boolean")throw Error();
+            if(!validQueue(data,selected))throw Error();
             queue.replaceChildren(...data.cases.map(row=>{
                 const li=el("li");
                 const timestamps="ثبت: "+time.format(new Date(row.openedUtc))+(row.resolvedUtc?" · رسیدگی: "+time.format(new Date(row.resolvedUtc)):"");
@@ -89,12 +119,18 @@ export function mount(account,onUnauthorized){
             status.textContent=data.truncated?"۱۰۰ اعتراض اول نمایش داده شده‌اند. پرونده‌های باز در ابتدای فهرست هستند.":
                 data.cases.length?"":branch||hasDate?"اعتراضی با این فیلتر در محدودهٔ این حساب پیدا نشد.":selected?"اعتراضی با این وضعیت در محدودهٔ این حساب ثبت نشده است.":"اعتراضی در محدودهٔ این حساب ثبت نشده است.";
         }catch{
-            if(current(active)&&!visibilityOnly){queue.replaceChildren();status.textContent="اعتراض‌ها دریافت نشد؛ دوباره تلاش کنید.";}
+            if(current(active)){if(visibilityOnly)hide(true);else{queue.replaceChildren();status.textContent="اعتراض‌ها دریافت نشد؛ دوباره تلاش کنید.";}}
         }finally{if(current(active))refresh.disabled=false;}
     }
-    new MutationObserver(()=>void read(true)).observe(account,{attributes:true,attributeFilter:["hidden"]});
+    const reevaluate=()=>void read(true);
+    new MutationObserver(reevaluate).observe(account,{attributes:true,attributeFilter:["hidden"]});
+    new MutationObserver(reevaluate).observe(document.body,{attributes:true,attributeFilter:["data-role"]});
+    document.addEventListener("visibilitychange",reevaluate);
+    window.addEventListener("pagehide",()=>{pageHidden=true;hide();});
+    window.addEventListener("pageshow",()=>{pageHidden=false;reevaluate();});
     void read(true);
     open.addEventListener("click",()=>{
+        if(!eligible()||!nav.isConnected){hide();return;}
         if(!panel.hidden){clear();open.focus();return;}
         panel.hidden=false;open.setAttribute("aria-expanded","true");title.focus();void read();
     });

@@ -12,11 +12,90 @@
     });
     const form=by("portal-form"),account=by("portal-account"),status=by("portal-status"),
         recovery=by("portal-recovery"),list=by("portal-sessions"),password=by("portal-password"),reveal=by("portal-reveal"),
-        revoke=by("portal-revoke"),signout=by("portal-logout"),submit=by("portal-submit");
+        revoke=by("portal-revoke"),signout=by("portal-logout"),submit=by("portal-submit"),retrySession=by("portal-session-retry");
+    const initialOrganizationOnly=document.body.dataset.initialOrganizationOnly==="true";
     const api="/ui13/organization/"+document.body.dataset.role;
     const time=new Intl.DateTimeFormat("fa-IR",{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Tehran"});
     let pending=false;
+    // NORMAL_ORGANIZATION_NAV_BEGIN: only reuse the existing successful session/probe receipts.
+    const orgNavRole=document.body.dataset.role;
+    const orgNavEnabled=!initialOrganizationOnly&&["manager","owner","marketer"].includes(orgNavRole);
+    let orgNavRevision=0,orgNavNode=null,orgNavController=null,orgNavModule=null,orgNavResume=false;
+    let orgNavReadActive=0,normalSessionEpoch=0,orgNavOwnProbeDenial=null;
+    function invalidateNormalSessionRead(){
+        if(initialOrganizationOnly)return normalSessionEpoch;
+        normalSessionEpoch++;branchGeneration++;reportAccessGeneration++;
+        return normalSessionEpoch;
+    }
+    function clearOrganizationNavigation(){
+        if(!orgNavEnabled)return 0;
+        orgNavRevision++;orgNavController?.clear();orgNavController=null;
+        if(orgNavNode){orgNavNode.replaceChildren();orgNavNode.hidden=true;}
+        return orgNavRevision;
+    }
+    function orgNavCurrent(ticket){
+        return orgNavEnabled&&ticket===orgNavRevision&&!document.hidden&&!account.hidden&&document.body.dataset.role===orgNavRole;
+    }
+    function orgNavProbeVisible(){
+        return orgNavRole==="owner"?!branches.hidden:orgNavRole==="manager"?!reportNav.hidden&&!reportOpen.disabled:false;
+    }
+    function onOrganizationReportDenied(event){
+        if(orgNavEnabled&&orgNavRole==="manager"&&event?.detail==="all"&&event!==orgNavOwnProbeDenial)clearOrganizationNavigation();
+    }
+    async function renderOrganizationNavigation(ticket,sessionPayload,allowed){
+        if(!orgNavCurrent(ticket))return;
+        const flags=sessionPayload?.sessions;
+        if(!Array.isArray(flags)||flags.length<1||flags.length>50||
+            !flags.every(s=>s&&typeof s.isCurrent==="boolean")||flags.filter(s=>s.isCurrent).length!==1)return;
+        // Project minimal flags; no credentials, account identifiers or branch names retained.
+        const currentFlags=flags.map(s=>({isCurrent:s.isCurrent}));
+        let candidate=null;
+        try{
+            if(!orgNavModule)orgNavModule=import("/ui13-step09-mobile-nav.mjs").catch(()=>{orgNavModule=null;return null;});
+            const module=await orgNavModule;if(!module||!orgNavCurrent(ticket))return;
+            const session=api+"/sessions",probe=orgNavRole==="owner"?api+"/branches":orgNavRole==="manager"?api+"/reports/access":null;
+            const used=new Set();
+            candidate=module.createMobileNavigation(orgNavRole,async(path,options)=>{
+                if(!orgNavCurrent(ticket)||used.has(path)||options.method!=="GET"||
+                    options.cache!=="no-store"||options.credentials!=="same-origin"||options.redirect!=="error")throw Error();
+                used.add(path);
+                if(path===session)return {status:200,json:async()=>({sessions:currentFlags})};
+                if(path===probe&&allowed===true&&orgNavProbeVisible())return orgNavRole==="owner"?{status:200,json:async()=>[]}:{status:204};
+                return {status:403};
+            });
+            const snapshot=await candidate.refresh();
+            if(!orgNavCurrent(ticket)||!snapshot.entries.length){candidate.clear();return;}
+            const links=snapshot.entries.filter(entry=>entry.id==="account"||orgNavProbeVisible()).map(entry=>{
+                const link=document.createElement("a");link.textContent=entry.label;link.href=entry.href;
+                if(entry.id==="account")link.setAttribute("aria-current","page");
+                link.addEventListener("click",event=>{
+                    event.preventDefault();
+                    if(!orgNavCurrent(ticket)||orgNavController!==candidate)return;
+                    if(entry.id==="account"){candidate.remember(entry.id);by("portal-account-title").focus();return;}
+                    if(entry.id==="branches"&&!branches.hidden){
+                        const target=by("portal-branches-title");if(!target)return;
+                        candidate.remember(entry.id);target.setAttribute("tabindex","-1");target.focus();return;
+                    }
+                    if(entry.id==="reports"&&!reportNav.hidden&&!reportOpen.disabled){
+                        candidate.remember(entry.id);
+                        if(reportPanel.hidden)reportOpen.click();else by("manager-report-title").focus();
+                    }
+                });
+                return link;
+            });
+            if(!orgNavNode){
+                orgNavNode=document.createElement("nav");orgNavNode.id="organization-mobile-nav";
+                orgNavNode.className="role-local-nav";orgNavNode.setAttribute("aria-label","ناوبری حساب");
+                account.insertBefore(orgNavNode,by("portal-account-title").nextSibling);
+            }
+            orgNavController?.clear();orgNavController=candidate;orgNavNode.replaceChildren(...links);orgNavNode.hidden=false;
+        }catch{candidate?.clear();if(orgNavCurrent(ticket))clearOrganizationNavigation();}
+    }
+    // NORMAL_ORGANIZATION_NAV_END
+    // Initial-stage auth-only UI: private rows must not survive navigation/tab suspension.
+    let initialReadRevision=0,initialSuspended=false,initialNeedsRefresh=false,initialActionEvidence=null;
     const post=(path,input={})=>fetch(api+path,{method:"POST",cache:"no-store",
+        ...(initialOrganizationOnly?{credentials:"same-origin",redirect:"error"}:{}),
         headers:{"Content-Type":"application/json"},body:JSON.stringify(input)});
     function showSecret(visible){
         password.type=visible?"text":"password";
@@ -27,12 +106,90 @@
     reveal.addEventListener("click",()=>showSecret(password.type==="password"));
     const branches=by("portal-branches"),branchLinks=by("portal-branch-links"),branchInfo=by("portal-branch-info");
     let branchGeneration=0;
+    // Initial-stage owner branch metadata is read-only and has a deliberately tiny server DTO.
+    const initialBranchGuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    const initialBranchName=name=>typeof name==="string"&&name.length>0&&name.length<=160&&name.trim().length>0&&
+        !/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/u.test(name);
+    const initialBranchExact=(value,keys)=>value!==null&&typeof value==="object"&&!Array.isArray(value)&&
+        Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
+    async function initialBranchJson(response,keys,count,maxLength){
+        if(response.status!==200||response.redirected||
+            response.headers.get("content-type")?.split(";",1)[0].trim().toLowerCase()!=="application/json")throw Error();
+        const raw=await response.text();
+        if(raw.length===0||raw.length>maxLength)throw Error();
+        const parsed=JSON.parse(raw);
+        // JSON.parse alone tolerates duplicate and escaped key aliases. Match complete JSON
+        // string tokens (including escaped quotes); count only tokens followed by a colon.
+        const propertyTokens=[...raw.matchAll(/("(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")[ \t\r\n]*(:)?/g)]
+            .filter(token=>token[2]).map(token=>token[1]);
+        const expectedCount=count===null?(Array.isArray(parsed)?parsed.length:-1):count;
+        if(expectedCount<0||propertyTokens.length!==expectedCount*keys.length||
+            keys.some(key=>propertyTokens.filter(token=>token===JSON.stringify(key)).length!==expectedCount))throw Error();
+        return parsed;
+    }
+    function initialBranchSessionEnded(){
+        closed();status.textContent="نشست پایان یافته؛ دوباره وارد شوید.";by("portal-login").focus();
+    }
+    function initialBranchMessage(text,clearList=false){
+        if(clearList)branchLinks.replaceChildren();
+        branchInfo.textContent=text;branches.hidden=false;
+    }
+    async function readInitialOwnerBranches(){
+        const generation=++branchGeneration;
+        initialBranchMessage("در حال دریافت فهرست شعبه‌ها…",true);
+        try{
+            const response=await fetch(api+"/branches",{cache:"no-store",credentials:"same-origin",redirect:"error"});
+            if(generation!==branchGeneration||account.hidden)return;
+            if(response.status===401){initialBranchSessionEnded();return;}
+            const items=await initialBranchJson(response,["id","name"],null,131072);
+            if(generation!==branchGeneration||account.hidden)return;
+            if(!Array.isArray(items)||items.length>100||items.some(item=>!initialBranchExact(item,["id","name"])||
+                typeof item.id!=="string"||item.id.length!==36||!initialBranchGuid.test(item.id)||item.id==="00000000-0000-0000-0000-000000000000"||
+                !initialBranchName(item.name))||new Set(items.map(item=>item.id)).size!==items.length)throw Error();
+            branchLinks.replaceChildren(...items.map(item=>{
+                const li=document.createElement("li"),button=document.createElement("button"),label=document.createElement("bdi");
+                button.type="button";button.className="secondary";label.dir="auto";label.textContent=item.name;button.append(label);
+                button.addEventListener("click",async()=>{
+                    if(!button.isConnected||account.hidden||branches.hidden)return;
+                    const selection=++branchGeneration;
+                    initialBranchMessage("در حال دریافت اطلاعات…");
+                    try{
+                        const detail=await fetch(api+"/branches/"+item.id,{cache:"no-store",credentials:"same-origin",redirect:"error"});
+                        if(selection!==branchGeneration||account.hidden)return;
+                        if(detail.status===401){initialBranchSessionEnded();return;}
+                        const data=await initialBranchJson(detail,["name","isPublic"],1,2048);
+                        if(selection!==branchGeneration||account.hidden)return;
+                        if(!initialBranchExact(data,["name","isPublic"])||!initialBranchName(data.name)||typeof data.isPublic!=="boolean")throw Error();
+                        // The current detail DTO has no echoed ID. Refuse a mismatched label
+                        // instead of attributing another observation to the selected branch.
+                        if(data.name!==item.name){
+                            initialBranchMessage("اطلاعات شعبه با فهرست همخوان نیست؛ صفحه را بازخوانی کنید.");return;
+                        }
+                        const selected=document.createElement("bdi"),state=document.createElement("span");
+                        selected.dir="auto";selected.textContent=data.name;
+                        state.textContent=data.isPublic?" · شرایط ثبت‌شدهٔ انتشار برقرار است؛ نمایش عمومی در این محیط غیرفعال است.":
+                            " · شرایط اولیهٔ انتشار کامل نیست.";
+                        branchInfo.replaceChildren(selected,state);
+                    }catch{
+                        if(selection===branchGeneration&&!account.hidden)
+                            initialBranchMessage("دریافت اطلاعات شعبه ممکن نیست.");
+                    }
+                });
+                li.append(button);return li;
+            }));
+            initialBranchMessage(items.length?"":"شعبه‌ای برای این حساب ثبت نشده است.");
+        }catch{
+            if(generation===branchGeneration&&!account.hidden)
+                initialBranchMessage("دریافت فهرست شعبه‌ها ممکن نیست. صفحه را بازخوانی کنید.",true);
+        }
+    }
     async function readOwnerBranches(){
         if(document.body.dataset.role!=="owner")return;
+        if(initialOrganizationOnly)return readInitialOwnerBranches();
         const generation=++branchGeneration;
         const response=await fetch(api+"/branches",{cache:"no-store"});
         if(generation!==branchGeneration||account.hidden)return;
-        if(!response.ok){branches.hidden=true;return;}
+        if(!response.ok){branches.hidden=true;if(response.status===401)clearOrganizationNavigation();return;}
         const items=await response.json();
         if(generation!==branchGeneration||account.hidden)return;
         branchLinks.replaceChildren(...items.map(item=>{
@@ -47,7 +204,7 @@
                     const data=await detail.json();
                     if(selection===branchGeneration&&!account.hidden)
                         branchInfo.textContent=data.name+" · "+(data.isPublic?"منتشر شده":"هنوز منتشر نشده");
-                    if(selection===branchGeneration&&!account.hidden) {
+                    if(!initialOrganizationOnly&&selection===branchGeneration&&!account.hidden) {
                         try {
                             const operations=await import("/ui13-owner-operations.js");
                             if(selection===branchGeneration&&!account.hidden)operations.mount(branchInfo,item.id,post);
@@ -63,12 +220,52 @@
         }));
         branchInfo.textContent=items.length?"":"شعبه‌ای برای این حساب ثبت نشده است.";
         branches.hidden=false;
+        return response.status===200&&!response.redirected&&Array.isArray(items);
     }
     const alternate=by("portal-alternate-roles"),rolesList=by("portal-role-links");
     let roleGeneration=0;
+    async function initialReceiptText(response,maxLength){
+        if(response.status!==200||response.redirected||
+            response.headers.get("content-type")?.split(";",1)[0].trim().toLowerCase()!=="application/json")throw Error();
+        const raw=await response.text();
+        if(raw.length===0||raw.length>maxLength)throw Error();
+        return raw;
+    }
+    async function readInitialAlternateRoles(generation){
+        const currentPath=new Map([["manager","/admin/login"],["marketer","/marketer/login"],["owner","/owner/login"]]).get(document.body.dataset.role);
+        const title={ "/admin/login":"مدیر", "/marketer/login":"بازاریاب", "/owner/login":"کافه‌دار" };
+        alternate.querySelector("p").textContent="ورودی مخصوص نقش دیگر را باز کنید. اگر نشست معتبری برای آن نقش ندارید، رمز و کد ورود لازم است.";
+        const current=()=>generation===roleGeneration&&!account.hidden;
+        try{
+            const response=await fetch(api+"/alternate-roles",{cache:"no-store",credentials:"same-origin",redirect:"error"});
+            if(!current())return;
+            if(response.status===401){initialBranchSessionEnded();return;}
+            const raw=await initialReceiptText(response,128);
+            if(!current())return;
+            // Only the actual endpoint's fixed, canonical array of up to two different other roles.
+            if(!/^[ \t\r\n]*\[[ \t\r\n]*(?:"\/(?:admin|marketer|owner)\/login"[ \t\r\n]*(?:,[ \t\r\n]*"\/(?:admin|marketer|owner)\/login"[ \t\r\n]*)?)?\][ \t\r\n]*$/.test(raw))throw Error();
+            const paths=JSON.parse(raw);
+            if(!currentPath||paths.includes(currentPath)||new Set(paths).size!==paths.length)throw Error();
+            rolesList.replaceChildren(...paths.map(p=>{
+                const li=document.createElement("li"),a=document.createElement("a");
+                a.href=p;a.textContent="ورود "+title[p];
+                a.addEventListener("click",event=>{
+                    if(!current()||!a.isConnected)event.preventDefault();
+                });
+                li.append(a);return li;
+            }));
+            alternate.hidden=paths.length===0;
+        }catch{
+            if(!current())return;
+            const li=document.createElement("li");
+            li.textContent="دریافت نقش‌های دیگر ممکن نیست. صفحه را بازخوانی کنید.";
+            rolesList.replaceChildren(li);alternate.hidden=false;
+        }
+    }
     async function readAlternateRoles(){
         const generation=++roleGeneration;
         alternate.hidden=true;rolesList.replaceChildren();
+        if(initialOrganizationOnly)return readInitialAlternateRoles(generation);
         const response=await fetch(api+"/alternate-roles",{cache:"no-store"});
         if(!response.ok)return;
         const paths=await response.json();
@@ -88,12 +285,13 @@
     const reportComparison=by("manager-report-comparison");
     const reportNumber=new Intl.NumberFormat("fa-IR");
     const reportDate=new Intl.DateTimeFormat("en",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit",calendar:"gregory"});
-    let reportGeneration=0,reportRequest=0;
+    let reportGeneration=0,reportRequest=0,reportAccessGeneration=0;
     const financeTrend=by("manager-finance-trend"),financeTrendRows=by("manager-finance-trend-rows");
     const financeDate=new Intl.DateTimeFormat("fa-IR-u-ca-persian",{timeZone:"UTC",month:"long",day:"numeric"});
     const rialPattern=/^-?\d{1,38}$/;
     const reportFinanceXlsx=by("manager-report-finance-xlsx"),reportFinancePrint=by("manager-report-finance-print"),settlementPrint=by("manager-settlement-print"),settlementXlsx=by("manager-settlement-xlsx");
     const invoiceXlsx=by("manager-invoice-xlsx"),invoicePrint=by("manager-invoice-print");
+    const salesXlsx=by("manager-sales-xlsx"),salesPrint=by("manager-sales-print");
     const financeDayBack=by("manager-finance-day-back");
     let financeDayOrigin=null;
     const persianReportDate=new Intl.DateTimeFormat("fa-IR-u-ca-persian",
@@ -243,7 +441,7 @@
             checkoutPrevious.textContent="فروش ناخالص ثبت‌شده در دورهٔ قبل ("+dateFormat.format(priorStart)+" تا "+
                 dateFormat.format(priorEnd)+"): "+financeToman(before)+"؛ اختلاف این دوره: "+(delta>0n?"+":"")+financeToman(delta)+".";
             checkoutPrevious.hidden=false;
-        }
+        }else if(prior!==null)return;
         checkoutPeak.textContent=highest>0 ? "ساعات شروعِ پرتراکنش به وقت بوشهر: "+hours.join("، ")+"؛ "+reportNumber.format(highest)+" تراکنش در هر ساعت." :
             "در این بازه فروش ثبت‌شده‌ای نیست.";
         checkoutDays.replaceChildren(rows);checkoutSales.hidden=false;
@@ -266,13 +464,14 @@
         checkoutBranches.replaceChildren(ranking);
         checkoutBranchNote.textContent=model.branchesTruncated?"فقط ۱۰۰ شعبهٔ اول نمایش داده شده‌اند. عدد کل شامل همهٔ شعبه‌های مجاز است.":
             model.branches.length?"فقط شعبه‌های مجازِ دارای تراکنش، به ترتیب بیشترین مبلغ.":"در این بازه فروش ثبت‌شده‌ای برای مقایسه نیست.";
+        return true;
     }
 
     function clearManagerFinance(){
         checkoutPrevious.hidden=true;checkoutPrevious.textContent="";
         checkoutSales.hidden=true;checkoutSales.open=false;checkoutTotal.textContent="";checkoutPeak.textContent="";checkoutDays.replaceChildren();checkoutBranches.replaceChildren();checkoutBranchNote.textContent="";
         financeTrend.hidden=true;financeTrendRows.replaceChildren();financeDayBack.hidden=true;
-        for(const link of [reportFinanceXlsx,reportFinancePrint,settlementPrint,settlementXlsx,invoiceXlsx,invoicePrint]){link.hidden=true;link.removeAttribute("href");}
+        for(const link of [reportFinanceXlsx,reportFinancePrint,settlementPrint,settlementXlsx,invoiceXlsx,invoicePrint,salesXlsx,salesPrint]){link.hidden=true;link.removeAttribute("href");}
         reportFinance.hidden=true;reportFinanceValue.textContent="";reportFinanceStatus.textContent="";
     }
     async function readManagerFinance(params,current,selectedBranch,draft){
@@ -301,7 +500,11 @@
             renderFinanceTrend(data,BigInt(data.platformRevenueNetRial),selection);
             if(financeDayOrigin&&financeDayOrigin.day===selection.from&&selection.from===selection.through&&financeDayOrigin.branch===selection.branch)
                 financeDayBack.hidden=false;
-            renderCheckoutSales(data);
+            if(renderCheckoutSales(data)){
+                for(const [format,link] of [["sales-xlsx",salesXlsx],["sales-print",salesPrint]]){
+                    exportParams.set("format",format);link.href=api+"/reports/finance?"+exportParams;link.hidden=false;
+                }
+            }
             reportFinanceStatus.textContent=selectedBranch?"بر اساس تاریخ ثبت مالی شعبهٔ انتخاب‌شده؛ این رقم سود نیست.":
                 "بر اساس تاریخ ثبت مالی همهٔ شعبه‌های مجاز مالی؛ این رقم سود نیست.";
             const settlement=data.settlements;
@@ -368,7 +571,7 @@
     const activityLabels=Object.freeze({
         branchRegistered:"ثبت شعبه توسط بازاریاب",branchApproved:"تأیید شعبه",branchRejected:"رد پروندهٔ شعبه",branchCorrectionsRequested:"درخواست اصلاح پرونده",
         branchSuspended:"تعلیق شعبه",branchResumed:"بازگشایی شعبه",branchMapApproved:"تأیید موقعیت شعبه",
-        offerRejected:"رد پیشنهاد تخفیف",offerStopped:"توقف پیشنهاد تخفیف",
+        offerApproved:"تأیید پیشنهاد تخفیف",offerRejected:"رد پیشنهاد تخفیف",offerStopped:"توقف پیشنهاد تخفیف",
         noShowRefundApproved:"تأیید بازگشت وجه عدم مراجعه",noShowRefundRejected:"رد بازگشت وجه عدم مراجعه",invoiceCorrected:"اصلاح فاکتور",
         marketerDelegationSubmitted:"ثبت درخواست واگذاری بازاریاب",marketerRevocationSubmitted:"ثبت درخواست لغو واگذاری بازاریاب"
     });
@@ -428,7 +631,8 @@
         reportGrowth.hidden=true;growthRows.replaceChildren();growthStatus.textContent="";
     }
     function renderManagerGrowth(model,params){
-        if(model?.coverage!=="recordedEventsOnly"||model.from!==params.get("from")||model.through!==params.get("through")||
+        if(model?.coverage!=="recordedEventsOnly"||model.timeZone!=="Asia/Tehran"||!Object.hasOwn(model,"previous")||
+           model.from!==params.get("from")||model.through!==params.get("through")||
            !Array.isArray(model.daily)||model.daily.length>31)return;
         let priorText="";
         if(model.previous!=null){
@@ -450,6 +654,8 @@
         if(!model.daily.length){
             if(model.recordedTotal!==null)return;
             growthStatus.textContent="برای این بازه رویداد ثبت حساب در دست نیست"+priorText+".";
+            growthXlsx.href=api+"/reports/customer-growth?"+params+"&format=xlsx";
+            growthXlsx.hidden=false;
             enableGrowthPrint();reportGrowth.hidden=false;return;
         }
         let total=0,last="";
@@ -458,7 +664,7 @@
             if(typeof row?.date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(row.date)||row.date<model.from||row.date>model.through||
                 row.date<=last||!Number.isSafeInteger(row.recorded)||row.recorded<1)return;
             const date=new Date(row.date+"T00:00:00Z");
-            if(!Number.isFinite(date.getTime()))return;
+            if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==row.date)return;
             last=row.date;total+=row.recorded;
             const li=document.createElement("li"),when=document.createElement("time");
             when.dateTime=row.date;when.textContent=growthDate.format(date);
@@ -485,7 +691,7 @@
         }catch{/* Hide this restricted report if its authorization or payload cannot be verified. */}
     }
     function clearManagerReportExports(){
-        for(const link of [growthXlsx,growthPrint,reportXlsx,reportPrint,reportFinanceXlsx,reportFinancePrint,settlementPrint,settlementXlsx,invoiceXlsx,invoicePrint]){link.hidden=true;link.removeAttribute("href");}
+        for(const link of [growthXlsx,growthPrint,reportXlsx,reportPrint,reportFinanceXlsx,reportFinancePrint,settlementPrint,settlementXlsx,invoiceXlsx,invoicePrint,salesXlsx,salesPrint]){link.hidden=true;link.removeAttribute("href");}
     }
     let reportDraftRevision=0;
     function reportDraftIsCurrent(params,branch,draft){
@@ -516,21 +722,28 @@
         clearManagerMarketers();
         clearManagerGrowth();
         clearManagerFinance();
-        reportGeneration++;reportRequest++;reportNav.hidden=true;reportPanel.hidden=true;reportOpen.setAttribute("aria-expanded","false");
+        reportGeneration++;reportRequest++;reportAccessGeneration++;reportNav.hidden=true;reportPanel.hidden=true;reportOpen.setAttribute("aria-expanded","false");
         reportFilter.reset();dateDraftCache.delete(reportFrom);dateDraftCache.delete(reportThrough);
         reportFrom.removeAttribute("aria-invalid");reportThrough.removeAttribute("aria-invalid");
         reportBranch.options.length=1;reportBranch.disabled=true;reportRows.replaceChildren();reportComparison.hidden=true;reportStatus.textContent="";reportButton.disabled=false;
     }
     async function readManagerReportAccess(){
-        if(document.body.dataset.role!=="manager")return;
-        const generation=reportGeneration;
+        if(initialOrganizationOnly||document.body.dataset.role!=="manager")return;
+        const generation=reportGeneration,accessGeneration=++reportAccessGeneration;
+        const current=()=>generation===reportGeneration&&accessGeneration===reportAccessGeneration&&!account.hidden;
         try{
-            const r=await fetch(api+"/reports/access",{cache:"no-store"});
-            if(generation!==reportGeneration||account.hidden)return;
-            if(r.status===403||r.status===401)window.dispatchEvent(new CustomEvent("manager-report-denied",{detail:"all"}));
-            if(r.status===204)reportNav.hidden=false;else closeManagerReport();
-        }catch{if(generation===reportGeneration)closeManagerReport();}
+            const r=await fetch(api+"/reports/access",{cache:"no-store",credentials:"same-origin",redirect:"error"});
+            if(!current())return false;
+            if(r.status===403){
+                const event=new CustomEvent("manager-report-denied",{detail:"all"});
+                const previous=orgNavOwnProbeDenial;orgNavOwnProbeDenial=event;
+                try{window.dispatchEvent(event);}finally{orgNavOwnProbeDenial=previous;}
+            }else if(r.status===401)window.dispatchEvent(new CustomEvent("manager-report-denied",{detail:"all"}));
+            if(r.status===204&&!r.redirected)reportNav.hidden=false;else closeManagerReport();
+            return r.status===204&&!r.redirected;
+        }catch{if(current())closeManagerReport();return false;}
     }
+    if(orgNavEnabled&&orgNavRole==="manager")window.addEventListener("manager-report-denied",onOrganizationReportDenied);
     reportOpen.addEventListener("click",()=>{
         if(reportNav.hidden||account.hidden)return;
         if(!reportPanel.hidden){
@@ -572,6 +785,14 @@
             if(r.status===403)window.dispatchEvent(new CustomEvent("manager-report-denied",{detail:"activity"}));
             if(r.status===401){closed();status.textContent="نشست پایان یافته؛ دوباره وارد شوید.";return;}
             if(!reportDraftIsCurrent(params,selectedBranch,draft))return;
+            // Global growth is independently authorized even when branch reports are denied.
+            // Never fabricate branch rows or request global growth for a selected branch.
+            if(r.status===403&&!selectedBranch){
+                reportBranch.options.length=1;reportBranch.disabled=true;
+                reportStatus.textContent="گزارش شعبه‌ها برای این حساب در دسترس نیست.";
+                await readManagerGrowth(params,current,selectedBranch,draft);
+                return;
+            }
             if(r.status===400){reportStatus.textContent="بازهٔ تاریخ یا شعبه را بررسی کنید؛ حداکثر ۳۱ روز.";return;}
             if(!r.ok)throw Error();
             const {branches:rows,truncated,previousFrom,previousThrough,recentActivity,marketerComparison}=await r.json();
@@ -711,9 +932,16 @@
         neighborhoodHint.hidden=true;areaSave.disabled=true;
         savedPoint.textContent="";areaStatus.textContent="";
     }
-    let regionTogglePending=false;
+    let regionTogglePending=false,cityWrite;
+    function setCityWritePending(value){
+        regionSave.disabled=value;renameButton.disabled=value;
+        regionCity.readOnly=value;renameName.readOnly=value;renameSelect.disabled=value;
+    }
+    function clearCityWrite(){
+        cityWrite?.abort();cityWrite=undefined;setCityWritePending(false);
+    }
     function clearRegions(keepLauncher=false){
-        regionVersion++;
+        regionVersion++;clearCityWrite();
         regionTogglePending=false;
         if(!keepLauncher)regionNav.hidden=true;
         regionPanel.hidden=true;regionPanel.removeAttribute("aria-busy");
@@ -736,7 +964,7 @@
     async function loadRegions(show=false, saved=false, renamed=false, fromLauncher=false){
         const keepLauncher=fromLauncher&&!regionNav.hidden&&document.body.dataset.role==="manager"&&!account.hidden&&!document.hidden;
         clearRegions(keepLauncher);
-        if(document.body.dataset.role!=="manager"||account.hidden||document.hidden)return;
+        if(initialOrganizationOnly||document.body.dataset.role!=="manager"||account.hidden||document.hidden)return;
         if(keepLauncher){
             regionTogglePending=true;
             regionPanel.setAttribute("aria-busy","true");
@@ -814,49 +1042,58 @@
     }
     regionForm.addEventListener("submit",async event=>{
         event.preventDefault();
-        if(regionForm.hidden||regionSave.disabled||renameButton.disabled||!regionForm.reportValidity())return;
-        const version=regionVersion;
-        regionSave.disabled=true;
-        regionSaveStatus.textContent="";
+        if(cityWrite||regionForm.hidden||regionPanel.hidden||account.hidden||document.hidden||
+            document.body.dataset.role!=="manager"||!regionForm.reportValidity())return;
+        const version=regionVersion,body={name:regionCity.value},request=new AbortController();
+        cityWrite=request;setCityWritePending(true);
+        const current=()=>request===cityWrite&&version===regionVersion&&!account.hidden&&!document.hidden&&
+            document.body.dataset.role==="manager"&&!regionForm.hidden&&!regionPanel.hidden;
+        regionSaveStatus.textContent="در حال ثبت شهر…";
         try{
             const r=await fetch("/ui13/organization/manager/regions/cities",{
                 method:"POST",cache:"no-store",credentials:"same-origin",redirect:"error",
-                headers:{"Content-Type":"application/json"},body:JSON.stringify({name:regionCity.value})
+                headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:request.signal
             });
-            if(version!==regionVersion||account.hidden)return;
+            if(!current())return;
             if(r.status===401){closed();status.textContent="نشست پایان یافته است. دوباره وارد شوید.";return;}
             if(r.status===403){await loadRegions(true);return;}
             if(r.status===204){await loadRegions(true,true);return;}
             regionSaveStatus.textContent=r.status===400?"نام شهر معتبر نیست.":
                 r.status===409?"ثبت شهر به علت تداخل انجام نشد. دوباره بررسی کنید.":"ثبت شهر انجام نشد.";
         }catch{
-            if(version===regionVersion&&!account.hidden)regionSaveStatus.textContent="ارتباط برقرار نشد.";
-        }finally{regionSave.disabled=false;}
+            if(current())regionSaveStatus.textContent="ارتباط برقرار نشد.";
+        }finally{if(cityWrite===request){cityWrite=undefined;setCityWritePending(false);}}
     });
     renameSelect.addEventListener("change",()=>{
+        if(cityWrite)return;
         renameName.value=renameSelect.value?renameSelect.selectedOptions[0].textContent:"";
         renameStatus.textContent="";
     });
     renameForm.addEventListener("submit",async event=>{
         event.preventDefault();
-        if(renameForm.hidden||renameButton.disabled||regionSave.disabled||!renameForm.reportValidity())return;
-        const version=regionVersion, id=renameSelect.value, expectedName=renameSelect.selectedOptions[0].textContent;
-        renameButton.disabled=true;
-        renameStatus.textContent="";
+        if(cityWrite||renameForm.hidden||regionPanel.hidden||account.hidden||document.hidden||
+            document.body.dataset.role!=="manager"||!renameForm.reportValidity())return;
+        const version=regionVersion,id=renameSelect.value,selected=renameSelect.selectedOptions[0];
+        if(!guidPattern.test(id)||!selected)return;
+        const body={expectedName:selected.textContent,name:renameName.value},request=new AbortController();
+        cityWrite=request;setCityWritePending(true);
+        const current=()=>request===cityWrite&&version===regionVersion&&!account.hidden&&!document.hidden&&
+            document.body.dataset.role==="manager"&&!renameForm.hidden&&!regionPanel.hidden;
+        renameStatus.textContent="در حال ذخیره نام شهر…";
         try{
             const r=await fetch("/ui13/organization/manager/regions/cities/"+encodeURIComponent(id)+"/rename",{
                 method:"POST",cache:"no-store",credentials:"same-origin",redirect:"error",
-                headers:{"Content-Type":"application/json"},body:JSON.stringify({expectedName,name:renameName.value})
+                headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:request.signal
             });
-            if(version!==regionVersion||account.hidden)return;
+            if(!current())return;
             if(r.status===401){closed();status.textContent="نشست پایان یافته است. دوباره وارد شوید.";return;}
             if(r.status===403){await loadRegions(true);return;}
             if(r.status===204){await loadRegions(true,false,true);return;}
             renameStatus.textContent=r.status===400?"نام شهر معتبر نیست.":
                 r.status===409||r.status===404?"نام تکراری است یا فهرست تغییر کرده؛ دوباره فهرست را باز کنید.":"ویرایش انجام نشد.";
         }catch{
-            if(version===regionVersion&&!account.hidden)renameStatus.textContent="ارتباط برقرار نشد.";
-        }finally{renameButton.disabled=false;}
+            if(current())renameStatus.textContent="ارتباط برقرار نشد.";
+        }finally{if(cityWrite===request){cityWrite=undefined;setCityWritePending(false);}}
     });
     async function readNeighborhoodPage(cursor,index,fromButton=false){
         const version=neighborhoodVersion,id=neighborhoodCity.value;
@@ -990,7 +1227,7 @@
     }
     async function readGateway(expanded=false){
         clearGateway();
-        if(account.hidden||document.body.dataset.role!=="manager"||document.hidden)return;
+        if(initialOrganizationOnly||account.hidden||document.body.dataset.role!=="manager"||document.hidden)return;
         const request=new AbortController();gatewayRead=request;
         if(expanded){gatewayNav.hidden=false;gatewayToggle.setAttribute("aria-expanded","true");
             gatewayStatus.textContent="در حال دریافت پیکربندی…";}
@@ -1032,16 +1269,59 @@
         if(!regionTogglePending&&!regionNav.hidden)
             void loadRegions(regionToggle.getAttribute("aria-expanded")!=="true",false,false,true);
     });
-    window.addEventListener("pagehide",clearRegions);
+    window.addEventListener("pagehide",()=>clearRegions());
     window.addEventListener("pageshow",e=>{if(e.persisted)void loadRegions();});
     document.addEventListener("visibilitychange",()=>void loadRegions());
-    function closed(){window.KafeManagerAssignments?.clear();clearGateway();clearRegions();closeManagerReport();roleGeneration++;alternate.hidden=true;rolesList.replaceChildren();branchGeneration++;branches.hidden=true;branchLinks.replaceChildren();branchInfo.textContent="";account.hidden=true;form.hidden=false;recovery.hidden=false;list.replaceChildren();revoke.disabled=true;}
-    async function read(){
-        const r=await fetch(api+"/sessions",{cache:"no-store"});
-        if(r.status===401){closed();return false;}
+    const ownerNoticeEnabled=document.body.dataset.role==="owner"&&document.body.dataset.operationalNotices==="true";
+    let ownerNotice=null,ownerNoticeProof=null,ownerNoticeRevision=0,ownerNoticeResume=false;
+    function clearOwnerNotices(){ownerNoticeRevision++;ownerNoticeProof=null;ownerNotice?.clear();return ownerNoticeRevision;}
+    function confirmOwnerNotices(payload,revision){
+        if(!ownerNoticeEnabled||revision!==ownerNoticeRevision||account.hidden)return;
+        if(document.hidden){ownerNoticeResume=true;return;}
+        ownerNoticeResume=false;ownerNoticeProof={lastSuccessfulLoginUtc:payload.lastSuccessfulLoginUtc,sessions:payload.sessions.filter(s=>s.isCurrent).map(s=>({isCurrent:s.isCurrent,issuedUtc:s.issuedUtc,expiresUtc:s.expiresUtc}))};ownerNotice?.confirmSession(ownerNoticeProof);
+    }
+    if(ownerNoticeEnabled)void import("/ui13-operational-notices.js").then(module=>{
+        ownerNotice=module.mountOperationalNotices("owner",account);
+        if(ownerNoticeProof&&!account.hidden&&!document.hidden)ownerNotice?.confirmSession(ownerNoticeProof);
+    }).catch(()=>{});
+    function suspendOwnerNotices(){
+        if(orgNavEnabled){orgNavResume=!account.hidden;clearOrganizationNavigation();}
+        if(!ownerNoticeEnabled)return;ownerNoticeResume=!account.hidden;clearOwnerNotices();
+    }
+    function resumeOwnerNotices(){
+        if(!(ownerNoticeEnabled&&ownerNoticeResume)&&!(orgNavEnabled&&orgNavResume))return;
+        if(pending||account.hidden||document.hidden||(orgNavEnabled&&orgNavReadActive!==0))return;
+        ownerNoticeResume=false;orgNavResume=false;void read(true).catch(()=>{clearOwnerNotices();status.textContent="بررسی دوبارهٔ نشست کامل نشد. صفحه را بازخوانی کنید.";});
+    }
+    window.addEventListener("pagehide",suspendOwnerNotices);
+    window.addEventListener("pageshow",e=>{if(e.persisted)resumeOwnerNotices();});
+    document.addEventListener("visibilitychange",()=>{if(document.hidden)suspendOwnerNotices();else resumeOwnerNotices();});
+    function closed(){invalidateNormalSessionRead();clearOrganizationNavigation();orgNavResume=false;if(initialOrganizationOnly){initialActionEvidence=null;initialReadRevision++;const last=by("portal-last-login");last.removeAttribute("datetime");last.textContent="";}clearOwnerNotices();ownerNoticeResume=false;window.KafeManagerAssignments?.clear();clearGateway();clearRegions();closeManagerReport();roleGeneration++;alternate.hidden=true;rolesList.replaceChildren();branchGeneration++;branches.hidden=true;branchLinks.replaceChildren();branchInfo.textContent="";account.hidden=true;form.hidden=false;recovery.hidden=initialOrganizationOnly;retrySession.hidden=true;list.replaceChildren();revoke.disabled=true;}
+    async function read(resumeOnly=false){
+        if(orgNavEnabled)orgNavReadActive++;
+        const normalEpoch=invalidateNormalSessionRead();
+        const normalCurrent=()=>initialOrganizationOnly||normalEpoch===normalSessionEpoch;
+        try{
+        const readRevision=initialReadRevision;
+        if(initialOrganizationOnly)initialActionEvidence=null;
+        const ensureCurrent=()=>{
+            if(initialOrganizationOnly&&(initialSuspended||readRevision!==initialReadRevision))throw Error();
+        };
+        ensureCurrent();
+        const noticeRevision=clearOwnerNotices(),orgNavTicket=clearOrganizationNavigation();
+        const r=await fetch(api+"/sessions",{cache:"no-store",...(initialOrganizationOnly?{credentials:"same-origin",redirect:"error"}:{})});
+        ensureCurrent();
+        if(!normalCurrent())return false;
+        if(r.status===401||((ownerNoticeEnabled||initialOrganizationOnly)&&r.status===403)){closed();return false;}
         if(!r.ok)throw Error();
-        const {sessions,lastSuccessfulLoginUtc}=await r.json();
+        const sessionPayload=initialOrganizationOnly?await readInitialSessionReceipt(r):await r.json();
+        ensureCurrent();
+        if(!normalCurrent())return false;
+        const {sessions,lastSuccessfulLoginUtc}=sessionPayload;
         if(!sessions.some(x=>x.isCurrent)){closed();return false;}
+        if(initialOrganizationOnly)initialActionEvidence=Object.freeze({
+            signout:sessionPayload.actionEvidence.signout,revokeOthers:sessionPayload.actionEvidence.revokeOthers
+        });
         const latest=by("portal-last-login");
         latest.dateTime=lastSuccessfulLoginUtc;latest.textContent=time.format(new Date(lastSuccessfulLoginUtc));
         list.replaceChildren(...sessions.map(s=>{
@@ -1051,12 +1331,112 @@
             return li;
         }));
         revoke.disabled=!sessions.some(x=>!x.isCurrent);
-        account.hidden=false;void loadRegions();void readGateway();void window.KafeManagerAssignments?.refresh();form.hidden=true;recovery.open=false;recovery.hidden=true;void readOwnerBranches().catch(()=>{branches.hidden=true;});
-        void readAlternateRoles().catch(()=>{});void readManagerReportAccess();return true;
+        account.hidden=false;retrySession.hidden=true;if(!initialOrganizationOnly&&!resumeOnly){void loadRegions();void readGateway();void window.KafeManagerAssignments?.refresh();}form.hidden=true;recovery.open=false;recovery.hidden=true;if(initialOrganizationOnly){
+            const branchRead=readOwnerBranches(),generation=branchGeneration;
+            void branchRead.catch(()=>{if(generation===branchGeneration)branches.hidden=true;});
+        }else if(!orgNavEnabled||orgNavTicket===orgNavRevision&&!document.hidden) {
+            const pendingBranchRead=readOwnerBranches(),ownerGeneration=branchGeneration;
+            const branchRead=pendingBranchRead.catch(()=>{if(ownerGeneration===branchGeneration&&!account.hidden)branches.hidden=true;return false;});
+            const reportRead=readManagerReportAccess().catch(()=>false);
+            if(orgNavEnabled&&r.status===200&&!r.redirected){
+                const probe=orgNavRole==="owner"?branchRead:orgNavRole==="manager"?reportRead:Promise.resolve(false);
+                void probe.then(allowed=>renderOrganizationNavigation(orgNavTicket,sessionPayload,allowed));
+            }
+        }
+        if(orgNavEnabled&&(orgNavTicket!==orgNavRevision||document.hidden))orgNavResume=true;
+        if(!resumeOnly||initialOrganizationOnly)void readAlternateRoles().catch(()=>{});if(!initialOrganizationOnly)confirmOwnerNotices(sessionPayload,noticeRevision);return true;
+        }catch(e){if(!normalCurrent())return false;throw e;}finally{if(orgNavEnabled){orgNavReadActive--;if(orgNavResume&&orgNavReadActive===0)queueMicrotask(resumeOwnerNotices);}}
     }
+    // Actual ASP.NET DateTimeOffset serializer: ISO date/time, optional 1–7
+    // fractional digits and a valid explicit offset. Reject JS Date's normalization.
+    function validInitialSessionDate(value){
+        if(typeof value!=="string"||value.length>40)return false;
+        const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,7})?(Z|[+-](\d{2}):(\d{2}))$/.exec(value);
+        if(!m||m[0]!==value)return false;
+        const [year,month,day,hour,minute,second]=m.slice(1,7).map(Number);
+        if(year<1||month<1||month>12||day<1||hour>23||minute>59||second>59)return false;
+        if(m[7]!=="Z"&&(Number(m[8])>14||Number(m[9])>59||(Number(m[8])===14&&Number(m[9])!==0)))return false;
+        const local=new Date(0);local.setUTCFullYear(year,month-1,day);local.setUTCHours(hour,minute,second,0);
+        return local.getUTCFullYear()===year&&local.getUTCMonth()===month-1&&local.getUTCDate()===day&&
+            local.getUTCHours()===hour&&local.getUTCMinutes()===minute&&local.getUTCSeconds()===second&&
+            Date.parse(value)>=-62135596800000&&Date.parse(value)<=253402300799999;
+    }
+    // The endpoint returns at most 50 account-wide sessions and exactly one caller.
+    async function readInitialSessionReceipt(response){
+        const raw=await initialReceiptText(response,16384);
+        const payload=JSON.parse(raw),date=validInitialSessionDate;
+        const proof=value=>typeof value==="string"&&value.length>0&&value.length<=512&&value.length%4!==1&&/^[A-Za-z0-9_-]+$/.test(value)&&!/\s/u.test(value);
+        if(!initialBranchExact(payload,["sessions","lastSuccessfulLoginUtc","actionEvidence"])||
+            !initialBranchExact(payload.actionEvidence,["signout","revokeOthers"])||
+            !proof(payload.actionEvidence.signout)||!proof(payload.actionEvidence.revokeOthers)||
+            payload.actionEvidence.signout===payload.actionEvidence.revokeOthers||!Array.isArray(payload.sessions)||
+            payload.sessions.length===0||payload.sessions.length>50||!date(payload.lastSuccessfulLoginUtc)||
+            payload.sessions.filter(s=>s?.isCurrent===true).length!==1||!payload.sessions.every(s=>
+                initialBranchExact(s,["isCurrent","issuedUtc","expiresUtc"])&&typeof s.isCurrent==="boolean"&&date(s.issuedUtc)&&date(s.expiresUtc)&&
+                Date.parse(s.issuedUtc)<Date.parse(s.expiresUtc)&&Date.parse(s.issuedUtc)<=Date.parse(payload.lastSuccessfulLoginUtc)))throw Error();
+        const tokens=[...raw.matchAll(/("(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")[ \t\r\n]*(:)?/g)]
+            .filter(token=>token[2]).map(token=>token[1]);
+        const count=payload.sessions.length;
+        if(tokens.length!==5+3*count||["sessions","lastSuccessfulLoginUtc","actionEvidence","signout","revokeOthers"].some(key=>tokens.filter(t=>t===JSON.stringify(key)).length!==1)||
+            ["isCurrent","issuedUtc","expiresUtc"].some(key=>tokens.filter(t=>t===JSON.stringify(key)).length!==count))throw Error();
+        return payload;
+    }
+    async function readInitialRevokeReceipt(response){
+        const raw=await initialReceiptText(response,64);
+        const m=/^[ \t\r\n]*\{[ \t\r\n]*"revoked"[ \t\r\n]*:[ \t\r\n]*(0|[1-9]\d*)[ \t\r\n]*\}[ \t\r\n]*$/.exec(raw);
+        if(!m||!Number.isSafeInteger(Number(m[1]))||Number(m[1])>2147483647)throw Error();
+    }
+    function hideEntryWhileChecking(){
+        form.hidden=true;recovery.hidden=true;retrySession.hidden=true;
+    }
+    function showSessionRetry(){
+        closed();
+        password.value="";by("portal-code").value="";hideSecret();
+        hideEntryWhileChecking();
+        status.textContent="بررسی نشست کامل نشد. بدون ارسال دوبارهٔ اطلاعات ورود، دوباره تلاش کنید.";
+        retrySession.hidden=false;retrySession.focus();
+    }
+    function suspendInitialSession(pageLeaving=false){
+        if(!initialOrganizationOnly)return;
+        // Switching to an authenticator app while entering credentials must not force a new login.
+        if(!pageLeaving&&account.hidden&&!pending&&!form.hidden){hideSecret();return;}
+        initialSuspended=true;initialNeedsRefresh=true;
+        closed();password.value="";by("portal-code").value="";hideSecret();
+        hideEntryWhileChecking();
+        status.textContent="برای نمایش اطلاعات حساب، نشست دوباره بررسی می‌شود.";
+    }
+    function resumeInitialSession(){
+        if(!initialOrganizationOnly||!initialNeedsRefresh||pending||document.hidden)return;
+        initialSuspended=false;initialNeedsRefresh=false;pending=true;
+        hideEntryWhileChecking();status.textContent="در حال بررسی نشست…";
+        void read().then(active=>{
+            status.textContent=active?"نشست حساب تأیید شد.":"نشست فعالی وجود ندارد. دوباره وارد شوید.";
+        }).catch(showSessionRetry).finally(()=>{
+            pending=false;resumeInitialSession();
+        });
+    }
+    if(initialOrganizationOnly){
+        window.addEventListener("pagehide",()=>suspendInitialSession(true));
+        window.addEventListener("pageshow",e=>{if(e.persisted)resumeInitialSession();});
+        document.addEventListener("visibilitychange",()=>{
+            if(document.hidden)suspendInitialSession();else resumeInitialSession();
+        });
+    }
+    retrySession.addEventListener("click",async()=>{
+        if(pending)return;
+        pending=true;hideEntryWhileChecking();status.textContent="در حال بررسی نشست…";
+        try{
+            if(await read()){
+                status.textContent="نشست حساب تأیید شد.";by("portal-account-title").focus();
+            }else{
+                status.textContent="نشست فعالی وجود ندارد. دوباره وارد شوید.";by("portal-login").focus();
+            }
+        }catch{showSessionRetry();}
+        finally{pending=false;resumeOwnerNotices();resumeInitialSession();}
+    });
     form.addEventListener("submit",async e=>{
         e.preventDefault();if(pending)return;
-        pending=true;submit.disabled=true;
+        pending=true;invalidateNormalSessionRead();clearOrganizationNavigation();clearOwnerNotices();submit.disabled=true;
         const code=by("portal-code");
         const body={login:by("portal-login").value.trim(),password:password.value,
             code:code.value.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)%16)),rememberBrowser:form.elements.rememberBrowser.checked};
@@ -1064,12 +1444,13 @@
         status.textContent="در حال ورود…";
         try{
             const r=await post("/signin",body);
-            if(r.status===401){status.textContent="ورود انجام نشد. اطلاعات حساب و کد را بررسی کنید.";return;}
-            if(r.status===429){status.textContent="تلاش‌های زیادی انجام شد. چند لحظه بعد دوباره امتحان کنید.";return;}
-            if(!r.ok||!await read())throw Error();
+            if(r.status===401){status.textContent="ورود انجام نشد. اطلاعات حساب و کد را بررسی کنید.";password.focus();return;}
+            if(r.status===429){status.textContent="تلاش‌های زیادی انجام شد. چند لحظه بعد دوباره امتحان کنید.";status.focus();return;}
+            if(initialOrganizationOnly?r.status!==204:!r.ok)throw Error();
+            if(!await read()){status.textContent="نشست ورود تأیید نشد. دوباره وارد شوید.";by("portal-login").focus();return;}
             status.textContent="وارد حساب شدید.";by("portal-account-title").focus();
-        }catch{status.textContent="ورود تأیید نشد. دوباره تلاش کنید.";}
-        finally{body.password="";body.code="";submit.disabled=false;pending=false;}
+        }catch{showSessionRetry();}
+        finally{body.password="";body.code="";submit.disabled=false;pending=false;resumeOwnerNotices();resumeInitialSession();}
     });
     recovery.addEventListener("toggle",()=>{
         if(!recovery.open)return;
@@ -1081,8 +1462,8 @@
         }
     });
     by("portal-recovery-form").addEventListener("submit",async e=>{
-        e.preventDefault();if(pending)return;
-        pending=true;
+        e.preventDefault();if(initialOrganizationOnly||pending)return;
+        pending=true;invalidateNormalSessionRead();clearOrganizationNavigation();clearOwnerNotices();
         const button=by("recovery-submit"), backup=by("recovery-backup"),
             code=by("recovery-otp"), newPassword=by("recovery-password");
         const body={login:by("recovery-login").value.trim(),backupCode:backup.value.trim(),
@@ -1092,36 +1473,56 @@
         status.textContent="در حال بررسی بازیابی…";
         try {
             const r=await post("/recover",body);
-            if(r.status===429){status.textContent="تلاش‌های زیادی انجام شد. بعداً دوباره امتحان کنید.";return;}
-            if(r.status===401){status.textContent="بازیابی تأیید نشد. اطلاعات حساب و هر دو کد را بررسی کنید.";return;}
+            if(r.status===429){status.textContent="تلاش‌های زیادی انجام شد. بعداً دوباره امتحان کنید.";status.focus();return;}
+            if(r.status===401){status.textContent="بازیابی تأیید نشد. اطلاعات حساب و هر دو کد را بررسی کنید.";backup.focus();return;}
             if(r.status!==204)throw Error();
             recovery.open=false;by("portal-login").value=body.login;by("portal-login").setCustomValidity("");
             status.textContent="رمز جدید ثبت شد. با رمز تازه و کد بعدی وارد شوید.";
             by("portal-password").focus();
-        }catch{status.textContent="بازیابی تأیید نشد. دوباره تلاش کنید.";}
-        finally{body.backupCode="";body.code="";body.newPassword="";button.disabled=false;submit.disabled=false;pending=false;}
+        }catch{status.textContent="بازیابی تأیید نشد. دوباره تلاش کنید.";status.focus();}
+        finally{body.backupCode="";body.code="";body.newPassword="";button.disabled=false;submit.disabled=false;pending=false;resumeOwnerNotices();resumeInitialSession();}
     });
     revoke.addEventListener("click",async()=>{
         if(pending)return;
-        pending=true;revoke.disabled=true;signout.disabled=true;
+        const evidence=initialOrganizationOnly?initialActionEvidence?.revokeOthers:null;
+        if(initialOrganizationOnly&&!evidence){showSessionRetry();return;}
+        pending=true;invalidateNormalSessionRead();clearOrganizationNavigation();clearOwnerNotices();revoke.disabled=true;signout.disabled=true;
+        if(initialOrganizationOnly){closed();hideEntryWhileChecking();}
         try{
-            const r=await post("/revoke-others");
+            const r=await post("/revoke-others",initialOrganizationOnly?{actionEvidence:evidence}:{});
             if(r.status===401){closed();status.textContent="نشست پایان یافته؛ دوباره وارد شوید.";return;}
+            if(initialOrganizationOnly)await readInitialRevokeReceipt(r);
             if(!r.ok||!await read())throw Error();
             status.textContent="نشست‌های دیگر بسته شدند.";
-        }catch{status.textContent="خروج از نشست‌های دیگر تأیید نشد. صفحه را بازخوانی کنید.";}
-        finally{pending=false;signout.disabled=false;}
+        }catch{
+            if(initialOrganizationOnly){showSessionRetry();status.textContent="خروج از نشست‌های دیگر تأیید نشد. بدون ارسال دوبارهٔ درخواست خروج، نشست را بررسی کنید.";}
+            else status.textContent="خروج از نشست‌های دیگر تأیید نشد. صفحه را بازخوانی کنید.";
+        }
+        finally{pending=false;signout.disabled=false;resumeOwnerNotices();resumeInitialSession();}
     });
     signout.addEventListener("click",async()=>{
         if(pending)return;
-        pending=true;signout.disabled=true;
+        const evidence=initialOrganizationOnly?initialActionEvidence?.signout:null;
+        if(initialOrganizationOnly&&!evidence){showSessionRetry();return;}
+        pending=true;invalidateNormalSessionRead();clearOrganizationNavigation();clearOwnerNotices();signout.disabled=true;
+        if(initialOrganizationOnly){closed();hideEntryWhileChecking();}
         try{
-            if(!(await post("/signout")).ok)throw Error();
+            const r=await post("/signout",initialOrganizationOnly?{actionEvidence:evidence}:{});
+            if(initialOrganizationOnly?r.status!==204:!r.ok)throw Error();
             closed();form.reset();hideSecret();status.textContent="از حساب خارج شدید.";by("portal-login").focus();
-        }catch{status.textContent="خروج تأیید نشد؛ دوباره تلاش کنید.";}
-        finally{pending=false;signout.disabled=false;}
+        }catch{
+            if(initialOrganizationOnly){showSessionRetry();status.textContent="خروج تأیید نشد. بدون ارسال دوبارهٔ درخواست خروج، نشست را بررسی کنید.";}
+            else status.textContent="خروج تأیید نشد؛ دوباره تلاش کنید.";
+        }
+        finally{pending=false;signout.disabled=false;resumeOwnerNotices();resumeInitialSession();}
     });
-    if(document.body.dataset.role==="manager")void import("/ui13-manager-admission.js").then(m=>m.mount(account,()=>{closed();status.textContent="نشست پایان یافته؛ دوباره وارد شوید.";})).catch(()=>{});
-    if(document.body.dataset.role==="manager")void import("/ui13-manager-appearance.js").then(m=>m.mount(account,()=>{closed();status.textContent="نشست پایان یافته؛ دوباره وارد شوید.";})).catch(()=>{});
-    read().catch(()=>{status.textContent="وضعیت ورود دریافت نشد."});
+    if(!initialOrganizationOnly&&document.body.dataset.role==="manager")void import("/ui13-manager-admission.js").then(m=>m.mount(account,()=>{closed();status.textContent="نشست پایان یافته؛ دوباره وارد شوید.";})).catch(()=>{});
+    if(!initialOrganizationOnly&&document.body.dataset.role==="manager")void import("/ui13-manager-appearance.js").then(m=>m.mount(account,()=>{closed();status.textContent="نشست پایان یافته؛ دوباره وارد شوید.";})).catch(()=>{});
+    if(!initialOrganizationOnly&&document.body.dataset.role==="manager")void import("/ui13-manager-offer-floor.js").then(m=>m.mount(account,()=>{closed();status.textContent="نشست پایان یافته؛ دوباره وارد شوید.";})).catch(()=>{});
+    hideEntryWhileChecking();
+    status.textContent="در حال بررسی نشست…";
+    if(initialOrganizationOnly)pending=true;
+    read().then(()=>{status.textContent="";}).catch(showSessionRetry).finally(()=>{
+        if(initialOrganizationOnly){pending=false;resumeInitialSession();}
+    });
 })();

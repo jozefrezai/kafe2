@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -13,51 +14,114 @@ internal static class Ui13ManagerFinance
 {
     internal const string Permission = "Reports.Finance";
 
+    private const string Exact="Latin1_General_100_BIN2";
+    // Temporary conservative bound for an unfiltered aggregate; never return partial totals.
+    // A selected branch still uses exactly one ID. EF10 expands captured IDs as SQL parameters.
+    internal const int ScopeLimit=512;
+    internal sealed record Snapshot(bool AnyAllowed,Guid[] Branches);
+    internal sealed record ReportFilter(DateOnly From,DateOnly Through,DateTimeOffset Start,DateTimeOffset End,Guid? Branch,string? Format);
     internal static void Map(RouteGroupBuilder manager, string managerCookie)
     {
-        manager.MapGet("/reports/finance", async (HttpContext http, OrganizationSessions sessions, KafeDbContext db, CancellationToken ct) =>
+        manager.MapGet("/reports/finance", (HttpContext http,OrganizationSessions sessions,KafeDbContext db,TimeProvider clock,CancellationToken ct)=>
+            HandleAsync(http,http.Request.Cookies[managerCookie],clock,
+                (token,stop)=>sessions.AuthenticateForPortalAsync(token,OrganizationPortalRole.Manager,stop),
+                (actor,branch,stop)=>CaptureAsync(db,actor,branch,stop),
+                (actor,ids,filter,stop)=>ReadAsync(http,db,ConfinedScope(db,actor,ids),filter,stop),
+                (actor,ids,stop)=>StillAllowedAsync(db,actor,ids,stop),ct));
+    }
+    internal static async Task<IResult> HandleAsync(HttpContext http,string? token,TimeProvider clock,
+        Func<string?,CancellationToken,Task<OrganizationSessionPrincipal?>> authenticate,
+        Func<Guid,Guid?,CancellationToken,Task<Snapshot>> capture,
+        Func<Guid,Guid[],ReportFilter,CancellationToken,Task<IResult>> read,
+        Func<Guid,Guid[],CancellationToken,Task<bool>> stillAllowed,CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl="private, no-store";
+        if(!HttpMethods.IsGet(http.Request.Method))return Results.StatusCode(405);
+        if(!http.Request.IsHttps)return PortalAvailability.Unavailable();
+        var origin=http.Request.Headers.Origin;
+        if(origin.Count!=0&&(origin.Count!=1||!string.Equals(origin[0],$"https://{http.Request.Host.Value}",StringComparison.Ordinal)))return Results.StatusCode(403);
+        if(string.IsNullOrEmpty(token))return Results.Unauthorized();
+        try
         {
-            var principal = await sessions.AuthenticateForPortalAsync(http.Request.Cookies[managerCookie], OrganizationPortalRole.Manager, ct);
-            if (principal is null) return Results.Unauthorized();
-            var access = new BranchAccessReader(db);
-            // These are two independent grants. ScopedBranchIds with both keys would mean OR.
-            var scoped = access.ScopedBranchIds(principal.UserId, "Reports.Branch")
-                .Intersect(access.ScopedBranchIds(principal.UserId, Permission));
-            if (!await scoped.AnyAsync(ct)) return Results.StatusCode(StatusCodes.Status403Forbidden);
-            var q = http.Request.Query;
-            var export = q.TryGetValue("format", out var format);
-            if ((export && (format.Count != 1 || format[0] is not ("xlsx" or "print" or "settlement-print" or "settlement-xlsx" or "invoice-print" or "invoice-xlsx"))) ||
-                q.Count != (q.ContainsKey("branchId") ? 3 : 2) + (export ? 1 : 0) || q["from"].Count != 1 || q["through"].Count != 1 ||
-                !DateOnly.TryParseExact(q["from"][0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var from) ||
-                !DateOnly.TryParseExact(q["through"][0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var through) ||
-                from.Year < 1900 || through.Year > 9998 || through < from || through.DayNumber - from.DayNumber >= 31)
-                return Results.BadRequest();
-            if (q.TryGetValue("branchId", out var filter))
+            var actor=await authenticate(token,ct);
+            if(actor is null||actor.UserId==Guid.Empty||actor.ExpiresUtc<=clock.GetUtcNow())return Results.Unauthorized();
+            var q=http.Request.Query;
+            var export=q.TryGetValue("format",out var format);
+            if((export&&(format.Count!=1||format[0] is not("xlsx" or "print" or "settlement-print" or "settlement-xlsx" or "invoice-print" or "invoice-xlsx" or "sales-print" or "sales-xlsx")))||
+                q.Count!=(q.ContainsKey("branchId")?3:2)+(export?1:0)||q["from"].Count!=1||q["through"].Count!=1||
+                !DateOnly.TryParseExact(q["from"][0],"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var from)||
+                !DateOnly.TryParseExact(q["through"][0],"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var through)||
+                from.Year<1900||through.Year>9998||through<from||through.DayNumber-from.DayNumber>=31)return Results.BadRequest();
+            Guid? branch=null;
+            if(q.TryGetValue("branchId",out var filter))
             {
-                if (filter.Count != 1 || !Guid.TryParseExact(filter[0], "D", out var branchId) ||
-                    !await scoped.AnyAsync(id => id == branchId, ct))
-                    return Results.BadRequest();
-                scoped = scoped.Where(id => id == branchId);
+                if(filter.Count!=1||!Guid.TryParseExact(filter[0],"D",out var selected)||selected==Guid.Empty)return Results.BadRequest();
+                branch=selected;
             }
-            var start = Ui13ManagerReports.ToUtc(from);
-            var end = Ui13ManagerReports.ToUtc(through.AddDays(1));
-            if (start is null || end is null) return Results.BadRequest();
-
+            var start=Ui13ManagerReports.ToUtc(from);var end=Ui13ManagerReports.ToUtc(through.AddDays(1));
+            if(start is null||end is null)return Results.BadRequest();
+            var snapshot=await capture(actor.UserId,branch,ct);
+            if(actor.ExpiresUtc<=clock.GetUtcNow())return Results.Unauthorized();
+            if(!snapshot.AnyAllowed)return Results.StatusCode(403);
+            if(snapshot.Branches.Length==0)return branch.HasValue?Results.BadRequest():PortalAvailability.Unavailable();
+            if(snapshot.Branches.Length>ScopeLimit||snapshot.Branches.Any(id=>id==Guid.Empty)||snapshot.Branches.Distinct().Count()!=snapshot.Branches.Length||
+                branch.HasValue&&(snapshot.Branches.Length!=1||snapshot.Branches[0]!=branch))return PortalAvailability.Unavailable();
+            // Every aggregate applies the same initially authorized branch set (plus live grants).
+            // Never disclose partial totals if a branch has left the set by the final scope check.
+            var ids=snapshot.Branches.ToArray();
+            var result=await read(actor.UserId,ids.ToArray(),new(from,through,start.Value,end.Value,branch,export?format[0]:null),ct);
+            var current=await authenticate(token,ct);
+            if(current is null||current.UserId!=actor.UserId||current.ExpiresUtc!=actor.ExpiresUtc||current.ExpiresUtc<=clock.GetUtcNow())return Results.Unauthorized();
+            if(!await stillAllowed(current.UserId,ids,ct))return Results.StatusCode(403);
+            if(current.ExpiresUtc<=clock.GetUtcNow())return Results.Unauthorized();
+            return result;
+        }
+        catch(DbException){return PortalAvailability.Unavailable();}
+        catch(InvalidOperationException){return PortalAvailability.Unavailable();}
+        catch(OverflowException){return PortalAvailability.Unavailable();}
+    }
+    internal static IQueryable<Guid> GrantScope(KafeDbContext db,Guid actor,string permission)=>
+        (from branch in db.Branches.AsNoTracking()
+         from assignment in db.Set<ScopedRoleAssignment>().AsNoTracking()
+         join grant in db.Set<RolePermission>().AsNoTracking() on assignment.RoleId equals grant.RoleId
+         where assignment.UserId==actor&&EF.Functions.Collate(grant.PermissionKey,Exact)==permission&&
+            EF.Functions.DataLength(grant.PermissionKey)==permission.Length*2&&
+            ((assignment.BranchId==null&&assignment.CityId==null)||assignment.BranchId==branch.Id||assignment.CityId==branch.CityId)
+         select branch.Id).Distinct();
+    internal static IQueryable<Guid> Scope(KafeDbContext db,Guid actor)=>GrantScope(db,actor,"Reports.Branch").Intersect(GrantScope(db,actor,Permission));
+    internal static IQueryable<Guid> ConfinedScope(KafeDbContext db,Guid actor,Guid[] ids)=>Scope(db,actor).Where(id=>ids.Contains(id));
+    private static async Task<Snapshot> CaptureAsync(KafeDbContext db,Guid actor,Guid? branch,CancellationToken ct)
+    {
+        var scope=Scope(db,actor);
+        if(branch is {} selected)
+        {
+            var ids=await scope.Where(id=>id==selected).ToArrayAsync(ct);
+            return new(ids.Length!=0||await scope.AnyAsync(ct),ids);
+        }
+        var all=await scope.OrderBy(id=>id).Take(ScopeLimit+1).ToArrayAsync(ct);
+        return new(all.Length!=0,all);
+    }
+    private static async Task<bool> StillAllowedAsync(KafeDbContext db,Guid actor,Guid[] ids,CancellationToken ct)=>
+        await ConfinedScope(db,actor,ids).CountAsync(ct)==ids.Length;
+    private static async Task<IResult> ReadAsync(HttpContext http,KafeDbContext db,IQueryable<Guid> scoped,ReportFilter filter,CancellationToken ct)
+    {
+            var from=filter.From;var through=filter.Through;var start=(DateTimeOffset?)filter.Start;var end=(DateTimeOffset?)filter.End;
+            var export=filter.Format is not null;var format=filter.Format;
             var recordedPurchases = db.Set<Purchase>().AsNoTracking()
                 .Where(p => scoped.Contains(p.BranchId) && p.PurchasedUtc >= start.Value && p.PurchasedUtc < end.Value);
-            if (export && (format[0] is "settlement-print" or "settlement-xlsx" or "invoice-print" or "invoice-xlsx"))
+            if (export && (format is "settlement-print" or "settlement-xlsx" or "invoice-print" or "invoice-xlsx"))
             {
                 string? branchName = null;
-                if (q.ContainsKey("branchId"))
+                if (filter.Branch.HasValue)
                 {
                     branchName = await db.Branches.AsNoTracking().Where(branch => scoped.Contains(branch.Id))
                         .Select(branch => branch.Name).SingleOrDefaultAsync(ct);
                     if (branchName is null) return Results.BadRequest();
                 }
-                if (format[0] is "invoice-print" or "invoice-xlsx")
+                if (format is "invoice-print" or "invoice-xlsx")
                 {
                     var invoiceRows = InvoiceRows(await ReadLatestInvoices(db, recordedPurchases, ct));
-                    if (format[0] == "invoice-xlsx")
+                    if (format == "invoice-xlsx")
                         return Results.File(GrowthReportExport.LatestInvoiceCountsXlsx(from, through, branchName, invoiceRows),
                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "latest-invoice-counts.xlsx");
                     StaticPrintHeaders(http);
@@ -67,7 +131,7 @@ internal static class Ui13ManagerFinance
                         "text/html; charset=utf-8");
                 }
                 var stateCounts = await ReadSettlementCounts(db, scoped, start.Value, end.Value, ct);
-                if (format[0] == "settlement-xlsx")
+                if (format == "settlement-xlsx")
                     return Results.File(GrowthReportExport.SettlementCountsXlsx(from, through, branchName, SettlementRows(stateCounts)),
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "settlement-counts.xlsx");
                 StaticPrintHeaders(http);
@@ -91,10 +155,10 @@ internal static class Ui13ManagerFinance
                 .ToDictionaryAsync(x => x.Day, x => x.Net, ct);
             if (daily.Keys.Any(day => day < from || day > through))
                 return Results.Problem("The finance reporting time zone is inconsistent.");
-            if (export)
+            if (export && format is not ("sales-print" or "sales-xlsx"))
             {
                 string? branchName = null;
-                if (q.ContainsKey("branchId"))
+                if (filter.Branch.HasValue)
                 {
                     branchName = await db.Branches.AsNoTracking().Where(branch => scoped.Contains(branch.Id))
                         .Select(branch => branch.Name).SingleOrDefaultAsync(ct);
@@ -102,7 +166,7 @@ internal static class Ui13ManagerFinance
                 }
                 var financeDays = Enumerable.Range(0, through.DayNumber - from.DayNumber + 1)
                     .Select(from.AddDays).Select(date => (date, daily.GetValueOrDefault(date))).ToArray();
-                if (format[0] == "print")
+                if (format == "print")
                 {
                     http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
                     http.Response.Headers["Referrer-Policy"] = "no-referrer";
@@ -151,28 +215,46 @@ internal static class Ui13ManagerFinance
                 orderby row.Gross descending, branch.Name, branch.Id
                 select new { branch.Id, branch.Name, row.Gross, row.Transactions })
                 .Take(101).ToListAsync(ct);
+            var grossDays = Enumerable.Range(0, periodDays).Select(offset => from.AddDays(offset))
+                .Select(date => (Date: date, Gross: salesDays[date].Sum(x => x.Gross), Transactions: salesDays[date].Sum(x => x.Transactions))).ToArray();
+            var grossHours = Enumerable.Range(0, 24).Select(hour => (Hour: hour, Transactions: salesHours[hour].Sum(x => x.Transactions))).ToArray();
+            var grossBranches = leadingBranches.Take(100).ToArray();
+            if (format is "sales-print" or "sales-xlsx")
+            {
+                string? branchName = null;
+                if (filter.Branch.HasValue)
+                {
+                    branchName = await db.Branches.AsNoTracking().Where(branch => scoped.Contains(branch.Id))
+                        .Select(branch => branch.Name).SingleOrDefaultAsync(ct);
+                    if (branchName is null) return Results.BadRequest();
+                }
+                var branches = grossBranches.Select(x => (x.Name, x.Gross, x.Transactions)).ToArray();
+                if (format == "sales-print")
+                {
+                    StaticPrintHeaders(http);
+                    return Results.Content(GrowthReportExport.GrossSalesPrintHtml(from, through, branchName,
+                        priorGross.HasValue ? priorFrom : null, priorGross, grossDays, grossHours, branches,
+                        leadingBranches.Count > 100), "text/html; charset=utf-8");
+                }
+                return Results.File(GrowthReportExport.GrossSalesXlsx(from, through, branchName,
+                    priorGross.HasValue ? priorFrom : null, priorGross, grossDays, grossHours, branches, leadingBranches.Count > 100),
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "gross-checkout-sales.xlsx");
+            }
             var sales = new {
                 dateBasis = "checkoutPosted",
                 previous = priorGross is { } grossBefore ? new { from = priorFrom, through = from.AddDays(-1), grossRial = FormatRial(grossBefore) } : null,
                 branchesTruncated = leadingBranches.Count > 100,
-                branches = leadingBranches.Take(100).Select(x => new { x.Id, x.Name, grossRial = FormatRial(x.Gross), x.Transactions }),
+                branches = grossBranches.Select(x => new { x.Id, x.Name, grossRial = FormatRial(x.Gross), x.Transactions }),
                 grossRial = FormatRial(slices.Sum(x => x.Gross)),
                 transactions = slices.Sum(x => x.Transactions),
-                daily = Enumerable.Range(0, through.DayNumber - from.DayNumber + 1).Select(offset => from.AddDays(offset))
-                    .Select(date => new { date, grossRial = FormatRial(salesDays[date].Sum(x => x.Gross)), transactions = salesDays[date].Sum(x => x.Transactions) }).ToArray(),
-                hourly = Enumerable.Range(0, 24).Select(hour => new { hour, transactions = salesHours[hour].Sum(x => x.Transactions) }).ToArray()
+                daily = grossDays.Select(x => new { date = x.Date, grossRial = FormatRial(x.Gross), transactions = x.Transactions }).ToArray(),
+                hourly = grossHours.Select(x => new { hour = x.Hour, transactions = x.Transactions }).ToArray()
             };
 
             var settlements = await ReadSettlementCounts(db, scoped, start.Value, end.Value, ct);
             // Count gateway attempt rows, not purchase/payment rows; funding from wallet alone has no attempt.
             // These are current gateway states for attempts started in the selected Bushehr window.
-            var attemptStates = await (from attempt in db.Set<GatewayAttempt>().AsNoTracking()
-                join payment in db.Set<PurchasePayment>().AsNoTracking() on attempt.PaymentId equals payment.Id
-                join purchase in db.Set<Purchase>().AsNoTracking() on payment.PurchaseId equals purchase.Id
-                where scoped.Contains(purchase.BranchId) && attempt.StartedUtc >= start.Value && attempt.StartedUtc < end.Value
-                group attempt by attempt.State into states
-                select new { State = states.Key, Count = states.LongCount() })
-                .ToDictionaryAsync(x => x.State, x => x.Count, ct);
+            var attemptStates = await GatewayStates(db,scoped,start.Value,end.Value).ToDictionaryAsync(x=>x.State,x=>x.Count,ct);
             var gatewayAttempts = new { dateBasis = "gatewayStarted", total = attemptStates.Values.Sum(),
                 created = attemptStates.GetValueOrDefault(PaymentState.Created),
                 verifying = attemptStates.GetValueOrDefault(PaymentState.Verifying),
@@ -182,12 +264,7 @@ internal static class Ui13ManagerFinance
                 reversed = attemptStates.GetValueOrDefault(PaymentState.Reversed) };
             // Count persisted purchases from the selected local recording dates, not payment attempts or sales.
             // Booking status is current; it can differ from its status when the order was recorded.
-            var orderStates = await (from purchase in recordedPurchases
-                join booking in db.Bookings.AsNoTracking()
-                    on new { purchase.BranchId, Id = purchase.BookingId } equals new { booking.BranchId, booking.Id }
-                group purchase by booking.State into states
-                select new { State = states.Key, Count = states.LongCount() })
-                .ToDictionaryAsync(x => x.State, x => x.Count, ct);
+            var orderStates = await OrderStates(db,recordedPurchases).ToDictionaryAsync(x=>x.State,x=>x.Count,ct);
             var orders = new { dateBasis = "purchaseRecorded", total = orderStates.Values.Sum(),
                 held = orderStates.GetValueOrDefault(BookingState.Held),
                 confirmed = orderStates.GetValueOrDefault(BookingState.Confirmed),
@@ -199,8 +276,21 @@ internal static class Ui13ManagerFinance
             var latestInvoiceStates = await ReadLatestInvoices(db, recordedPurchases, ct);
             return Results.Ok(new { from, through, timeZone = "Asia/Tehran", dateBasis = "ledgerPosted",
                 platformRevenueNetRial = FormatRial(daily.Values.Sum()), profitStatus = "notCalculated", daily = series, settlements, sales, gatewayAttempts, orders, latestInvoiceStates });
-        });
     }
+
+    internal sealed record StateCount<T>(T State,long Count);
+    internal static IQueryable<StateCount<PaymentState>> GatewayStates(KafeDbContext db,IQueryable<Guid> scoped,DateTimeOffset start,DateTimeOffset end)=>
+        from attempt in db.Set<GatewayAttempt>().AsNoTracking()
+        join payment in db.Set<PurchasePayment>().AsNoTracking() on attempt.PaymentId equals payment.Id
+        join purchase in db.Set<Purchase>().AsNoTracking() on payment.PurchaseId equals purchase.Id
+        where scoped.Contains(purchase.BranchId)&&attempt.StartedUtc>=start&&attempt.StartedUtc<end
+        group attempt by attempt.State into states
+        select new StateCount<PaymentState>(states.Key,states.LongCount());
+    internal static IQueryable<StateCount<BookingState>> OrderStates(KafeDbContext db,IQueryable<Purchase> recordedPurchases)=>
+        from purchase in recordedPurchases
+        join booking in db.Bookings.AsNoTracking() on new {purchase.BranchId,Id=purchase.BookingId} equals new {booking.BranchId,booking.Id}
+        group purchase by booking.State into states
+        select new StateCount<BookingState>(states.Key,states.LongCount());
 
     private static void StaticPrintHeaders(HttpContext http)
     {

@@ -173,6 +173,98 @@ public static class GrowthReportExport
         return html.Append("</tbody></table></html>").ToString();
     }
 
+    public static byte[] GrossSalesXlsx(DateOnly from, DateOnly through, string? branch,
+        DateOnly? priorFrom, decimal? priorGross, IReadOnlyList<(DateOnly Date, decimal Gross, long Transactions)> days,
+        IReadOnlyList<(int Hour, long Transactions)> hours,
+        IReadOnlyList<(string Name, decimal Gross, long Transactions)> branches, bool truncated) =>
+        Workbook(GrossSalesRows(from, through, branch, priorFrom, priorGross, days, hours, branches, truncated), "فروش ناخالص");
+
+    public static string GrossSalesPrintHtml(DateOnly from, DateOnly through, string? branch,
+        DateOnly? priorFrom, decimal? priorGross, IReadOnlyList<(DateOnly Date, decimal Gross, long Transactions)> days,
+        IReadOnlyList<(int Hour, long Transactions)> hours,
+        IReadOnlyList<(string Name, decimal Gross, long Transactions)> branches, bool truncated)
+    {
+        var rows = GrossSalesRows(from, through, branch, priorFrom, priorGross, days, hours, branches, truncated);
+        var html = new StringBuilder("""
+            <!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>فروش ناخالص ثبت‌شده</title><style>
+            @page{size:A4 portrait;margin:14mm}body{font-family:Tahoma,sans-serif;color:#111;background:#fff;margin:1rem}
+            table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #666;padding:.25rem;text-align:right;overflow-wrap:anywhere}
+            tr{break-inside:avoid}@media print{body{margin:0}.screen{display:none}}</style>
+            <h1>فروش ناخالص ثبت‌شده</h1><p class="screen">از منوی چاپ مرورگر این گزارش را چاپ یا به‌صورت پی‌دی‌اف ذخیره کنید.</p>
+            <table aria-label="گزارش فروش ناخالص"><tbody>
+            """);
+        foreach (var row in rows)
+        {
+            html.Append("<tr>");
+            for (var i = 0; i < row.Length; i++)
+            {
+                html.Append(i == 0 ? "<th scope='row'><bdi>" : "<td><bdi>")
+                    .Append(HtmlEncoder.Default.Encode(row[i].Item1))
+                    .Append(i == 0 ? "</bdi></th>" : "</bdi></td>");
+            }
+            html.Append("</tr>");
+        }
+        return html.Append("</tbody></table></html>").ToString();
+    }
+
+    private static IReadOnlyList<(string, bool)[]> GrossSalesRows(DateOnly from, DateOnly through, string? branch,
+        DateOnly? priorFrom, decimal? priorGross, IReadOnlyList<(DateOnly Date, decimal Gross, long Transactions)> days,
+        IReadOnlyList<(int Hour, long Transactions)> hours,
+        IReadOnlyList<(string Name, decimal Gross, long Transactions)> branches, bool truncated)
+    {
+        static bool ValidRial(decimal value) => value >= 0 && decimal.Truncate(value) == value;
+        if (days.Count is < 1 or > 31 || through.DayNumber - from.DayNumber + 1 != days.Count ||
+            days.Where((d,i) => d.Date != from.AddDays(i) || !ValidRial(d.Gross) || d.Transactions < 0).Any() ||
+            hours.Count != 24 || hours.Where((h,i) => h.Hour != i || h.Transactions < 0).Any() ||
+            branches.Count > 100 || (truncated && branches.Count != 100) ||
+            branches.Any(b => b.Name is null || !ValidRial(b.Gross) || b.Transactions < 1) ||
+            branches.Where((b,i) => i > 0 && b.Gross > branches[i-1].Gross).Any() ||
+            priorFrom.HasValue != priorGross.HasValue ||
+            (priorFrom is { } prior && (prior != from.AddDays(-days.Count) || !ValidRial(priorGross!.Value))))
+            throw new InvalidOperationException("Invalid gross checkout report.");
+        var total = days.Sum(d => d.Gross);
+        var count = days.Sum(d => d.Transactions);
+        var rankedTotal = branches.Sum(b => b.Gross);
+        var rankedCount = branches.Sum(b => b.Transactions);
+        if (hours.Sum(h => h.Transactions) != count || (truncated ? rankedTotal > total || rankedCount >= count :
+            rankedTotal != total || rankedCount != count)) throw new InvalidOperationException("Inconsistent gross checkout totals.");
+        var calendar = new PersianCalendar();
+        string Persian(DateOnly day)
+        {
+            var date = day.ToDateTime(TimeOnly.MinValue);
+            return FormattableString.Invariant($"{calendar.GetYear(date):0000}/{calendar.GetMonth(date):00}/{calendar.GetDayOfMonth(date):00}");
+        }
+        static (string, bool) Toman(decimal rial)
+        {
+            var amount = new BigInteger(rial);
+            var whole = BigInteger.DivRem(BigInteger.Abs(amount), 10, out var remainder);
+            var value = (amount.Sign < 0 ? "-" : "") + whole.ToString(CultureInfo.InvariantCulture) + "." + remainder.ToString(CultureInfo.InvariantCulture);
+            return (value, BigInteger.Abs(amount) < BigInteger.Pow(10, 15));
+        }
+        var rows = new List<(string, bool)[]>
+        {
+            new[] { ("فروش ناخالص ثبت‌شده", false) },
+            new[] { ("بازهٔ شمسی به وقت بوشهر", false), (Persian(from), false), (Persian(through), false) },
+            new[] { ("محدوده", false), (branch is null ? "تمام شعب مجاز مالی" : Clean(branch), false) },
+            new[] { ("مبنا: پرداخت ثبت‌شدهٔ سفارش و افزایش سفارش پیش از کسر بازگشت وجه؛ درآمد یا سود نیست.", false) },
+            new[] { ("جمع فروش (تومان)", false), Toman(total) },
+            new[] { ("تعداد تراکنش", false), Numeric(count) },
+        };
+        rows.Add(priorFrom is { } before
+            ? new[] { ("بازهٔ قبل (تومان)", false), Toman(priorGross!.Value), (Persian(before), false), (Persian(from.AddDays(-1)), false) }
+            : new[] { ("بازهٔ قبل در دسترس نیست", false) });
+        if (priorGross is { } earlier) rows.Add(new[] { ("اختلاف با دورهٔ قبل (تومان)", false), Toman(total-earlier) });
+        rows.Add(new[] { ("تاریخ شمسی", false), ("فروش (تومان)", false), ("تعداد تراکنش", false) });
+        rows.AddRange(days.Select(d => new[] { (Persian(d.Date), false), Toman(d.Gross), Numeric(d.Transactions) }));
+        rows.Add(new[] { ("ساعت بوشهر", false), ("تعداد تراکنش", false) });
+        rows.AddRange(hours.Select(h => new[] { Numeric(h.Hour), Numeric(h.Transactions) }));
+        rows.Add(new[] { (truncated ? "فقط ۱۰۰ شعبهٔ اول؛ جمع کل شامل همهٔ شعبه‌های مجاز است." : "شعبه‌های مجاز دارای تراکنش", false) });
+        rows.Add(new[] { ("شعبه", false), ("فروش (تومان)", false), ("تعداد تراکنش", false) });
+        rows.AddRange(branches.Select(b => new[] { (Clean(b.Name), false), Toman(b.Gross), Numeric(b.Transactions) }));
+        return rows;
+    }
+
     private static IReadOnlyList<(string, bool)[]> PlatformRevenueRows(DateOnly from, DateOnly through, string? branch,
         IReadOnlyList<(DateOnly Date, decimal NetRial)> daily)
     {

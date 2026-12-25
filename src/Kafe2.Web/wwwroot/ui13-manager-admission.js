@@ -33,56 +33,96 @@ function mountOfferQueue(account,onUnauthorized,approved=false){
     const date=new Intl.DateTimeFormat("fa-IR-u-ca-persian",{timeZone:"UTC",year:"numeric",month:"2-digit",day:"2-digit"});
     const number=new Intl.NumberFormat("fa-IR",{maximumFractionDigits:2});
     const clock=time=>time.slice(0,5).replace(/[0-9]/g,x=>"۰۱۲۳۴۵۶۷۸۹"[x]);
-    let version=0,actionGeneration=0,posting=false;
+    const exact=(value,keys)=>value!==null&&typeof value==="object"&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
+    const validVersion=value=>{
+        if(typeof value!=="string"||!/^[A-Za-z0-9+/]{11}=$/.test(value))return false;
+        try{const bytes=atob(value);return bytes.length===8&&btoa(bytes)===value;}catch{return false;}
+    };
+    function validDate(value){
+        if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+        const [year,month,day]=value.split("-").map(Number),leap=year%4===0&&(year%100!==0||year%400===0);
+        const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+        return year>0&&month>=1&&month<=12&&day>=1&&day<=days[month-1]&&Number.isFinite(Date.parse(value+"T00:00:00Z"));
+    }
+    function timeKey(value){
+        if(typeof value!=="string")return null;
+        const match=/^([01]\d|2[0-3]):([0-5]\d):([0-5]\d)(?:\.(\d{1,7}))?$/.exec(value);
+        return match?match[1]+match[2]+match[3]+(match[4]||"").padEnd(7,"0"):null;
+    }
+    function validQueue(data){
+        if(!exact(data,["offers","truncated","minimumDiscountBasisPoints"])||!Array.isArray(data.offers)||data.offers.length>100||typeof data.truncated!=="boolean"||
+            data.truncated&&data.offers.length!==100||!Number.isSafeInteger(data.minimumDiscountBasisPoints)||data.minimumDiscountBasisPoints<1||data.minimumDiscountBasisPoints>10000)return false;
+        const seen=new Set();
+        for(const row of data.offers){
+            if(!exact(row,["id","version","branchName","branchBusinessReview","branchSuspended","discountBasisPoints","firstLocalDate","lastLocalDate","startsAtLocal","endsAtLocal","quotaPerWindow"])||
+                !validId(row.id)||row.id==="00000000-0000-0000-0000-000000000000"||seen.has(row.id.toLowerCase())||!validVersion(row.version)||
+                typeof row.branchName!=="string"||!row.branchName.trim()||row.branchName.length>160||
+                !Number.isInteger(row.branchBusinessReview)||row.branchBusinessReview<0||row.branchBusinessReview>3||typeof row.branchSuspended!=="boolean"||
+                !Number.isInteger(row.discountBasisPoints)||row.discountBasisPoints<1||row.discountBasisPoints>10000||
+                !Number.isInteger(row.quotaPerWindow)||row.quotaPerWindow<1||row.quotaPerWindow>2147483647||
+                !validDate(row.firstLocalDate)||!validDate(row.lastLocalDate)||row.lastLocalDate<row.firstLocalDate)return false;
+            const start=timeKey(row.startsAtLocal),end=timeKey(row.endsAtLocal);
+            if(start===null||end===null||start===end)return false;
+            seen.add(row.id.toLowerCase());
+        }
+        return true;
+    }
+    const request={cache:"no-store",credentials:"same-origin",mode:"same-origin",redirect:"error"};
+    const active=()=>!account.hidden&&!document.hidden&&document.body.dataset.role==="manager";
+    let version=0,actionGeneration=0,posting=false,needsRefresh=true;
     function clear(){
         version++;actionGeneration++;queue.replaceChildren();status.textContent="";
         panel.hidden=true;open.setAttribute("aria-expanded","false");
-        posting=false;refresh.disabled=false;open.disabled=false;
+        posting=false;needsRefresh=true;refresh.disabled=false;open.disabled=false;
     }
     function hide(restoreIfBody=false){
         const focus=nav.contains(document.activeElement)||panel.contains(document.activeElement)||(restoreIfBody&&document.activeElement===document.body);
         clear();nav.remove();panel.remove();
         if(focus&&!account.hidden)account.querySelector("#portal-logout")?.focus();
     }
-    function visible(v){return v===version&&!account.hidden;}
+    function visible(v){return v===version&&active();}
     async function sync(){
-        if(account.hidden){hide();return;}
+        if(!active()){hide();return;}
         const v=++version;
         try{
-            const r=await fetch(base+"/access",{cache:"no-store"});
+            const r=await fetch(base+"/access",request);
             if(!visible(v))return;
-            if(r.status===401){onUnauthorized();return;}
+            if(r.status===401){hide();onUnauthorized();return;}
             if(r.status===204){if(!nav.isConnected)account.append(nav,panel);}
             else hide();
         }catch{if(visible(v))hide();}
     }
-    new MutationObserver(()=>void sync()).observe(account,{attributes:true,attributeFilter:["hidden"]});
+    const scopeObserver=new MutationObserver(()=>void sync());
+    scopeObserver.observe(account,{attributes:true,attributeFilter:["hidden"]});
+    scopeObserver.observe(document.body,{attributes:true,attributeFilter:["data-role"]});
+    document.addEventListener("visibilitychange",()=>{if(document.hidden)hide();else void sync();});
+    window.addEventListener("pagehide",()=>hide());
+    window.addEventListener("pageshow",event=>{if(event.persisted)void sync();});
     void sync();
     async function load(result=""){
+        if(!active()||panel.hidden){hide();return;}
         const v=++version;
-        refresh.disabled=true;queue.replaceChildren();status.textContent="در حال دریافت پیشنهادها…";
+        needsRefresh=true;refresh.disabled=true;queue.replaceChildren();status.textContent="در حال دریافت پیشنهادها…";
         try{
-            const r=await fetch(approved?base+"/approved":base,{cache:"no-store"});
+            const r=await fetch(approved?base+"/approved":base,request);
             if(!visible(v))return;
-            if(r.status===401){onUnauthorized();return;}
+            if(r.status===401){hide();onUnauthorized();return;}
             if(r.status===403){hide(true);return;}
             if(!r.ok)throw Error();
             const data=await r.json();
             if(!visible(v))return;
-            if(!Array.isArray(data.offers))throw Error();
+            if(r.status!==200||!validQueue(data))throw Error();
             for(const [index,row] of data.offers.entries()){
                 const summary=number.format(row.discountBasisPoints/100)+"٪ تخفیف · ظرفیت هر سانس: "+number.format(row.quotaPerWindow);
                 const dates=date.format(new Date(row.firstLocalDate+"T00:00:00Z"))+" تا "+date.format(new Date(row.lastLocalDate+"T00:00:00Z"));
-                const times=clock(row.startsAtLocal)+" تا "+clock(row.endsAtLocal)+(row.endsAtLocal<row.startsAtLocal?" روز بعد":"");
+                const times=clock(row.startsAtLocal)+" تا "+clock(row.endsAtLocal)+(timeKey(row.endsAtLocal)<timeKey(row.startsAtLocal)?" روز بعد":"");
                 const availability=row.branchSuspended?"شعبه تعلیق است.":row.branchBusinessReview!==1?"تأیید نهایی شعبه ثبت نشده.":"";
                 const li=el("li");li.append(el("strong",{},row.branchName),el("p",{},summary),el("p",{},dates+" · "+times));
                 if(availability)li.append(el("p",{},availability));
-                if(!validId(row.id)||typeof row.version!=="string"||!/^[A-Za-z0-9+/]{11}=$/.test(row.version))throw Error();
                 const floor=data.minimumDiscountBasisPoints;
-                if(!approved&&(!Number.isSafeInteger(floor)||floor<1||floor>10000))throw Error();
                 const publishable=row.discountBasisPoints>=floor&&row.discountBasisPoints<10000;
                 if(!approved&&!publishable)li.append(el("p",{},row.discountBasisPoints===10000
-                    ?"تخفیف ۱۰۰٪ تا آماده شدن رزرو رایگان قابل انتشار نیست."
+                    ?"تخفیف ۱۰۰٪ ثبت شده و در انتظار بررسی است؛ تا آماده شدن رزرو رایگان قابل انتشار نیست."
                     :"این پیشنهاد کمتر از کف مجاز "+number.format(floor/100)+"٪ است."));
                 for(const actionName of approved?["stop"]:publishable?["approve","reject"]:["reject"]){
                     const actionLabel=actionLabels[actionName];
@@ -90,13 +130,13 @@ function mountOfferQueue(account,onUnauthorized,approved=false){
                     const id="manager-offer-"+actionName+"-confirm-"+index;
                     const confirm=el("input",{id,type:"checkbox",required:""});
                     const submit=el("button",{type:"submit",class:"secondary",disabled:""},actionLabel);
-                    confirm.addEventListener("change",()=>{submit.disabled=!confirm.checked;});
+                    confirm.addEventListener("change",()=>{submit.disabled=!confirm.checked||posting||needsRefresh||!visible(v)||panel.hidden;});
                     const label=actionName==="stop"?"تأیید می‌کنم خرید جدید با همین پیشنهاد متوقف شود.":actionName==="approve"
-                        ?"تأیید می‌کنم همین پیشنهاد برای خرید جدید فعال شود.":"تأیید می‌کنم که همین پیشنهاد رد شود.";
+                        ?"تأیید می‌کنم همین پیشنهاد تأیید شود؛ شرایط انتشار شعبه و خرید جداگانه بررسی می‌شوند.":"تأیید می‌کنم که همین پیشنهاد رد شود.";
                     form.append(confirm,el("label",{for:id},label),submit);
                     form.addEventListener("submit",event=>{
                         event.preventDefault();
-                        if(!visible(v)||posting||!confirm.checked)return;
+                        if(!visible(v)||panel.hidden||posting||needsRefresh||!confirm.checked)return;
                         void decideOffer(v,row,actionName);
                     });
                     li.append(form);
@@ -105,24 +145,31 @@ function mountOfferQueue(account,onUnauthorized,approved=false){
             }
             const listStatus=data.truncated?"۱۰۰ پیشنهاد با نزدیک‌ترین تاریخ پایان نمایش داده شده‌اند.":data.offers.length?"":approved?"پیشنهاد تأییدشده و متوقف‌نشده‌ای در محدودهٔ این حساب وجود ندارد.":"پیشنهاد فعالی برای بررسی در محدودهٔ این حساب وجود ندارد.";
             status.textContent=[result,listStatus].filter(Boolean).join(" ");
+            needsRefresh=false;
         }catch{
-            if(visible(v)){queue.replaceChildren();status.textContent=[result,"فهرست دریافت نشد؛ دوباره تلاش کنید."].filter(Boolean).join(" ");}
+            if(visible(v)){needsRefresh=true;queue.replaceChildren();status.textContent=[result,"فهرست دریافت نشد؛ دوباره تلاش کنید."].filter(Boolean).join(" ");}
         }finally{if(visible(v))refresh.disabled=false;}
     }
     async function decideOffer(v,row,actionName){
         const actionLabel=actionLabels[actionName];
         const action=++actionGeneration;
-        posting=true;refresh.disabled=true;open.disabled=true;
+        posting=true;needsRefresh=true;refresh.disabled=true;open.disabled=true;
         for(const control of queue.querySelectorAll("input,button"))control.disabled=true;
         status.textContent="در حال ثبت "+actionLabel+"…";
         try{
             const r=await fetch(base+"/"+encodeURIComponent(row.id)+"/"+actionName,{
-                method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},
+                ...request,method:"POST",headers:{"Content-Type":"application/json"},
                 body:JSON.stringify({expectedVersion:row.version,confirm:true})
             });
             if(!visible(v))return;
-            if(r.status===401){onUnauthorized();return;}
+            if(r.status===401){hide();onUnauthorized();return;}
             if(r.status===403){hide(true);return;}
+            if(r.ok){
+                const result=await r.json();
+                if(!visible(v))return;
+                const expected={approve:"approved",reject:"rejected",stop:"stopped"}[actionName];
+                if(r.status!==200||!exact(result,["status"])||result.status!==expected)throw Error();
+            }
             if(r.ok||r.status===404||r.status===409||r.status===422){
                 const result=r.ok?(actionName==="stop"?"پیشنهاد برای خرید جدید متوقف شد.":actionName==="approve"
                     ?"پیشنهاد تأیید شد.":"پیشنهاد رد شد."):r.status===409
@@ -275,9 +322,10 @@ export function mount(account,onUnauthorized){
             confirm,confirmLabel,submit,status);
         detail.replaceChildren(title,info,form);
         if(focus)title.focus();
+        let mustRefresh=false;
         form.addEventListener("submit",async e=>{
             e.preventDefault();
-            if(!live(g)||seq!==number||posting||!confirm.checked||!form.reportValidity())return;
+            if(!live(g)||seq!==number||posting||mustRefresh||!confirm.checked||!form.reportValidity())return;
             posting=true;submit.disabled=true;refresh.disabled=true;status.textContent="در حال ثبت تصمیم…";
             try{
                 const suspension=action.value==="suspend"||action.value==="resume";
@@ -289,6 +337,7 @@ export function mount(account,onUnauthorized){
                 if(r.status===404){await loadQueue(g); if(live(g))notice.textContent="این پرونده دیگر در محدودهٔ دسترسی نیست.";return;}
                 const payload=await r.json().catch(()=>({}));
                 if(!live(g)||seq!==number)return;
+                if(r.ok&&(r.status!==200||!["changed","unchanged"].includes(payload?.status)))throw Error();
                 if(r.ok||r.status===409&&payload.status==="stale-review"){
                     const text=r.ok?(payload.status==="unchanged"?"وضعیت پرونده از قبل همین بود.":"تصمیم ثبت شد."):
                         "پرونده پیش از ثبت تغییر کرده است. وضعیت تازه را ببینید و دوباره تصمیم بگیرید.";
@@ -299,11 +348,13 @@ export function mount(account,onUnauthorized){
                     if(live(g))notice.textContent=text;
                     return;
                 }
+                if(r.status>=500)throw Error();
                 status.textContent=r.status===409?"شرایط لازم برای تأیید کامل نیست؛ پرونده منتشر نشد.":"تصمیم ثبت نشد؛ گزینه‌ها را بررسی کنید.";
             }catch{
-                if(live(g)&&seq===number)status.textContent="پاسخ قطعی دریافت نشد؛ قبل از تلاش دوباره وضعیت را به‌روزرسانی کنید.";
+                if(live(g)&&seq===number){mustRefresh=true;confirm.checked=false;
+                    status.textContent="پاسخ قطعی دریافت نشد؛ قبل از تلاش دوباره وضعیت را به‌روزرسانی کنید.";}
             }finally{
-                if(live(g)){posting=false;submit.disabled=false;refresh.disabled=false;}
+                if(live(g)){posting=false;submit.disabled=mustRefresh;refresh.disabled=false;}
             }
         });
     }

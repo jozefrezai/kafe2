@@ -9,10 +9,96 @@ namespace Kafe2.Web;
 public static class Ui13MarketerOperations
 {
     // Register only on the authenticated marketer group.
-    public static void Map(RouteGroupBuilder marketer)
+    public static void Map(RouteGroupBuilder marketer,bool pendingOwnerEnabled=false)
     {
         marketer.MapGet("/operations", ReadAsync);
+        marketer.MapGet("/registration/cities", RegistrationCitiesAsync);
+        // Never enable the staged writer before the full onboarding release gate.
+        if (pendingOwnerEnabled)
+            marketer.MapPost("/registration", RegisterCafeAsync);
+        else
+            marketer.MapPost("/registration", () => PortalAvailability.Unavailable());
     }
+
+    private static async Task<IResult> RegisterCafeAsync(PendingCafeRegistrationRequest input,HttpContext http,
+        OrganizationSessions sessions,KafeDbContext db,TimeProvider clock,CancellationToken ct)
+    {
+        if(http.Request.Query.Count!=0)return Results.BadRequest();
+        var result=await new PendingCafeRegistrationWriter(db,clock).RegisterAsync(sessions,
+            http.Request.Cookies[Ui13OrganizationPortal.MarketerCookie],input,ct);
+        return result.Outcome switch
+        {
+            PendingCafeRegistrationOutcome.Created or PendingCafeRegistrationOutcome.Replayed when result.BranchId is Guid branch =>
+                Results.Ok(new{branchId=branch,state="pending",replay=result.Outcome==PendingCafeRegistrationOutcome.Replayed}),
+            PendingCafeRegistrationOutcome.Unauthorized=>Results.Unauthorized(),
+            PendingCafeRegistrationOutcome.Forbidden=>Results.StatusCode(403),
+            PendingCafeRegistrationOutcome.Conflict=>Results.Conflict(),
+            _=>Results.BadRequest()
+        };
+    }
+
+    // A branch-specific grant cannot recruit a new branch. Exclude demo cities and
+    // return only the city choices this authenticated marketer may use.
+    internal const string RegistrationPermission = "Branch.RegisterMarketer";
+    internal sealed record RegistrationCity(Guid Id, string Name);
+
+    // Role eligibility alone does not grant recruitment in every city. A branch-specific
+    // grant is intentionally ineligible; SQL BIN2 alone still pads trailing spaces.
+    internal static IQueryable<Guid?> RegistrationCityGrants(KafeDbContext db, Guid actor) =>
+        from a in db.Set<ScopedRoleAssignment>().AsNoTracking()
+        join g in db.Set<RolePermission>().AsNoTracking() on a.RoleId equals g.RoleId
+        where actor != Guid.Empty && a.UserId == actor && a.BranchId == null &&
+            EF.Functions.Collate(g.PermissionKey, "Latin1_General_100_BIN2") == RegistrationPermission &&
+            EF.Functions.DataLength(g.PermissionKey) == RegistrationPermission.Length * 2 &&
+            (a.CityId == null || db.Cities.Any(c => c.Id == a.CityId))
+        select a.CityId;
+
+    internal static IQueryable<RegistrationCity> RegistrationCityChoices(KafeDbContext db, Guid actor)
+    {
+        var grants = RegistrationCityGrants(db, actor);
+        return db.Cities.AsNoTracking().Where(c => c.Name != "بوشهر نمونه" &&
+            grants.Any(scope => scope == null || scope == c.Id)).OrderBy(c => c.Name).ThenBy(c => c.Id)
+            .Select(c => new RegistrationCity(c.Id, c.Name)).Take(101);
+    }
+
+    private static async Task<IResult> RegistrationCitiesAsync(HttpContext http, OrganizationSessions sessions,
+        KafeDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        if (http.Request.Query.Count != 0) return Results.BadRequest();
+        if (!http.Request.Cookies.TryGetValue(Ui13OrganizationPortal.MarketerCookie, out var bearer) ||
+            !OrganizationSessions.IsPortalBearer(bearer, OrganizationPortalRole.Marketer)) return Results.Unauthorized();
+        // Keep the existing read-only route, even while the registration writer is disabled.
+        if (!db.Database.IsSqlServer() || System.Transactions.Transaction.Current is not null ||
+            db.Database.CurrentTransaction is not null || db.Database.CreateExecutionStrategy().RetriesOnFailure ||
+            db.Database.GetDbConnection().State != System.Data.ConnectionState.Closed || db.ChangeTracker.Entries().Any())
+            return PortalAvailability.Unavailable();
+        RegistrationCity[] cities;
+        OrganizationSessionPrincipal actor;
+        try
+        {
+            await using (var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct))
+            {
+                if (await sessions.AuthenticateForPortalAsync(bearer, OrganizationPortalRole.Marketer, ct) is not { } current ||
+                    !FreshRegistrationActor(current, clock)) return Results.Unauthorized();
+                actor = current;
+                if (!await RegistrationCityGrants(db, actor.UserId).AnyAsync(ct)) return Results.StatusCode(403);
+                cities = await RegistrationCityChoices(db, actor.UserId).ToArrayAsync(ct);
+                if (!SameRegistrationActor(actor, await sessions.AuthenticateForPortalAsync(bearer,
+                    OrganizationPortalRole.Marketer, ct), clock)) return Results.Unauthorized();
+                // Serializable protects the exact grant and city observations until rollback.
+                await tx.RollbackAsync(ct);
+            }
+            if (!FreshRegistrationActor(actor, clock)) return Results.Unauthorized();
+            return Results.Ok(new { cities = cities.Take(100), truncated = cities.Length > 100 });
+        }
+        catch (System.Data.Common.DbException) { return PortalAvailability.Unavailable(); }
+        catch (InvalidOperationException) { return PortalAvailability.Unavailable(); }
+    }
+
+    internal static bool FreshRegistrationActor(OrganizationSessionPrincipal? actor, TimeProvider clock) =>
+        actor is not null && actor.UserId != Guid.Empty && actor.ExpiresUtc > clock.GetUtcNow();
+    internal static bool SameRegistrationActor(OrganizationSessionPrincipal prior, OrganizationSessionPrincipal? current,
+        TimeProvider clock) => current == prior && FreshRegistrationActor(current, clock);
 
     private static async Task<IResult> ReadAsync(HttpContext http, OrganizationSessions sessions,
         KafeDbContext db, TimeProvider clock, CancellationToken ct)

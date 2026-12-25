@@ -19,8 +19,17 @@ public sealed class OnsiteIncreaseWriter(KafeDbContext db, TimeProvider clock, O
 {
     internal const string SimulatedProvider = "synthetic-onsite";
 
-    public async Task<OnsiteIncreaseResult> StartAsync(Guid customer, Guid purchaseId, Guid requestId, long nominalRial,
-        CancellationToken ct = default)
+    public Task<OnsiteIncreaseResult> StartAsync(Guid customer, Guid purchaseId, Guid requestId, long nominalRial,
+        CancellationToken ct = default) => StartCoreAsync(customer,purchaseId,requestId,nominalRial,false,ct);
+
+    // Independent non-financial claim, only when the trusted manager policy
+    // enables onsite increases and the original visit and extra amount are both 100% free.
+    // No HTTP route or real payment/gateway is enabled here.
+    public Task<OnsiteIncreaseResult> ClaimZeroDueAsync(Guid customer,Guid purchaseId,Guid requestId,long nominalRial,
+        CancellationToken ct=default) => StartCoreAsync(customer,purchaseId,requestId,nominalRial,true,ct);
+
+    private async Task<OnsiteIncreaseResult> StartCoreAsync(Guid customer, Guid purchaseId, Guid requestId, long nominalRial,
+        bool zeroDueClaim,CancellationToken ct)
     {
         if (customer == Guid.Empty || purchaseId == Guid.Empty || requestId == Guid.Empty || nominalRial <= 0)
             return new(OnsiteIncreaseOutcome.Invalid);
@@ -38,7 +47,11 @@ public sealed class OnsiteIncreaseWriter(KafeDbContext db, TimeProvider clock, O
             p.RequestKey == requestId, ct);
         if (prior is not null)
         {
-            if (!prior.IsOnsiteIncrease || prior.NominalRial != nominalRial) return new(OnsiteIncreaseOutcome.ChangedRequest);
+            if (!prior.IsOnsiteIncrease || prior.NominalRial != nominalRial ||
+                zeroDueClaim != (prior.TotalRial==0))return new(OnsiteIncreaseOutcome.ChangedRequest);
+            if(zeroDueClaim)
+                return await ZeroDueOnsiteEvidence.IsConfirmedAsync(db,order,prior,ct)
+                    ?new(OnsiteIncreaseOutcome.Replayed,prior.Id):new(OnsiteIncreaseOutcome.NeedsReview);
             var priorAttempt = await db.Set<GatewayAttempt>().AsNoTracking().Where(a => a.PaymentId == prior.Id)
                 .Select(a => (Guid?)a.Id).SingleOrDefaultAsync(ct);
             return new(OnsiteIncreaseOutcome.Replayed, prior.Id, priorAttempt, prior.GatewayRial);
@@ -52,20 +65,46 @@ public sealed class OnsiteIncreaseWriter(KafeDbContext db, TimeProvider clock, O
             """).SingleOrDefaultAsync(ct);
         var rate = policy.DiscountBasisPoints ?? adjustedRate ?? order.DiscountBasisPoints;
         var existing = await db.Set<PurchasePayment>().AsNoTracking().Where(p => p.PurchaseId == order.Id).ToListAsync(ct);
-        var baseline = existing.SingleOrDefault(p => !p.IsOnsiteIncrease && p.State == PaymentState.Received);
-        if (baseline is null || baseline.TotalRial != order.PayableRial ||
-            !await db.Set<LedgerDocument>().AnyAsync(d => d.PurchaseId == order.Id && d.EventKey == $"checkout:initial:{baseline.Id:N}", ct))
-            return new(OnsiteIncreaseOutcome.NeedsReview);
+        var baselines=existing.Where(p=>!p.IsOnsiteIncrease&&p.State==PaymentState.Received).ToArray();
+        if(baselines.Length!=1||baselines[0].TotalRial!=order.PayableRial)return new(OnsiteIncreaseOutcome.NeedsReview);
+        var baseline=baselines[0];
+        if(zeroDueClaim){
+            if(order.PayableRial!=0||rate!=10_000||adjustedRate is not null)return new(OnsiteIncreaseOutcome.RateUnsupported);
+            if(await db.Set<LedgerDocument>().AnyAsync(d=>d.PurchaseId==order.Id,ct)||
+                !await InitialCheckoutEvidence.IsConfirmedAsync(db,order,baseline,ct))return new(OnsiteIncreaseOutcome.NeedsReview);
+        }else{
+            // Preserve the established positive-money increase workflow. Mixed
+            // paid/free visits are not activated by this limited internal path.
+            if(rate>=10_000||order.PayableRial==0)return new(OnsiteIncreaseOutcome.RateUnsupported);
+            if(!await db.Set<LedgerDocument>().AnyAsync(d=>d.PurchaseId==order.Id&&d.EventKey==$"checkout:initial:{baseline.Id:N}",ct))
+                return new(OnsiteIncreaseOutcome.NeedsReview);
+        }
         if (existing.Any(p => p.IsOnsiteIncrease && p.State is PaymentState.Created or PaymentState.Verifying or PaymentState.Uncertain))
             return new(OnsiteIncreaseOutcome.EarlierPaymentPending);
         var paid = existing.Where(p => p.IsOnsiteIncrease && p.State == PaymentState.Received).ToArray();
         if (paid.Length >= policy.MaximumCount || paid.Sum(p => (decimal)p.NominalRial) + nominalRial > policy.MaximumNominalRial)
             return new(OnsiteIncreaseOutcome.LimitReached);
+        if(zeroDueClaim)
+            foreach(var extra in paid)
+                if(!await ZeroDueOnsiteEvidence.IsConfirmedAsync(db,order,extra,ct))
+                    return new(OnsiteIncreaseOutcome.NeedsReview);
         var payable = PriceAndRefundPolicy.ApplyDiscount(nominalRial, rate);
-        if (payable == 0) return new(OnsiteIncreaseOutcome.Invalid);
+        if(zeroDueClaim ? payable!=0 : payable==0)return new(OnsiteIncreaseOutcome.Invalid);
         var pay = new PurchasePayment { Id = Guid.NewGuid(), PurchaseId = order.Id, RequestedById = customer,
             RequestKey = requestId, IsOnsiteIncrease = true, NominalRial = nominalRial, DiscountBasisPoints = rate,
-            GatewayRial = payable, TotalRial = payable, State = PaymentState.Verifying };
+            GatewayRial = payable, TotalRial = payable, State = zeroDueClaim?PaymentState.Received:PaymentState.Verifying };
+        if(zeroDueClaim){
+            if(!ZeroDueOnsiteEvidence.IsExact(order,pay))return new(OnsiteIncreaseOutcome.Invalid);
+            db.Add(pay);
+            AddEvent("onsite-zero-due-confirmed",pay,now);
+            await db.SaveChangesAsync(ct);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT dbo.ZeroDueOnsiteProofs(PaymentId,PurchaseId,BookingId,RecordedUtc)
+                VALUES({pay.Id},{order.Id},{booking.Id},{now})
+                """,ct);
+            await tx.CommitAsync(ct);
+            return new(OnsiteIncreaseOutcome.Posted,pay.Id);
+        }
         var attempt = new GatewayAttempt { Id = Guid.NewGuid(), PaymentId = pay.Id, ProviderCode = SimulatedProvider,
             RequestReference = pay.Id.ToString("N"), State = PaymentState.Verifying, StartedUtc = now };
         db.AddRange(pay, attempt);
@@ -190,7 +229,7 @@ public sealed class OnsiteIncreaseWriter(KafeDbContext db, TimeProvider clock, O
     private void ValidatePolicy()
     {
         if (policy.MaximumCount is < 1 or > 20 || policy.MaximumNominalRial <= 0 ||
-            policy.MaximumMinutesFromArrival is < 1 or > 720 || policy.DiscountBasisPoints is < 0 or >= 10_000)
+            policy.MaximumMinutesFromArrival is < 1 or > 720 || policy.DiscountBasisPoints is < 0 or > 10_000)
             throw new ArgumentException("Invalid trusted onsite policy.");
     }
 }

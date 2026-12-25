@@ -55,7 +55,7 @@ summary{display:flex;align-items:center;justify-content:space-between;padding:1r
 .map-homepage .pin circle{fill:#086879;stroke-width:2.6}.map-homepage .pin.active circle{fill:#915124;stroke:#ffed9b;stroke-width:4}
 .map-filters{position:absolute;inset-block-start:12px;inset-inline:12px;display:flex;align-items:flex-start;justify-content:center;gap:7px;z-index:3;pointer-events:none;flex-wrap:wrap}
 .map-chips,.map-order{display:flex;gap:6px;align-items:center;pointer-events:auto}
-.map-filters button,.map-filters select{border:1px solid var(--map-outline);border-radius:24px;padding:6px 12px;min-height:38px;box-shadow:0 2px 5px #11354422;background:var(--card);color:var(--ink);font-size:.82rem;white-space:nowrap}
+.map-filters button,.map-filters select{border:1px solid var(--map-outline);border-radius:24px;padding:6px 12px;min-height:44px;box-shadow:0 2px 5px #11354422;background:var(--card);color:var(--ink);font-size:.82rem;white-space:nowrap}
 .map-filters button[aria-pressed=true]{background:var(--map-blue);border-color:var(--map-blue);color:#fff}
 .map-homepage .map-title{inset-inline-start:10px;inset-inline-end:auto;top:auto;bottom:12px;border:1px solid var(--map-outline);padding:5px 10px;z-index:2;max-width:calc(100% - 64px);font-size:.82rem}
 .map-homepage .map-title small{font-size:.7rem}.map-homepage .map-tip{display:none}
@@ -70,7 +70,7 @@ summary{display:flex;align-items:center;justify-content:space-between;padding:1r
  .map-homepage .layout{height:auto;min-height:100dvh;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(300px,54svh) minmax(115px,auto) auto;grid-template-areas:"search" "map" "panel" "rail"}
  .map-homepage .search{position:sticky;top:0;z-index:6;border:0;padding:8px;background:var(--soft)}
  .map-homepage .map{height:100%;min-height:300px}
- .map-filters{inset-inline:5px;inset-block-start:8px;gap:5px}.map-filters button,.map-filters select{font-size:.74rem;min-height:34px;padding:5px 9px}
+ .map-filters{inset-inline:5px;inset-block-start:8px;gap:5px}.map-filters button,.map-filters select{font-size:.74rem;min-height:44px;padding:5px 9px}
  .map-homepage #panel{overflow:visible;border-inline-end:0;border-radius:18px 18px 0 0;margin-top:-10px;background:var(--card);z-index:3;border:1px solid var(--map-outline);box-shadow:0 -4px 12px #16334319}
  .map-homepage #panel>summary{top:62px;border-radius:18px 18px 0 0}.map-homepage .city-card{padding:12px 14px}.map-homepage .city-card p{max-width:none}
  .map-rail{position:sticky;bottom:0;flex-direction:row;align-items:center;justify-content:space-evenly;gap:3px;padding:3px 4px max(3px,env(safe-area-inset-bottom));border:0;border-top:1px solid var(--map-outline);font-size:.7rem;z-index:5}
@@ -101,6 +101,13 @@ summary{display:flex;align-items:center;justify-content:space-between;padding:1r
  .map-homepage #panel{margin:0 7px;max-height:53dvh;min-height:0;overflow:auto;z-index:3;overscroll-behavior:contain;border-radius:18px 18px 0 0;scroll-margin-top:0}
  .map-homepage #panel>summary{top:0}
  .map-homepage .map-filters{top:65px;right:5px;left:5px}
+ /* Position only the mobile filter overlay after the actual search border box.
+    Fixed positioning gives it the viewport containing block, not the map's
+    absolute-child containing block. Keep the fixed map and all layers intact. */
+ @supports (anchor-name:--kafe-public-map-search) and (position-anchor:--kafe-public-map-search) and (top:calc(anchor(bottom,65px) + 8px)){
+  .map-homepage .layout:not(.panel-collapsed)>.search{anchor-name:--kafe-public-map-search}
+  .map-homepage .layout:not(.panel-collapsed)>.map>.map-filters{position:fixed;position-anchor:--kafe-public-map-search;top:calc(anchor(bottom,65px) + 8px)}
+ }
  .map-homepage .map-title{inset-inline-start:12px;bottom:112px}
  .map-homepage .map-controls{bottom:112px}
  .map-homepage .layout:has(#panel[open]) .map-controls,.map-homepage .layout:has(#panel[open]) .map-title{bottom:min(calc(53dvh + 58px),calc(100dvh - 247px))}
@@ -197,6 +204,13 @@ summary{display:flex;align-items:center;justify-content:space-between;padding:1r
 .map-homepage .slot-top .ui-icon{width:16px;height:16px}.map-homepage #slot-status{color:var(--ink);font-size:.8rem;margin:8px 0}
 .map-homepage #slot-status:empty{display:none}.map-homepage .empty-slots{font-size:.82rem;color:var(--muted)}
 .map-homepage #branch-menu{padding-inline-start:18px;color:var(--muted);font-size:.8rem}
+.map-homepage #branch-menu[tabindex="0"]:focus-visible{outline-offset:-3px}
+/* Category controls remain above the independently scrollable public menu. */
+.map-homepage #catalog-menu-categories{display:flex;gap:.35rem;overflow-x:auto;min-inline-size:0;max-inline-size:100%;padding:3px;scrollbar-width:thin}
+.map-homepage #catalog-menu-categories button{flex:0 0 auto;max-inline-size:min(100%,16rem);min-height:44px;white-space:normal;overflow-wrap:anywhere;text-align:start;border:2px solid var(--line);padding:.35rem .6rem;background:var(--card);color:var(--ink);font-size:.82rem}
+.map-homepage #catalog-menu-categories button[aria-pressed=true]{border-color:var(--map-blue);background:var(--soft);font-weight:700}
+.map-homepage .catalog-menu-filter:has(#catalog-menu-categories:not([hidden])){grid-template-columns:minmax(0,1fr)}
+.map-homepage .catalog-menu-filter{display:grid;gap:.35rem;margin:.75rem 0 .4rem}.map-homepage .catalog-menu-filter label{font-weight:600}.map-homepage .catalog-menu-filter input{width:100%;min-width:0}.map-homepage .catalog-menu-filter small,.map-homepage .catalog-menu-filter [role=status]{color:var(--muted);font-size:.8rem;margin:0}
 @media (prefers-reduced-motion:no-preference){.map-homepage .venue-choice,.map-homepage .slot-chip{transition:background .16s ease,border-color .16s ease}}
 
 
@@ -309,3 +323,10 @@ input[type=checkbox],input[type=radio],input[type=range],progress{accent-color:v
   box-shadow:0 2px 6px #1235;
 }
 .map-filters #customer-login-link:focus-visible{outline:3px solid #092646;outline-offset:2px}
+
+/* Recent explicit public searches: a compact, dismissible panel, no map reflow. */
+.map-homepage #recent-search-toggle{flex:0 0 auto;min-height:44px;white-space:nowrap;padding-inline:8px;font-size:.83rem}
+.map-homepage :is(#recent-search-panel,#current-suggestion-panel){position:absolute;inset-inline:8px;top:100%;z-index:8;background:var(--card);color:var(--ink);border:1px solid var(--map-outline);border-radius:12px;padding:10px;box-shadow:0 4px 18px #173a4838;max-height:45dvh;overflow:auto}
+.map-homepage :is(#recent-search-panel,#current-suggestion-panel) p{margin:0 0 6px;font-size:.85rem;color:var(--muted)}
+.map-homepage :is(#recent-search-list,#current-suggestion-list){list-style:none;margin:0 0 6px;padding:0;display:grid;gap:4px}
+.map-homepage :is(#recent-search-list,#current-suggestion-list) button{width:100%;text-align:start;overflow-wrap:anywhere}

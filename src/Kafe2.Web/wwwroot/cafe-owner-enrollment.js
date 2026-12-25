@@ -3,6 +3,8 @@
     const login=document.getElementById("enroll-login"),profile=document.getElementById("enroll-profile");
     const status=document.getElementById("enroll-status"),base="/api/discovery/cafe-enrollment";
     const reveal=document.getElementById("enroll-reveal"),secret=login.elements.password;
+    let profileEvidence=null;
+    const evidenceShape=x=>typeof x==="string"&&x.length>0&&x.length<=512&&!/[^A-Za-z0-9_-]/.test(x);
     function showSecret(visible){
         secret.type=visible?"text":"password";
         reveal.setAttribute("aria-pressed",String(visible));
@@ -18,7 +20,7 @@
     workspace.textContent="ورود به پنل همین کافه";
     workspace.hidden=true;
     profile.append(workspace);
-    function signedOut(){workspace.hidden=true;showSecret(false);secret.value="";profile.hidden=true;profile.reset();document.getElementById("enroll-cafe").textContent="";login.hidden=false;}
+    function signedOut(){profileEvidence=null;workspace.hidden=true;showSecret(false);secret.value="";profile.hidden=true;profile.reset();document.getElementById("enroll-cafe").textContent="";login.hidden=false;}
     function unavailable(){
         signedOut();login.hidden=true;
         status.textContent="سرویس امن تکمیل پرونده فعلاً در دسترس نیست. کمی بعد دوباره صفحه را باز کنید.";
@@ -27,7 +29,12 @@
         const r=await request("/profile");
         if(r.status===401){signedOut();return false;}
         if(!r.ok){unavailable();return false;}
-        const d=await r.json();document.getElementById("enroll-cafe").textContent=d.cafeName;
+        const d=await r.json();
+        // Windows-only preview always returns the explicit boolean sharedJourney.
+        // Ordinary normal portal requires displayed-session proof; no silent downgrade.
+        if(!evidenceShape(d.profileEvidence)&&typeof d.sharedJourney!=="boolean"){unavailable();return false;}
+        profileEvidence=evidenceShape(d.profileEvidence)?d.profileEvidence:null;
+        document.getElementById("enroll-cafe").textContent=d.cafeName;
         for(const k of ["ownerName","contactPhone","description"])profile.elements[k].value=d[k]??"";
         login.hidden=true;profile.hidden=false;workspace.hidden=!d.sharedJourney;return true;
     }
@@ -49,8 +56,10 @@
         e.preventDefault();const button=profile.querySelector("button[type=submit]");button.disabled=true;
         try{
             const r=await request("/profile",{ownerName:profile.elements.ownerName.value,
-                contactPhone:profile.elements.contactPhone.value,description:profile.elements.description.value});
+                contactPhone:profile.elements.contactPhone.value,description:profile.elements.description.value,
+                ...(profileEvidence?{profileEvidence}:{})});
             if(r.status===503){status.textContent="سرویس در دسترس نیست. پیش‌نویس ذخیره نشد؛ دوباره تلاش کنید.";return;}
+            if(r.status===409){signedOut();status.textContent="نشست این پرونده تغییر کرده است. اطلاعات ذخیره نشد؛ دوباره وارد پرونده شوید.";return;}
             if(r.status===401)signedOut();
             status.textContent=r.ok?"پیش‌نویس خصوصی ذخیره شد.":r.status===401?"نشست پایان یافته؛ دوباره وارد شوید.":"اطلاعات ذخیره نشد؛ فیلدها را بررسی کنید.";
         }catch{status.textContent="ارتباط با برنامه برقرار نشد.";}finally{button.disabled=false;}

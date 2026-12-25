@@ -75,7 +75,8 @@ export function mountMarketerOperations(account) {
             const {assignedCount:assigned,byCaseState:assignments}=data.currentAssignments;
             const introduced=data.registrations.byCaseState;
             if (data.days !== Number(day) || approved > total || ![total, approved, assigned].every(isCount) ||
-                !validStates(introduced,total) || !validStates(assignments,assigned)) throw Error();
+                !validStates(introduced,total) || !validStates(assignments,assigned) ||
+                approved < introduced.approved || approved > introduced.approved + introduced.suspended) throw Error();
             results.append(
                 create("li", "شعبه‌هایی که در این بازه معرفی کردم: " + format(total)),
                 create("li", "از این تعداد، دارای تأیید مدیر (شامل تعلیق‌شده‌ها): " + format(approved)),

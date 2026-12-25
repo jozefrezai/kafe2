@@ -1,0 +1,85 @@
+# UNARMED REVIEW-ONLY candidate. Do not rename, commit or trigger before independent
+# approval of private source, plan credits, project visibility, exact branch/commit,
+# pinned Windows VM image and installed .NET SDK. Normal pushes use false and do not run.
+version: 2.1
+
+parameters:
+  run-isolated-five:
+    type: boolean
+    default: false
+  approved-branch:
+    type: string
+    default: ""
+  approved-commit:
+    type: string
+    default: ""
+  approved-sdk:
+    type: string
+    default: ""
+  approved-image:
+    type: string
+    default: "windows-server-2022-gui:current"
+
+jobs:
+  five-localdb-review:
+    machine:
+      image: << pipeline.parameters.approved-image >>
+    resource_class: windows.medium
+    parallelism: 1
+    environment:
+      PHASE13_APPROVED_BRANCH: << pipeline.parameters.approved-branch >>
+      PHASE13_APPROVED_COMMIT: << pipeline.parameters.approved-commit >>
+      PHASE13_APPROVED_SDK: << pipeline.parameters.approved-sdk >>
+      PHASE13_APPROVED_IMAGE: << pipeline.parameters.approved-image >>
+      PHASE13_ACTUAL_REPO_OWNER: << pipeline.git.repo_owner >>
+      PHASE13_ACTUAL_REPO_NAME: << pipeline.git.repo_name >>
+      PHASE13_ACTUAL_CHECKOUT_BRANCH: << pipeline.git.branch >>
+      PHASE13_ACTUAL_CHECKOUT_SHA: << pipeline.git.revision >>
+      PHASE13_ACTUAL_CONFIG_REPO: << pipeline.config.repository.name >>
+      PHASE13_ACTUAL_CONFIG_REF: << pipeline.config.ref >>
+      PHASE13_ACTUAL_CONFIG_SHA: << pipeline.config.sha >>
+      PHASE13_ACTUAL_CONFIG_PATH: << pipeline.config.file_path >>
+      PHASE13_ACTUAL_EVENT: << pipeline.event.name >>
+      PHASE13_ACTUAL_PROJECT_SLUG: << pipeline.project.slug >>
+      PHASE13_ACTUAL_INTEGRATION: << pipeline.integration_source >>
+    steps:
+      - run:
+          name: Require explicit approved private branch identity before checkout
+          shell: powershell.exe
+          command: |
+            $ErrorActionPreference = 'Stop'
+            if ($env:CIRCLECI -ne 'true' -or $env:OS -ne 'Windows_NT') { throw 'Windows CircleCI required' }
+            if ($env:CIRCLE_PROJECT_ID -cne 'c51298f5-d5e9-4ee2-9d06-e065dc852c1e' -or $env:PHASE13_ACTUAL_PROJECT_SLUG -cne 'circleci/PYnSYDSJTn6iK7pP2xZMUi/RLTBpY4b2kJAz4PbufYGDK') { throw 'Wrong project' }
+            if ($env:PHASE13_ACTUAL_INTEGRATION -cne 'github_app' -or $env:PHASE13_ACTUAL_EVENT -cne 'api') { throw 'Wrong integration/event' }
+            if ($env:PHASE13_ACTUAL_REPO_OWNER -cne 'jozefrezai' -or $env:PHASE13_ACTUAL_REPO_NAME -cne 'kafe2' -or $env:PHASE13_ACTUAL_CONFIG_REPO -cne 'jozefrezai/kafe2') { throw 'Wrong repository' }
+            if ($env:PHASE13_ACTUAL_CHECKOUT_BRANCH -cne $env:PHASE13_APPROVED_BRANCH -or $env:PHASE13_ACTUAL_CONFIG_REF -cne ('refs/heads/' + $env:PHASE13_APPROVED_BRANCH) -or $env:PHASE13_ACTUAL_CONFIG_PATH -cne '.circleci/config.yml') { throw 'Wrong checkout/config ref or path' }
+            if ($env:PHASE13_ACTUAL_CHECKOUT_SHA -cne $env:PHASE13_APPROVED_COMMIT -or $env:PHASE13_ACTUAL_CONFIG_SHA -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Wrong checkout/config commit' }
+            if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-phase13-circleci-93f5fdb0c943' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
+            if ($env:PHASE13_APPROVED_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:CIRCLE_SHA1 -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Commit mismatch' }
+            if ($env:PHASE13_APPROVED_SDK -cnotmatch '^10\.0\.[0-9]{3}$') { throw 'Exact installed SDK required' }
+            if ($env:PHASE13_APPROVED_IMAGE -cnotmatch '^windows-server-2022-gui:[0-9]{4}\.[0-9]{2}\.[0-9]+$') { throw 'Exact available pinned machine tag required' }
+      - checkout
+      - run:
+          name: Native five-group test-only review on disposable LocalDB
+          shell: powershell.exe
+          no_output_timeout: 20m
+          command: |
+            $ErrorActionPreference = 'Stop'
+            & ./.circleci/phase13/Run-V60-FiveGroups.REVIEW.ps1 -ManualApproved -ApprovedBranch $env:PHASE13_APPROVED_BRANCH -ApprovedCommit $env:PHASE13_APPROVED_COMMIT -ApprovedSdk $env:PHASE13_APPROVED_SDK -ApprovedImage $env:PHASE13_APPROVED_IMAGE
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # No artifact, cache, workspace or test-results upload step. The runner can
+      # emit a strictly allowlisted JSON projection only in controlled private logs.
+
+workflows:
+  manual-five-isolated:
+    when:
+      and:
+        - << pipeline.parameters.run-isolated-five >>
+        - equal: [api, << pipeline.event.name >>]
+    jobs:
+      - five-localdb-review:
+          filters:
+            branches:
+              only: draft/kafe2-phase13-circleci-93f5fdb0c943
+            tags:
+              ignore: /.*/

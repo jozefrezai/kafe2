@@ -32,11 +32,16 @@ public sealed class VisitCredentialIssueWriter(KafeDbContext db, TimeProvider cl
         if (extended is { } e && e > deadline) deadline = e;
         if (b.State != BookingState.Confirmed || now >= deadline || await db.Set<Visit>().AnyAsync(v => v.BookingId == b.Id, ct))
             return new(VisitCredentialIssueOutcome.TooLate);
-        var paid = await (from p in db.Set<PurchasePayment>() join o in db.Set<Purchase>() on p.PurchaseId equals o.Id
+        var paid = await (from p in db.Set<PurchasePayment>().AsNoTracking()
+            join o in db.Set<Purchase>().AsNoTracking() on p.PurchaseId equals o.Id
             where o.BookingId == b.Id && p.State == PaymentState.Received && !p.IsOnsiteIncrease
-            select new { p.Id, oId = o.Id }).SingleOrDefaultAsync(ct);
-        if (paid is null || !await db.Set<LedgerDocument>().AnyAsync(d => d.PurchaseId == paid.oId &&
-            d.EventKey == $"checkout:initial:{paid.Id:N}", ct)) return new(VisitCredentialIssueOutcome.TooLate);
+            select new { Payment = p, Order = o }).SingleOrDefaultAsync(ct);
+        if (paid is null) return new(VisitCredentialIssueOutcome.TooLate);
+        var confirmed = paid.Payment.TotalRial > 0
+            ? await db.Set<LedgerDocument>().AnyAsync(d => d.PurchaseId == paid.Order.Id &&
+                d.EventKey == $"checkout:initial:{paid.Payment.Id:N}", ct)
+            : await InitialCheckoutEvidence.IsConfirmedAsync(db, paid.Order, paid.Payment, ct);
+        if (!confirmed) return new(VisitCredentialIssueOutcome.TooLate);
         var old = await db.Set<EntryCredential>().Where(x => x.BookingId == b.Id).ToListAsync(ct);
         if (old.Any(c => c.InvalidatedUtc == null) && !replace) return new(VisitCredentialIssueOutcome.AlreadyIssued);
         var used = old.Select(x => x.SecretDigest).ToHashSet(StringComparer.OrdinalIgnoreCase);

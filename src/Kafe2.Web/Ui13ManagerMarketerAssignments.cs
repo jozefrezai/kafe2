@@ -1,4 +1,5 @@
 using System.Data;
+using System.Data.Common;
 using Kafe2.Domain.Trading;
 using Kafe2.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -12,11 +13,13 @@ internal static class Ui13ManagerMarketerAssignments
     {
         Ui13ManagerMarketerDelegation.Map(manager, cookie);
         manager.MapGet("/marketer-assignments", async (HttpContext http, OrganizationSessions sessions,
-            KafeDbContext db, CancellationToken ct) =>
+            KafeDbContext db, TimeProvider clock,CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "private, no-store";
             if (!http.Request.IsHttps) return PortalAvailability.Unavailable();
-            if (!http.Request.Cookies.TryGetValue(cookie, out var token)) return Results.Unauthorized();
+            var origin=http.Request.Headers.Origin;
+            if(origin.Count!=0&&(origin.Count!=1||!string.Equals(origin[0],$"https://{http.Request.Host.Value}",StringComparison.Ordinal)))return Results.StatusCode(403);
+            if (!http.Request.Cookies.TryGetValue(cookie, out var token)||!OrganizationSessions.IsPortalBearer(token, OrganizationPortalRole.Manager)) return Results.Unauthorized();
             var q = http.Request.Query;
             var access = q.Count == 1 && q.TryGetValue("access", out var supplied) && supplied.Count == 1 && supplied[0] == "";
             var prefix = "";
@@ -26,43 +29,41 @@ internal static class Ui13ManagerMarketerAssignments
                     names[0] is not { Length: <= 80 } raw || raw.Any(char.IsControl) ||
                     (prefix = raw.Trim()).Length == 0) return Results.BadRequest();
             }
-
-            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-            if (await sessions.AuthenticateForPortalAsync(token, OrganizationPortalRole.Manager, ct) is not { } actor)
-                return Results.Unauthorized();
-            var scope = new BranchAccessReader(db).ScopedBranchIds(actor.UserId, "Roles.AssignMarketer");
-            var branches = from branch in db.Branches.AsNoTracking()
-                           join business in db.Businesses.AsNoTracking() on branch.BusinessId equals business.Id
-                           where business.Type == VenueType.Cafe && scope.Contains(branch.Id)
-                           select branch;
-            if (!await branches.AnyAsync(ct)) return Results.StatusCode(403);
-            if (access) { await tx.CommitAsync(ct); return Results.NoContent(); }
-
-            var matching = prefix.Length == 0 ? branches : branches.Where(b => b.Name.StartsWith(prefix));
-            var page = await matching.OrderBy(b => b.Name).ThenBy(b => b.Id)
-                .Select(b => new { b.Id, b.Name, b.CityId }).Take(101).ToArrayAsync(ct);
-            var ids = page.Take(100).Select(b => b.Id).ToArray();
-            var grants = from assignment in db.Set<ScopedRoleAssignment>().AsNoTracking()
-                         join grant in db.Set<RolePermission>().AsNoTracking() on assignment.RoleId equals grant.RoleId
-                         select new { assignment.UserId, assignment.BranchId, assignment.CityId, grant.PermissionKey };
-            var counts = await (from branch in branches
-                join grant in grants on (Guid?)branch.Id equals grant.BranchId
-                where ids.Contains(branch.Id) && (grant.PermissionKey == "Offers.Draft" || grant.PermissionKey == "Commission.Configure") &&
-                    grants.Any(eligible => eligible.UserId == grant.UserId && eligible.PermissionKey == "Branch.RegisterMarketer" &&
-                        ((eligible.CityId == null && eligible.BranchId == null) ||
-                          eligible.CityId == branch.CityId || eligible.BranchId == branch.Id))
-                select new { BranchId = branch.Id, grant.UserId, grant.PermissionKey })
-                .Distinct().GroupBy(x => new { x.BranchId, x.PermissionKey })
-                .Select(g => new { g.Key.BranchId, g.Key.PermissionKey, Count = g.Count() }).ToArrayAsync(ct);
-            await tx.CommitAsync(ct);
-
-            var totals = counts.ToDictionary(x => (x.BranchId, x.PermissionKey), x => x.Count);
-            return Results.Ok(new { branches = page.Take(100).Select(b => new
+            try
             {
-                b.Id, b.Name,
-                draft = totals.GetValueOrDefault((b.Id, "Offers.Draft")),
-                commission = totals.GetValueOrDefault((b.Id, "Commission.Configure"))
-            }), truncated = page.Length > 100 });
+                if(!Ui13ManagerMarketerGrantPolicy.CanBegin(db))return PortalAvailability.Unavailable();
+                IResult result;
+                DateTimeOffset expires;
+                await using(var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct))
+                {
+                    if (await sessions.AuthenticateForPortalAsync(token, OrganizationPortalRole.Manager, ct) is not { } actor||
+                        !Ui13ManagerMarketerGrantPolicy.Fresh(actor,clock))return Results.Unauthorized();
+                    var branches=Ui13ManagerMarketerGrantPolicy.CafeBranches(db,actor.UserId);
+                    if (!await branches.AnyAsync(ct)) return Results.StatusCode(403);
+                    if(access)result=Results.NoContent();
+                    else
+                    {
+                        var matching=prefix.Length==0?branches:branches.Where(b=>b.Name.StartsWith(prefix));
+                        var page=await matching.OrderBy(b=>b.Name).ThenBy(b=>b.Id).Select(b=>new{b.Id,b.Name}).Take(101).ToArrayAsync(ct);
+                        var ids=page.Take(100).Select(b=>b.Id).ToArray();
+                        var counts=await Ui13ManagerMarketerGrantPolicy.Counts(db,actor.UserId,ids).ToArrayAsync(ct);
+                        var totals=counts.ToDictionary(x=>(x.BranchId,x.PermissionKey),x=>x.Count);
+                        result=Results.Ok(new{branches=page.Take(100).Select(b=>new
+                        {b.Id,b.Name,draft=totals.GetValueOrDefault((b.Id,Ui13ManagerMarketerGrantPolicy.Draft)),
+                            commission=totals.GetValueOrDefault((b.Id,Ui13ManagerMarketerGrantPolicy.Commission))}).ToArray(),truncated=page.Length>100});
+                    }
+                    // Scope (including truncation sentinel) was applied inside the same SERIALIZABLE lease.
+                    // No new authorization observation is claimed after transaction release.
+                    if(!Ui13ManagerMarketerGrantPolicy.SameFresh(actor,await sessions.AuthenticateForPortalAsync(token,OrganizationPortalRole.Manager,ct),clock))
+                        return Results.Unauthorized();
+                    expires=actor.ExpiresUtc;
+                    await tx.RollbackAsync(ct);
+                }
+                if(expires<=clock.GetUtcNow())return Results.Unauthorized();
+                return result;
+            }
+            catch(DbException){return PortalAvailability.Unavailable();}
+            catch(InvalidOperationException){return PortalAvailability.Unavailable();}
         });
     }
 }

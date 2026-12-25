@@ -70,43 +70,12 @@ public sealed class CheckoutReconciliationWriter(KafeDbContext db, TimeProvider 
         if (honor && purchase.Kind == PurchaseKind.Preorder)
         {
             var items = await db.Set<PurchaseLine>().AsNoTracking().Where(l => l.PurchaseId == purchase.Id)
-                .Select(l => new { l.MenuVariantId, l.Quantity, l.OptionsSnapshotJson }).ToListAsync(ct);
-            if (items.Count == 0 || items.Any(l => l.MenuVariantId == null || l.Quantity <= 0))
+                .Select(l => new CheckoutStockLine(l.MenuVariantId,l.Quantity,l.OptionsSnapshotJson)).ToListAsync(ct);
+            if(!CheckoutStockAllocation.TryCollect(items,false,out var needed))
                 return new(CheckoutReconciliationOutcome.InvalidSnapshot);
-            var needed = new Dictionary<Guid, long>();
-            try
-            {
-                foreach (var line in items)
-                {
-                    var mainId = line.MenuVariantId!.Value;
-                    needed[mainId] = checked(needed.GetValueOrDefault(mainId) + line.Quantity);
-                    using var options = JsonDocument.Parse(line.OptionsSnapshotJson);
-                    if (options.RootElement.ValueKind != JsonValueKind.Object)
-                        return new(CheckoutReconciliationOutcome.InvalidSnapshot);
-                    if (!options.RootElement.TryGetProperty("StockParts", out var parts)) continue; // historical direct line
-                    if (parts.ValueKind != JsonValueKind.Array || parts.GetArrayLength() > 20)
-                        return new(CheckoutReconciliationOutcome.InvalidSnapshot);
-                    foreach (var part in parts.EnumerateArray())
-                    {
-                        if (part.ValueKind != JsonValueKind.Object || !part.TryGetProperty("VariantId", out var id) ||
-                            id.ValueKind != JsonValueKind.String || !id.TryGetGuid(out var component) ||
-                            component == Guid.Empty || component == mainId || !part.TryGetProperty("PerUnit", out var count) ||
-                            count.ValueKind != JsonValueKind.Number || !count.TryGetInt32(out var perUnit) || perUnit is <1 or >1000)
-                            return new(CheckoutReconciliationOutcome.InvalidSnapshot);
-                        needed[component] = checked(needed.GetValueOrDefault(component) + (long)line.Quantity * perUnit);
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is JsonException or OverflowException)
-            { return new(CheckoutReconciliationOutcome.InvalidSnapshot); }
-            foreach (var (id, quantity) in needed.OrderBy(x => x.Key))
-            {
-                if (!await BookingAllocation.Lock(db, "MenuVariants", id, ct)) { honor = false; break; }
-                var item = await db.Set<MenuVariant>().SingleOrDefaultAsync(v => v.Id == id && v.BranchId == booking.BranchId, ct);
-                if (item is null || quantity > int.MaxValue || item.StockOnHand is { } stock && stock < quantity)
-                { honor = false; break; }
-                if (item.StockOnHand is not null) stockChanges.Add((item, (int)quantity));
-            }
+            var locked=await CheckoutStockAllocation.LockAvailableAsync(db,booking.BranchId,needed,ct);
+            if(locked is null)honor=false;
+            else stockChanges=locked;
         }
         if (!honor && booking.State is not (BookingState.Held or BookingState.Expired or BookingState.Cancelled or BookingState.NoShow))
             return new(CheckoutReconciliationOutcome.NeedsReview);
@@ -151,7 +120,7 @@ public sealed class CheckoutReconciliationWriter(KafeDbContext db, TimeProvider 
         {
             if (payment.WalletRial > 0) Line(wallet!.Value, EntrySide.Debit, payment.WalletRial);
             Line(prepayment!.Value, EntrySide.Credit, payment.TotalRial);
-            foreach (var (variant, quantity) in stockChanges) variant.StockOnHand -= quantity;
+            CheckoutStockAllocation.Apply(stockChanges);
             booking.State = BookingState.Confirmed;
             payment.State = PaymentState.Received;
             var timing = ReservationTerminalPolicy.Default.Timing;

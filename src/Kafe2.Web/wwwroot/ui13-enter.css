@@ -1,17 +1,35 @@
 *{box-sizing:border-box}
-body{margin:0;background:#edf4fb;color:#132d49;line-height:1.7}
-main{width:min(100%,30rem);margin:clamp(0px,4vw,3rem) auto;padding:clamp(1rem,4vw,2rem);background:white;border-radius:1.2rem;box-shadow:0 1rem 3rem #153d6114}
-a{color:#074d9a;display:inline-flex;align-items:center;min-height:44px}
+:root{color-scheme:light;--entry-bg:#edf4fb;--entry-card:#fff;--entry-ink:#132d49;--entry-link:#074d9a;--entry-line:#cad7e4;--entry-control:#637e98;--entry-input:#fff;--entry-soft:#eaf4ff;--entry-soft-line:#95bce6;--entry-primary:#074d9a;--entry-on-primary:#fff;--entry-muted:#4a6384;--entry-status:#8c301a;--entry-focus:#964800}
+:root[data-theme="dark"]{color-scheme:dark;--entry-bg:#101c30;--entry-card:#18263e;--entry-ink:#e9f2ff;--entry-link:#9ecaff;--entry-line:#3c5470;--entry-control:#8199b8;--entry-input:#213b5d;--entry-soft:#213b5d;--entry-soft-line:#8199b8;--entry-primary:#8cc6ff;--entry-on-primary:#0c2442;--entry-muted:#c0d0e8;--entry-status:#ffd1ae;--entry-focus:#f5ba66}
+@media(prefers-color-scheme:dark){
+ :root:not([data-theme="light"]){color-scheme:dark;--entry-bg:#101c30;--entry-card:#18263e;--entry-ink:#e9f2ff;--entry-link:#9ecaff;--entry-line:#3c5470;--entry-control:#8199b8;--entry-input:#213b5d;--entry-soft:#213b5d;--entry-soft-line:#8199b8;--entry-primary:#8cc6ff;--entry-on-primary:#0c2442;--entry-muted:#c0d0e8;--entry-status:#ffd1ae;--entry-focus:#f5ba66}
+}
+body{margin:0;background:var(--entry-bg);color:var(--entry-ink);line-height:1.7}
+main{width:min(100%,30rem);margin:clamp(0px,4vw,3rem) auto;padding:clamp(1rem,4vw,2rem);background:var(--entry-card);border-radius:1.2rem;box-shadow:0 1rem 3rem #153d6114}
+a{color:var(--entry-link);display:inline-flex;align-items:center;min-height:44px}
 h1{font-size:1.55rem;margin:.6rem 0 1rem}
 h2{font-size:1.2rem;margin:0}
 p{margin:.3rem 0 .6rem}
-section{border-top:1px solid #cad7e4;margin-top:1.35rem;padding-top:1rem}
+section{border-top:1px solid var(--entry-line);margin-top:1.35rem;padding-top:1rem}
 label{display:block;margin-top:.65rem}
-input:not([type=checkbox]),button,.customer{width:100%;font:inherit;border:1px solid #637e98;border-radius:.7rem;padding:.6rem .8rem;min-height:48px}
-.customer{background:#eaf4ff;border-color:#95bce6;justify-content:center;text-align:center}
+input:not([type=checkbox]),button,.customer{width:100%;font:inherit;border:1px solid var(--entry-control);border-radius:.7rem;padding:.6rem .8rem;min-height:48px}
+input:not([type=checkbox]){background:var(--entry-input);color:var(--entry-ink)}
+.customer{background:var(--entry-soft);border-color:var(--entry-soft-line);justify-content:center;text-align:center}
 .remember{display:flex;align-items:center;gap:.45rem;min-height:44px;cursor:pointer}
-input[type=checkbox]{height:1.2rem;width:1.2rem}
-button{cursor:pointer;background:#074d9a;color:white;font-weight:bold}
-button:disabled{opacity:.7;cursor:wait}
-:focus-visible{outline:3px solid #964800;outline-offset:3px}
-#status{color:#8c301a}
+input[type=checkbox]{height:1.2rem;width:1.2rem;accent-color:var(--entry-primary)}
+button{cursor:pointer;background:var(--entry-primary);color:var(--entry-on-primary);font-weight:bold}
+button:disabled{background:var(--entry-soft);color:var(--entry-muted);border:1px dashed var(--entry-muted);cursor:wait;opacity:1}
+:focus-visible{outline:3px solid var(--entry-focus);outline-offset:3px}
+#status{color:var(--entry-status)}
+#role-entrances{border-top:1px solid var(--entry-line);padding-block-start:.5rem}
+#role-entrances summary{cursor:pointer;min-height:44px;padding:.5rem 0;font-weight:650}
+#role-entrances ul{margin:.3rem 0;padding-inline-start:1.4rem}
+#role-entrances[hidden]{display:none}
+@media(forced-colors:active){button:disabled{background:Canvas;color:GrayText;border-color:GrayText}}
+
+/* Explicit password visibility control in the secure unified form only. */
+.entry-secret{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.45rem;align-items:center}
+.entry-secret input{min-inline-size:0}
+.entry-secret button{width:auto;max-inline-size:100%;padding-inline:.65rem;white-space:normal;background:var(--entry-soft);color:var(--entry-ink);border-color:var(--entry-control)}
+.entry-secret button:disabled{color:var(--entry-muted)}
+@media(max-width:360px){.entry-secret{grid-template-columns:minmax(0,1fr)}.entry-secret button{width:100%}}

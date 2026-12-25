@@ -60,6 +60,10 @@ public sealed class ReservationTerminalWriter(KafeDbContext db, TimeProvider clo
         var key = $"reservation-terminal:{(int)kind}:{id:N}";
         var prior = await db.Set<LedgerDocument>().AsNoTracking().SingleOrDefaultAsync(d => d.EventKey == key, ct);
         if (prior is not null) return new(ReservationTerminalOutcome.Replayed, DocumentId: prior.Id);
+        var zeroKey = $"reservation-zero-due-terminal:{(int)kind}:{id:N}";
+        if (p.PayableRial == 0 && await db.Set<OutboxEvent>().AnyAsync(e => e.EventKey == zeroKey &&
+            e.ContractName == "reservation-terminal", ct))
+            return new(ReservationTerminalOutcome.Replayed);
         if (b.SeatResourceId != route.SeatResourceId || p.BranchId != b.BranchId || p.PayerId != b.CustomerId ||
             b.State != BookingState.Confirmed || await db.Set<Visit>().AnyAsync(v => v.BookingId == id, ct) ||
             await db.Set<PurchaseInvoice>().AnyAsync(i => i.PurchaseId == p.Id, ct) ||
@@ -97,8 +101,30 @@ public sealed class ReservationTerminalWriter(KafeDbContext db, TimeProvider clo
             payments.Count(x => x.State == PaymentState.Received && !x.IsOnsiteIncrease) != 1 ||
             payments.Any(x => x.State == PaymentState.Received && x.IsOnsiteIncrease)) return new(ReservationTerminalOutcome.NeedsReview);
         var original = payments.Single(x => x.State == PaymentState.Received);
-        if (original.RequestedById != p.PayerId || original.TotalRial != p.PayableRial ||
-            !await db.Set<LedgerDocument>().AnyAsync(d => d.PurchaseId == p.Id && d.EventKey == $"checkout:initial:{original.Id:N}", ct))
+        if (original.RequestedById != p.PayerId || original.TotalRial != p.PayableRial)
+            return new(ReservationTerminalOutcome.NeedsReview);
+        if (original.TotalRial == 0)
+        {
+            if (payments.Count != 1 || !await InitialCheckoutEvidence.IsConfirmedAsync(db, p, original, ct) ||
+                await db.Database.SqlQuery<int>($"""
+                    SELECT COUNT(*) AS [Value] FROM dbo.RescheduleApplied WHERE PurchaseId={p.Id}
+                    """).AnyAsync(x => x > 0, ct))
+                return new(ReservationTerminalOutcome.NeedsReview);
+            b.State = kind == ReservationTerminalKind.NoShow ? BookingState.NoShow : BookingState.Cancelled;
+            foreach (var credential in await db.Set<EntryCredential>().Where(e => e.BookingId == b.Id && e.InvalidatedUtc == null).ToListAsync(ct))
+                credential.InvalidatedUtc = now;
+            if (actor is { } zeroActor)
+                db.Add(new PurchaseCase { Id = Guid.NewGuid(), PurchaseId = p.Id, RequestedById = zeroActor, DecidedById = zeroActor,
+                    Kind = CaseKind.Cancellation, State = ReviewState.Accepted, OpenedUtc = now, ResolvedUtc = now, PrivateReason = reason?.Trim() ?? "" });
+            // No funds were received: no refund, ledger entry, settlement or paid no-show terms.
+            db.Add(new OutboxEvent { Id = Guid.NewGuid(), EventKey = zeroKey, ContractName = "reservation-terminal",
+                ContractVersion = 1, OccurredUtc = now, PayloadJson = JsonSerializer.Serialize(new
+                { BookingId = b.Id, PurchaseId = p.Id, Kind = kind, WalletRial = 0L, RetainedRial = 0L, ZeroDueClaim = true }) });
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return new(ReservationTerminalOutcome.Recorded);
+        }
+        if (!await db.Set<LedgerDocument>().AnyAsync(d => d.PurchaseId == p.Id && d.EventKey == $"checkout:initial:{original.Id:N}", ct))
             return new(ReservationTerminalOutcome.NeedsReview);
         var repriced = await db.Database.SqlQuery<long>($"""
             SELECT q.NewPayableRial AS [Value] FROM dbo.RescheduleApplied a

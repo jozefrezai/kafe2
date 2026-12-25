@@ -29,6 +29,28 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
     public Task<CheckoutStarted> StartAsync(Guid authenticatedCustomer, CheckoutStartRequest input, CancellationToken ct = default)
         => StartCoreAsync(authenticatedCustomer, input, null, ct);
 
+    // Separate no-money workflow for a genuine 100% prepaid-credit promotion.
+    // No HTTP route or normal manager approval enables this until downstream lifecycle proof passes.
+    public Task<CheckoutStarted> ClaimZeroDuePrepaidCreditAsync(Guid authenticatedCustomer, CheckoutStartRequest input,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return input.Kind != PurchaseKind.PrepaidCredit || input.WalletRequestedRial != 0
+            ? Task.FromResult(Invalid)
+            : StartCoreAsync(authenticatedCustomer, input, null, ct, zeroDueClaim: true);
+    }
+
+    // A genuine free preorder still consumes the same frozen stock components
+    // as a paid confirmed preorder. This internal path does not authorize public
+    // manager approval or bypass the ordinary quote/capacity checks.
+    public Task<CheckoutStarted> ClaimZeroDuePreorderAsync(Guid authenticatedCustomer,CheckoutStartRequest input,
+        CancellationToken ct=default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return input.Kind!=PurchaseKind.Preorder||input.WalletRequestedRial!=0
+            ?Task.FromResult(Invalid):StartCoreAsync(authenticatedCustomer,input,null,ct,zeroDueClaim:true);
+    }
+
     // The amount is an optimistic precondition, not an authenticated quote or a price override.
     public Task<CheckoutStarted> StartWithExpectedTotalAsync(Guid authenticatedCustomer, CheckoutStartRequest input,
         long expectedTotalRial, CancellationToken ct = default)
@@ -58,7 +80,7 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
             ? Task.FromResult(Invalid) : StartCoreAsync(authenticatedCustomer,input,null,ct,directHoldId);
 
     private async Task<CheckoutStarted> StartCoreAsync(Guid authenticatedCustomer, CheckoutStartRequest input, Guid? invitationId, CancellationToken ct,
-        Guid? directHoldId = null, QuoteReview? review = null, long? expectedTotalRial = null)
+        Guid? directHoldId = null, QuoteReview? review = null, long? expectedTotalRial = null, bool zeroDueClaim = false)
     {
         if (db.Database.CurrentTransaction is not null || db.ChangeTracker.Entries().Any())
             throw new InvalidOperationException("Use a fresh context for checkout.");
@@ -88,6 +110,8 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
             input.BranchId, input.OfferId, input.SelectedSeatId, Ticks = input.StartsUtc.UtcTicks, input.Guests,
             input.Kind, input.PrepaidCreditRial, input.WalletRequestedRial, Items = canonicalItems
         })));
+        if (zeroDueClaim)
+            fingerprint = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes("zero-due:" + fingerprint)));
         if (invitationId is Guid fingerprintInvite)
             fingerprint = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(
                 $"wait-invite:{fingerprintInvite:N}:{fingerprint}")));
@@ -120,6 +144,12 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
                 ? new(CheckoutStartOutcome.Replayed, prior.Booking, prior.Id, prior.SeatResourceId, prior.TotalRial, prior.GatewayRial)
                 : new(CheckoutStartOutcome.ChangedRequest);
         }
+
+        // Replays above return the historical snapshot before the new global policy is read.
+        // A shared lock keeps the floor stable until a new purchase commits.
+        var globalFloor = await new GlobalOfferFloorStore(db, clock).ReadForMutationAsync(ct);
+        var effectiveFloor = platformSettings is null ? globalFloor.MinimumBasisPoints :
+            Math.Max(policy.MinimumDiscountBasisPoints, globalFloor.MinimumBasisPoints);
 
         if (input.StartsUtc <= now || input.StartsUtc > now.AddDays(policy.AdvanceBookingDays)) return Invalid;
         if (invitationId is null && directHoldId is null && await db.Bookings.AnyAsync(x => x.CustomerId == authenticatedCustomer && x.State == BookingState.Held, ct))
@@ -164,7 +194,9 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
         var offer = await db.Set<BranchOffer>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == input.OfferId &&
             x.BranchId == input.BranchId && x.OwnerApproval == ReviewState.Accepted && x.ManagerApproval == ReviewState.Accepted &&
             x.StoppedUtc == null, ct);
-        if (offer is null || offer.DiscountBasisPoints < policy.MinimumDiscountBasisPoints || offer.DiscountBasisPoints >= 10_000) return new(CheckoutStartOutcome.OfferUnavailable);
+        if (offer is null || offer.DiscountBasisPoints < effectiveFloor ||
+            (zeroDueClaim ? offer.DiscountBasisPoints != 10_000 : offer.DiscountBasisPoints >= 10_000))
+            return new(CheckoutStartOutcome.OfferUnavailable);
         var zoneName = await (from b in db.Branches.AsNoTracking() join c in db.Cities.AsNoTracking() on b.CityId equals c.Id
             where b.Id == input.BranchId select c.TimeZoneId).SingleAsync(ct);
         var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneName);
@@ -237,7 +269,7 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
         }
         if (quote.Any(x => x.PrepMinutes > (input.StartsUtc - now).TotalMinutes)) return Invalid;
         var total = PriceAndRefundPolicy.ApplyDiscount(nominal, offer.DiscountBasisPoints);
-        if (total <= 0 || input.WalletRequestedRial > total) return Invalid;
+        if ((zeroDueClaim ? total != 0 || nominal <= 0 : total <= 0) || input.WalletRequestedRial > total) return Invalid;
         // Compare against the same server-calculated total written to the hold and payment below.
         if (review is not null && review.TotalRial!=total || expectedTotalRial is long expectedTotal && expectedTotal!=total)
             return new(CheckoutStartOutcome.ReviewedPriceChanged);
@@ -306,20 +338,39 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
             if(holdUntil<=clock.GetUtcNow()) return new(CheckoutStartOutcome.CapacityUnavailable);
         }
         if (review is not null && review.ExpiresUtc<=clock.GetUtcNow()) return new(CheckoutStartOutcome.ReviewExpired);
+        List<(MenuVariant Variant,int Quantity)>? zeroDueStock=null;
+        if(zeroDueClaim&&input.Kind==PurchaseKind.Preorder){
+            if(!CheckoutStockAllocation.TryCollect(quote.Select(x=>new CheckoutStockLine(x.VariantId,x.Quantity,x.Options)),
+                true,out var needed))return Invalid;
+            zeroDueStock=await CheckoutStockAllocation.LockAvailableAsync(db,input.BranchId,needed,ct);
+            if(zeroDueStock is null)return new(CheckoutStartOutcome.CapacityUnavailable);
+        }
         var booking = acceptedHold ?? new Booking { Id = Guid.NewGuid(), BranchId = input.BranchId, SeatResourceId = seat.Id, CustomerId = authenticatedCustomer,
             PartySize = input.Guests, StartsUtc = input.StartsUtc, VisitEndsUtc = visitEnd, BlocksUntilUtc = blockedUntil,
-            HoldExpiresUtc = holdUntil, State = BookingState.Held };
+            HoldExpiresUtc = zeroDueClaim ? null : holdUntil, State = zeroDueClaim ? BookingState.Confirmed : BookingState.Held };
         var order = new Purchase { Id = Guid.NewGuid(), BookingId = booking.Id, PayerId = authenticatedCustomer,
             BranchId = input.BranchId, OfferId = offer.Id, CommissionScheduleId = schedules[0].Id, Kind = input.Kind,
             NominalRial = nominal, PayableRial = total, DiscountBasisPoints = offer.DiscountBasisPoints, PurchasedUtc = now,
             PolicySnapshotJson = JsonSerializer.Serialize(new { RequestFingerprint = fingerprint, CommissionRevision = schedules[0].Revision, CommissionBands = frozenBands,
-                offer.DiscountBasisPoints, TerminalPolicy = terminalPolicy, SeatMinimumKind = seat.MinimumKind, SeatMinimumRial = seat.MinimumRial }) };
+                offer.DiscountBasisPoints, GlobalOfferFloorRevision = globalFloor.Revision,
+                GlobalOfferFloorBasisPoints = globalFloor.MinimumBasisPoints, EffectiveMinimumDiscountBasisPoints = effectiveFloor,
+                ZeroDueClaim = zeroDueClaim, TerminalPolicy = terminalPolicy, SeatMinimumKind = seat.MinimumKind, SeatMinimumRial = seat.MinimumRial }) };
         var payment = new PurchasePayment { Id = Guid.NewGuid(), PurchaseId = order.Id, RequestedById = authenticatedCustomer,
             RequestKey = input.RequestKey, NominalRial = nominal, DiscountBasisPoints = offer.DiscountBasisPoints,
             TotalRial = total, WalletRial = input.WalletRequestedRial, GatewayRial = total - input.WalletRequestedRial,
-            State = PaymentState.Created };
+            State = zeroDueClaim ? PaymentState.Received : PaymentState.Created };
         if (acceptedHold is null) db.Add(booking);
-        if(directHoldId is null) db.AddRange(order, payment, new ScheduledJob { Id = Guid.NewGuid(),
+        if (zeroDueClaim)
+        {
+            if (!InitialCheckoutEvidence.IsExactZeroDue(order, payment)) return Invalid;
+            if(zeroDueStock is not null)CheckoutStockAllocation.Apply(zeroDueStock);
+            db.AddRange(order, payment,
+                new ScheduledJob { Id = Guid.NewGuid(), JobKey = $"booking-no-show:{booking.Id:N}",
+                    Kind = NoShowJobWorker.Kind, TargetId = booking.Id, NextAttemptUtc = booking.StartsUtc.AddMinutes(terminalPolicy.Timing.NoShowMinutes), State = JobState.Pending },
+                new ScheduledJob { Id = Guid.NewGuid(), JobKey = $"booking-table-release:{booking.Id:N}",
+                    Kind = LateTableReleaseWriter.Kind, TargetId = booking.Id, NextAttemptUtc = booking.StartsUtc.AddMinutes(terminalPolicy.Timing.ReleaseMinutes), State = JobState.Pending });
+        }
+        else if(directHoldId is null) db.AddRange(order, payment, new ScheduledJob { Id = Guid.NewGuid(),
             JobKey = $"checkout-hold-expiry:{booking.Id:N}", Kind = "checkout-hold-expiry", TargetId = booking.Id,
             NextAttemptUtc = holdUntil, State = JobState.Pending });
         else db.AddRange(order,payment);
@@ -329,9 +380,15 @@ public sealed class CheckoutStarter(KafeDbContext db, TimeProvider clock, Checko
         if (walletId.HasValue)
             db.Add(new WalletHold { Id = Guid.NewGuid(), PaymentId = payment.Id, WalletAccountId = walletId.Value,
                 AmountRial = input.WalletRequestedRial, ExpiresUtc = holdUntil });
-        db.Add(new OutboxEvent { Id = Guid.NewGuid(), EventKey = $"checkout-started:{booking.Id:N}", ContractName = "checkout-started",
+        var eventName = zeroDueClaim ? "checkout-zero-due-confirmed" : "checkout-started";
+        db.Add(new OutboxEvent { Id = Guid.NewGuid(), EventKey = $"{eventName}:{booking.Id:N}", ContractName = eventName,
             ContractVersion = 1, PayloadJson = JsonSerializer.Serialize(new { BookingId = booking.Id, PaymentId = payment.Id }), OccurredUtc = now });
         await db.SaveChangesAsync(ct);
+        if (zeroDueClaim)
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT dbo.ZeroDueCheckoutProofs (PaymentId,PurchaseId,BookingId,RecordedUtc)
+                VALUES ({payment.Id},{order.Id},{booking.Id},{now})
+                """, ct);
         await tx.CommitAsync(ct);
         return new(CheckoutStartOutcome.Started, booking.Id, payment.Id, seat.Id, total, payment.GatewayRial);
     }

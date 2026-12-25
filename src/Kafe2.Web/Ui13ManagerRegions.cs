@@ -11,6 +11,8 @@ namespace Kafe2.Web;
 
 internal static class Ui13ManagerRegions
 {
+    private const string Permission = "Regions.Configure";
+    private const string Exact = "Latin1_General_100_BIN2";
     private const string CreateHeader = "X-Kafe2-City-Create";
     private const string OfflineBushehrCityIdKey = "NeighborhoodOfflineMap:BushehrCityId";
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -24,31 +26,39 @@ internal static class Ui13ManagerRegions
     internal static void Map(RouteGroupBuilder manager, string cookie)
     {
         manager.MapGet("/regions", async (HttpContext http, OrganizationSessions sessions,
-            KafeDbContext db, CancellationToken ct) =>
+            KafeDbContext db, TimeProvider time, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "private, no-store";
             if (!http.Request.IsHttps) return PortalAvailability.Unavailable();
-            if (!http.Request.Cookies.TryGetValue(cookie, out var token)) return Results.Unauthorized();
+            if (!http.Request.Cookies.TryGetValue(cookie, out var token) || !TokenShape(token)) return Results.Unauthorized();
 
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             var actor = await sessions.AuthenticateForPortalAsync(token, OrganizationPortalRole.Manager, ct);
-            if (actor is null) return Results.Unauthorized();
+            if (!Fresh(actor, time)) return Results.Unauthorized();
 
-            var grants = from s in db.Set<ScopedRoleAssignment>().AsNoTracking()
-                         join p in db.Set<RolePermission>() on s.RoleId equals p.RoleId
-                         where s.UserId == actor.UserId && s.BranchId == null
-                            && p.PermissionKey == "Regions.Configure"
-                            && (s.CityId == null || db.Cities.Any(c => c.Id == s.CityId))
-                         select s.CityId;
-            if (!await grants.AnyAsync(ct)) return Results.StatusCode(403);
+            var grants = RegionScopes(db, actor!.UserId)
+                .Where(id => id == null || db.Cities.Any(c => c.Id == id));
+            var hasGrant = await grants.AnyAsync(ct);
+            if (!Fresh(actor, time)) return Results.Unauthorized();
+            if (!hasGrant) return Results.StatusCode(403);
             var global = await grants.AnyAsync(id => id == null, ct);
-            if (global)
-                http.Response.Headers[CreateHeader] = "1";
-            if (http.Request.Query.ContainsKey("access"))
+            if (!Fresh(actor, time)) return Results.Unauthorized();
+
+            async Task<IResult> Finish(IResult result)
             {
+                var current = await sessions.AuthenticateForPortalAsync(token, OrganizationPortalRole.Manager, ct);
+                var denied = await ReadFence(actor, current, async _ => await grants.AnyAsync(ct) &&
+                    global == await grants.AnyAsync(id => id == null, ct), time);
+                if (denied is not null) return denied;
+                if (!Fresh(actor, time)) return Results.Unauthorized();
                 await tx.CommitAsync(ct);
-                return Results.NoContent();
+                if (!Fresh(actor, time)) return Results.Unauthorized();
+                if (global) http.Response.Headers[CreateHeader] = "1";
+                return result;
             }
+
+            if (http.Request.Query.ContainsKey("access"))
+                return await Finish(Results.NoContent());
 
             if (http.Request.Query.ContainsKey("directory"))
             {
@@ -56,8 +66,7 @@ internal static class Ui13ManagerRegions
                     .Where(c => c.Name != "بوشهر نمونه" && grants.Any(id => id == null || id == c.Id))
                     .OrderBy(c => c.Name).ThenBy(c => c.Id)
                     .Select(c => new { c.Id, c.Name }).ToArrayAsync(ct);
-                await tx.CommitAsync(ct);
-                return Results.Ok(new { cities = directory });
+                return await Finish(Results.Ok(new { cities = directory }));
             }
 
             if (http.Request.Query.ContainsKey("edit"))
@@ -66,33 +75,27 @@ internal static class Ui13ManagerRegions
                 var editable = await db.Cities.AsNoTracking().Where(c => c.Name != "بوشهر نمونه")
                     .OrderBy(c => c.Name).ThenBy(c => c.Id)
                     .Select(c => new { c.Id, c.Name }).ToArrayAsync(ct);
-                await tx.CommitAsync(ct);
-                return Results.Ok(new { cities = editable });
+                return await Finish(Results.Ok(new { cities = editable }));
             }
             var cities = await db.Cities.AsNoTracking()
                 .Where(c => grants.Any(id => id == null || id == c.Id))
                 .OrderBy(c => c.Name).ThenBy(c => c.Id)
                 .Select(c => c.Name).ToArrayAsync(ct);
-            await tx.CommitAsync(ct);
-            return Results.Ok(new { cities });
+            return await Finish(Results.Ok(new { cities }));
         });
 
         manager.MapGet("/regions/cities/{id:guid}/neighborhoods", async (Guid id, HttpContext http,
-            OrganizationSessions sessions, KafeDbContext db, CancellationToken ct) =>
+            OrganizationSessions sessions, KafeDbContext db, TimeProvider time, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "private, no-store";
             if (!http.Request.IsHttps) return PortalAvailability.Unavailable();
-            if (!http.Request.Cookies.TryGetValue(cookie, out var token)) return Results.Unauthorized();
+            if (!http.Request.Cookies.TryGetValue(cookie, out var token) || !TokenShape(token)) return Results.Unauthorized();
 
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-            if (await sessions.AuthenticateForPortalAsync(token, OrganizationPortalRole.Manager, ct) is not { } actor)
+            if (await sessions.AuthenticateForPortalAsync(token, OrganizationPortalRole.Manager, ct) is not { } actor || !Fresh(actor, time))
                 return Results.Unauthorized();
-            var allowed = await (from s in db.Set<ScopedRoleAssignment>().AsNoTracking()
-                                 join p in db.Set<RolePermission>() on s.RoleId equals p.RoleId
-                                 where s.UserId == actor.UserId && s.BranchId == null
-                                    && p.PermissionKey == "Regions.Configure"
-                                    && (s.CityId == null || s.CityId == id)
-                                 select s.Id).AnyAsync(ct);
+            var allowed = await RegionScopes(db, actor.UserId).AnyAsync(scope => scope == null || scope == id, ct);
+            if (!Fresh(actor, time)) return Results.Unauthorized();
             if (!allowed) return Results.StatusCode(403);
             var cityName = await db.Cities.AsNoTracking().Where(c => c.Id == id && c.Name != "بوشهر نمونه")
                 .Select(c => c.Name).SingleOrDefaultAsync(ct);
@@ -157,7 +160,13 @@ internal static class Ui13ManagerRegions
                         WHERE CityId = {id} AND Kind = {kind}
                         ORDER BY Name, Id
                         """).ToListAsync(ct);
+                var current = await sessions.AuthenticateForPortalAsync(token, OrganizationPortalRole.Manager, ct);
+                var denied = await ReadFence(actor, current, uid => RegionScopes(db, uid)
+                    .AnyAsync(scope => scope == null || scope == id, ct), time);
+                if (denied is not null) return denied;
+                if (!Fresh(actor, time)) return Results.Unauthorized();
                 await tx.CommitAsync(ct);
+                if (!Fresh(actor, time)) return Results.Unauthorized();
                 return Results.Ok(new { neighborhoods = rows.Take(100).ToArray(), truncated = rows.Count > 100,
                     nextAfter = rows.Count > 100 ? rows[99].Id.ToString("D") : null, offlineMapMode });
             }
@@ -173,19 +182,15 @@ internal static class Ui13ManagerRegions
             if (!http.Request.IsHttps) return PortalAvailability.Unavailable();
             if (!string.Equals(http.Request.Headers.Origin.ToString(), $"https://{http.Request.Host.Value}", StringComparison.Ordinal))
                 return Results.StatusCode(403);
-            if (!http.Request.Cookies.TryGetValue(cookie, out var token)) return Results.Unauthorized();
+            if (!http.Request.Cookies.TryGetValue(cookie, out var token) || !TokenShape(token)) return Results.Unauthorized();
 
             try
             {
                 await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-                if (await sessions.AuthenticateForPortalAsync(token, OrganizationPortalRole.Manager, ct) is not { } actor)
+                if (await sessions.AuthenticateForPortalAsync(token, OrganizationPortalRole.Manager, ct) is not { } actor || !Fresh(actor, time))
                     return Results.Unauthorized();
-                var allowed = await (from s in db.Set<ScopedRoleAssignment>().AsNoTracking()
-                                     join p in db.Set<RolePermission>() on s.RoleId equals p.RoleId
-                                     where s.UserId == actor.UserId && s.BranchId == null
-                                        && p.PermissionKey == "Regions.Configure"
-                                        && (s.CityId == null || s.CityId == id)
-                                     select s.Id).AnyAsync(ct);
+                var allowed = await RegionScopes(db, actor.UserId).AnyAsync(scope => scope == null || scope == id, ct);
+                if (!Fresh(actor, time)) return Results.Unauthorized();
                 if (!allowed) return Results.StatusCode(403);
                 if (!await db.Cities.AnyAsync(c => c.Id == id && c.Name != "بوشهر نمونه", ct))
                     return Results.NotFound();
@@ -216,6 +221,7 @@ internal static class Ui13ManagerRegions
                     SELECT Id, Name, Kind, Enabled, BoundaryGeoJson FROM v2.LocalAreas
                     WHERE CityId = {id} AND Slug = {slug}
                     """).ToListAsync(ct);
+                if (!Fresh(actor, time)) return Results.Unauthorized();
                 if (previous.Count > 0)
                     return previous is [var prior] && prior.Kind == kind && prior.Enabled &&
                         string.Equals(prior.Name, name, StringComparison.Ordinal) &&
@@ -229,6 +235,7 @@ internal static class Ui13ManagerRegions
                 db.Add(new AuditRecord { Id = Guid.NewGuid(), ActorId = actor.UserId, CorrelationId = Guid.NewGuid(),
                     TargetKind = "LocalArea", TargetId = neighborhoodId, Action = "NeighborhoodCreated", RecordedUtc = time.GetUtcNow() });
                 await db.SaveChangesAsync(ct);
+                if (!Fresh(actor, time)) return Results.Unauthorized();
                 await tx.CommitAsync(ct);
                 return Results.NoContent();
             }
@@ -248,16 +255,13 @@ internal static class Ui13ManagerRegions
             if (!http.Request.IsHttps) return PortalAvailability.Unavailable();
             if (!string.Equals(http.Request.Headers.Origin.ToString(), $"https://{http.Request.Host.Value}", StringComparison.Ordinal))
                 return Results.StatusCode(403);
-            if (!http.Request.Cookies.TryGetValue(cookie, out var token)) return Results.Unauthorized();
+            if (!http.Request.Cookies.TryGetValue(cookie, out var token) || !TokenShape(token)) return Results.Unauthorized();
 
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-            if (await sessions.AuthenticateForPortalAsync(token, OrganizationPortalRole.Manager, ct) is not { } actor)
+            if (await sessions.AuthenticateForPortalAsync(token, OrganizationPortalRole.Manager, ct) is not { } actor || !Fresh(actor, time))
                 return Results.Unauthorized();
-            var allowed = await (from s in db.Set<ScopedRoleAssignment>().AsNoTracking()
-                                 join p in db.Set<RolePermission>() on s.RoleId equals p.RoleId
-                                 where s.UserId == actor.UserId && s.CityId == null && s.BranchId == null
-                                    && p.PermissionKey == "Regions.Configure"
-                                 select s.Id).AnyAsync(ct);
+            var allowed = await RegionScopes(db, actor.UserId).AnyAsync(scope => scope == null, ct);
+            if (!Fresh(actor, time)) return Results.Unauthorized();
             if (!allowed) return Results.StatusCode(403);
             if (Normalize(input.Name) is not { } name) return Results.BadRequest();
             if (string.Equals(name, "بوشهر نمونه", StringComparison.Ordinal)) return Results.Conflict();
@@ -266,6 +270,7 @@ internal static class Ui13ManagerRegions
             const string zone = "Asia/Tehran";
             var known = await db.Cities.AsNoTracking().Where(c => c.Name == name)
                 .Select(c => c.TimeZoneId).Take(2).ToListAsync(ct);
+            if (!Fresh(actor, time)) return Results.Unauthorized();
             if (known.Count > 0)
                 return known.Count == 1 && known[0] == zone ? Results.NoContent() : Results.Conflict();
 
@@ -274,6 +279,7 @@ internal static class Ui13ManagerRegions
                 CorrelationId = Guid.NewGuid(), TargetKind = "City", TargetId = city.Id,
                 Action = "CityCreated", RecordedUtc = time.GetUtcNow() });
             await db.SaveChangesAsync(ct);
+            if (!Fresh(actor, time)) return Results.Unauthorized();
             await tx.CommitAsync(ct);
             return Results.NoContent();
         });
@@ -285,35 +291,60 @@ internal static class Ui13ManagerRegions
             if (!http.Request.IsHttps) return PortalAvailability.Unavailable();
             if (!string.Equals(http.Request.Headers.Origin.ToString(), $"https://{http.Request.Host.Value}", StringComparison.Ordinal))
                 return Results.StatusCode(403);
-            if (!http.Request.Cookies.TryGetValue(cookie, out var token)) return Results.Unauthorized();
+            if (!http.Request.Cookies.TryGetValue(cookie, out var token) || !TokenShape(token)) return Results.Unauthorized();
 
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-            if (await sessions.AuthenticateForPortalAsync(token, OrganizationPortalRole.Manager, ct) is not { } actor)
+            if (await sessions.AuthenticateForPortalAsync(token, OrganizationPortalRole.Manager, ct) is not { } actor || !Fresh(actor, time))
                 return Results.Unauthorized();
-            var allowed = await (from s in db.Set<ScopedRoleAssignment>().AsNoTracking()
-                                 join p in db.Set<RolePermission>() on s.RoleId equals p.RoleId
-                                 where s.UserId == actor.UserId && s.CityId == null && s.BranchId == null
-                                    && p.PermissionKey == "Regions.Configure"
-                                 select s.Id).AnyAsync(ct);
+            var allowed = await RegionScopes(db, actor.UserId).AnyAsync(scope => scope == null, ct);
+            if (!Fresh(actor, time)) return Results.Unauthorized();
             if (!allowed) return Results.StatusCode(403);
             if (id == Guid.Empty || input.ExpectedName is not { Length: > 0 and <= 120 } expected ||
                 expected.Any(char.IsControl) || Normalize(input.Name) is not { } name)
                 return Results.BadRequest();
             if (!await LockDirectory(db, ct)) return Results.Conflict();
             var city = await db.Cities.SingleOrDefaultAsync(c => c.Id == id && c.Name != "بوشهر نمونه", ct);
+            if (!Fresh(actor, time)) return Results.Unauthorized();
             if (city is null) return Results.NotFound();
             if (!string.Equals(city.Name, expected, StringComparison.Ordinal)) return Results.Conflict();
             if (string.Equals(name, city.Name, StringComparison.Ordinal)) return Results.NoContent();
             if (string.Equals(name, "بوشهر نمونه", StringComparison.Ordinal) ||
                 await db.Cities.AnyAsync(c => c.Id != id && c.Name == name, ct)) return Results.Conflict();
+            if (!Fresh(actor, time)) return Results.Unauthorized();
             city.Name = name;
             db.Add(new AuditRecord { Id = Guid.NewGuid(), ActorId = actor.UserId, CorrelationId = Guid.NewGuid(),
                 TargetKind = "City", TargetId = city.Id, Action = "CityRenamed", RecordedUtc = time.GetUtcNow() });
             await db.SaveChangesAsync(ct);
+            if (!Fresh(actor, time)) return Results.Unauthorized();
             await tx.CommitAsync(ct);
             return Results.NoContent();
         });
     }
+
+    private static bool TokenShape(string? token) => OrganizationSessions.IsPortalBearer(token, OrganizationPortalRole.Manager);
+
+    private static bool Fresh(OrganizationSessionPrincipal? actor, TimeProvider time) =>
+        actor is not null && actor.UserId != Guid.Empty && actor.ExpiresUtc > time.GetUtcNow();
+
+    internal static async Task<IResult?> ReadFence(OrganizationSessionPrincipal? original,
+        OrganizationSessionPrincipal? current, Func<Guid, Task<bool>> hasScope, TimeProvider time)
+    {
+        if (!Fresh(original, time) || current is null || original!.UserId != current.UserId ||
+            original.ExpiresUtc != current.ExpiresUtc || !Fresh(current, time)) return Results.Unauthorized();
+        var allowed = await hasScope(current.UserId);
+        if (!Fresh(current, time)) return Results.Unauthorized();
+        return allowed ? null : Results.StatusCode(403);
+    }
+
+    // Only the canonical operation grant gives city/global scope. A branch grant
+    // must not confer administrative rights over the city directory.
+    internal static IQueryable<Guid?> RegionScopes(KafeDbContext db, Guid actor) =>
+        from s in db.Set<ScopedRoleAssignment>().AsNoTracking()
+        join p in db.Set<RolePermission>().AsNoTracking() on s.RoleId equals p.RoleId
+        where s.UserId == actor && s.BranchId == null &&
+            EF.Functions.Collate(p.PermissionKey, Exact) == Permission &&
+            EF.Functions.DataLength(p.PermissionKey) == Permission.Length * 2
+        select s.CityId;
 
     private sealed record PriorArea(Guid Id, string Name, int Kind, bool Enabled, string? BoundaryGeoJson);
 

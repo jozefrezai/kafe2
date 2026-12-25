@@ -1,1 +1,0 @@
-{"name":"kafe2-step04reports-browser","private":true,"engines":{"node":">=20"},"dependencies":{"playwright-core":"1.66.0"}}

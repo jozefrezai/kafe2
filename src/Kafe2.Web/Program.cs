@@ -10,10 +10,20 @@ var builder = WebApplication.CreateBuilder(args);
 const string previewMarker = "Kafe2.AnonymousPreview";
 var anonymousPreview = File.Exists(Path.Combine(AppContext.BaseDirectory, previewMarker)) ||
     File.Exists(Path.Combine(builder.Environment.ContentRootPath, previewMarker));
+var stagingMarkers=new[]{Path.Combine(AppContext.BaseDirectory,Kafe2.Web.IsolatedStageProfile.MarkerFile),
+    Path.Combine(builder.Environment.ContentRootPath,Kafe2.Web.IsolatedStageProfile.MarkerFile)}.Distinct(StringComparer.Ordinal).Where(File.Exists).ToArray();
+var staging=stagingMarkers.Length!=0;
+// Any isolated-stage namespace is an explicit stage boundary, even if a package
+// marker is accidentally missing. Never fall back to ordinary normal SQL/DP.
+var stageBoundary=staging||builder.Configuration.GetSection("IsolatedStage").Exists();
+if(staging&&stagingMarkers.Any(p=>File.ReadAllText(p)!=Kafe2.Web.IsolatedStageProfile.MarkerValue))
+    throw new InvalidOperationException("Invalid isolated staging package marker.");
 var name = Environment.GetEnvironmentVariable("KAFE2_WEB_SANDBOX");
 var sandbox = !string.IsNullOrEmpty(name);
 using var authorized=Phase10AuthorizedClientProfile.FromEnvironment(builder.Environment,
     Environment.GetEnvironmentVariable,sandbox);
+if (stageBoundary && (anonymousPreview || sandbox || authorized is not null))
+    throw new InvalidOperationException("Isolated staging cannot host another profile.");
 if (anonymousPreview && (sandbox || authorized is not null))
     throw new InvalidOperationException("Anonymous preview cannot host a test profile.");
 if(authorized is not null)
@@ -48,11 +58,43 @@ if(localGoogle is not null)
     localGoogle.Register(builder.Services);
 }
 var normalPortals = !anonymousPreview && !sandbox && authorized is null;
-if (normalPortals)
+if (normalPortals && !stageBoundary)
     CafeOwnerEnrollmentStore.RegisterInvitations(builder.Services);
-var portalOnlyDatabase = normalPortals && Kafe2.Web.NormalPortalBootstrap.Register(builder);
+// An isolated package with missing or invalid staging proof remains usable only as a closed portal shell.
+// Do not connect on an unconfigured package or auto-migrate.
+// Stage must prove the independently approved private sealed DP ring before any SQL connection.
+var initialStageActivation = staging && normalPortals && builder.Environment.IsProduction()
+    ? Kafe2.Web.StageInitialOrganizationActivation.TryReadActual(builder.Environment.ContentRootPath,AppContext.BaseDirectory,DateTimeOffset.UtcNow) : null;
+var stageScope = initialStageActivation is not null &&
+    Kafe2.Web.IsolatedStageDataProtection.MatchesActualScope(builder.Configuration,builder.Environment.ContentRootPath,AppContext.BaseDirectory);
+var stageProfile = stageScope ? Kafe2.Web.IsolatedStageProfile.TryRead(builder.Configuration) : null;
+using var stageDataProtection = stageProfile is not null
+    ? Kafe2.Web.IsolatedStageDataProtection.TryOpen(builder.Configuration,builder.Environment.ContentRootPath,AppContext.BaseDirectory) : null;
+var verifiedStageConnection = stageDataProtection is not null ? await stageProfile!.VerifyAsync(initialStageActivation!) : null;
+if(verifiedStageConnection is not null && (stageDataProtection is null || !stageDataProtection.IsUsableNow ||
+    Kafe2.Web.StageInitialOrganizationActivation.TryReadActual(builder.Environment.ContentRootPath,AppContext.BaseDirectory,DateTimeOffset.UtcNow)!=initialStageActivation))
+    verifiedStageConnection=null;
+var portalOnlyDatabase = normalPortals && (!stageBoundary || (verifiedStageConnection is not null && stageDataProtection is not null)) &&
+    Kafe2.Web.NormalPortalBootstrap.Register(builder,verifiedStageConnection,stageDataProtection);
 var app = builder.Build();
-var googleMarket = Kafe2.Web.GoogleMapMarketGate.FromEnvironment(sandbox, Environment.GetEnvironmentVariable);
+var googleMarket = stageBoundary ? null : Kafe2.Web.GoogleMapMarketGate.FromEnvironment(sandbox, Environment.GetEnvironmentVariable);
+if(stageBoundary)app.Use(async (http,next)=>{
+    if(!Kafe2.Web.IsolatedStageProfile.IsExpectedRequest(http)){http.Response.Headers.CacheControl="private, no-store";http.Response.StatusCode=403;return;}
+    if(stageDataProtection is not null && !stageDataProtection.IsUsableNow){http.Response.Headers.CacheControl="private, no-store";http.Response.StatusCode=503;return;}
+    if(portalOnlyDatabase && (initialStageActivation is null || !initialStageActivation.IsFresh(DateTimeOffset.UtcNow) || !Kafe2.Web.StageInitialOrganizationActivation.AllowedInitialRequest(http.Request))){http.Response.Headers.CacheControl="private, no-store";http.Response.StatusCode=503;return;}
+    // A verified initial-organizational stage exposes login, not the public discovery shell.
+    // Preserve the host/lease/route fence above. Closed and nonstage behavior is unchanged.
+    if(portalOnlyDatabase && (http.Request.Method is "GET" or "HEAD"))
+    {
+        if(http.Request.Path.Value is "/" or "/index.html")
+        {http.Response.Headers.CacheControl="private, no-store";http.Response.Redirect("/enter");return;}
+        if(http.Request.Path.Value=="/login")
+        {http.Response.Headers.CacheControl="private, no-store";http.Response.StatusCode=503;http.Response.ContentType="text/plain; charset=utf-8";
+         if(!HttpMethods.IsHead(http.Request.Method))await http.Response.WriteAsync("ورود مشتری در این مرحلهٔ محدود آزمایشی فعال نیست.");
+         return;}
+    }
+    await next();
+});
 if(authorized is not null)
     app.Use(async (http,next)=>{
         if(!authorized.IsExpectedRequest(http)){http.Response.StatusCode=403;return;}
@@ -81,9 +123,10 @@ app.Use(async (http, next) =>
 });
 app.Use(async (http,next) =>
 {
-    if(http.Request.Path.Equals(new PathString("/ui13-enter.html"), StringComparison.OrdinalIgnoreCase) ||
-       http.Request.Path.Value is "/ui13-organization.html" or "/ui13-customer.html" ||
-       (!ui13Browser && (sandbox || authorized is not null) && (http.Request.Path.Value is "/ui13-organization.js" or "/ui13-customer.js")))
+    // Match raw templates irrespective of path casing on Windows/IIS as well as Linux.
+    bool IsRaw(string path) => http.Request.Path.Equals(new PathString(path), StringComparison.OrdinalIgnoreCase);
+    if(IsRaw("/ui13-enter.html") || IsRaw("/ui13-organization.html") || IsRaw("/ui13-customer.html") ||
+       (!ui13Browser && (sandbox || authorized is not null) && (IsRaw("/ui13-organization.js") || IsRaw("/ui13-customer.js"))))
     { http.Response.StatusCode=404; return; }
     await next();
 });
@@ -150,8 +193,13 @@ if(ui13Browser)
 }
 else if (normalPortals)
 {
-    Kafe2.Web.Ui13OrganizationPortal.Map(app, acceptance: false);
+    if(stageBoundary && portalOnlyDatabase)
+        Kafe2.Web.Ui13OrganizationPortal.MapInitialStage(app,initialStageActivation!);
+    else Kafe2.Web.Ui13OrganizationPortal.Map(app, acceptance: false);
     Kafe2.Web.Ui13CustomerPortal.Map(app, acceptance: false);
-    Kafe2.Web.CafeOwnerInvitations.Map(app);
+    // Initial staged organization acceptance does not arm owner onboarding or its
+    // separate invitation-cookie provider. Require separately reviewed full workflow.
+    if(stageBoundary) Kafe2.Web.PortalAvailability.MapUnavailable(app.MapGroup("/api/discovery/cafe-enrollment"));
+    else Kafe2.Web.CafeOwnerInvitations.Map(app);
 }
 app.Run();

@@ -207,11 +207,30 @@ async function scanVisit(target,fmt){
         throw new Error("کد پیدا نشد؛ متن QR یا کد دستی را وارد کنید.");
     }finally{stopVisitCamera();}
 }
+let ownerWorkspaceRevision=0;
+function clearOwnerWorkspace(){
+    ownerWorkspaceRevision++;
+    $("owner-workspace").setAttribute("aria-busy","false");
+    for(const id of ["owner-settlements","owner-notices","owner-bookings","owner-menu-list","owner-seats","owner-blocks","calendar-seat"])$(id).replaceChildren();
+    for(const id of ["owner-summary","hours-open","hours-close"]){const field=$(id);if(field instanceof HTMLInputElement)field.value="";else field.textContent="";}
+    for(const section of $("owner-workspace").querySelectorAll("[data-owner-section]"))section.inert=true;
+    document.dispatchEvent(new CustomEvent("kafe:owner-workspace",{detail:null}));
+    return ownerWorkspaceRevision;
+}
 async function ownerWorkspace(){
-    const part=$("owner-workspace");
+    const part=$("owner-workspace"), branchSelect=$("owner-branch"), revision=clearOwnerWorkspace();
     part.hidden=role!=="Owner";
-    if(part.hidden)return;
-    const r=await call("/owner-workspace"+(ownerBranch?"?branchId="+encodeURIComponent(ownerBranch):""));if(!r)return;
+    if(part.hidden||!ownerBranch){branchSelect.disabled=false;return;}
+    const requestedBranch=ownerBranch;
+    const current=()=>revision===ownerWorkspaceRevision&&role==="Owner"&&ownerBranch===requestedBranch&&branchSelect.value===requestedBranch;
+    let activeRevision=revision;
+    branchSelect.disabled=true;part.setAttribute("aria-busy","true");
+    const loading="در حال خواندن اطلاعات شعبه…";
+    $("ops-status").textContent=loading;
+    try{
+    const r=await call("/owner-workspace?branchId="+encodeURIComponent(requestedBranch));
+    if(!current())return;
+    if(!r){$("ops-status").textContent="اطلاعات شعبه تأیید نشد؛ دوباره تلاش کنید.";return;}
     const settlementStatus={Queued:"در صف",Sent:"ارسال‌شده",Unknown:"نامشخص",Paid:"تأییدشده",Failed:"ناموفق"};
     const ownerSettlements=$("owner-settlements");
     ownerSettlements.replaceChildren(...(r.settlements??[]).map(x=>node("li",number.format(x.amountRial/10)+" تومان؛ "+(settlementStatus[x.state]??"نامشخص"))));
@@ -256,7 +275,6 @@ async function ownerWorkspace(){
         }
         bookings.append(row);
     }
-    document.dispatchEvent(new CustomEvent("kafe:owner-workspace",{detail:{...r,branchName:$("owner-branch").selectedOptions[0]?.textContent}}));
     const stats=r.today;$("owner-summary").textContent=stats?"رزرو: "+number.format(stats.bookings)+" · حضور: "+number.format(stats.arrivals):"";
     $("hours-open").value=r.opening[0]?.opensAt.slice(0,5)??"08:00";
     $("hours-close").value=r.opening[0]?.closesAt.slice(0,5)??"22:00";
@@ -296,6 +314,13 @@ async function ownerWorkspace(){
             blocks.append(row);
         }
     }
+    if(current()){
+        for(const section of part.querySelectorAll("[data-owner-section]"))section.inert=false;
+        document.dispatchEvent(new CustomEvent("kafe:owner-workspace",{detail:{...r,branchName:branchSelect.selectedOptions[0]?.textContent}}));
+    }
+    if($("ops-status").textContent===loading)$("ops-status").textContent="";
+    }catch(error){if(current())activeRevision=clearOwnerWorkspace();throw error;}
+    finally{if(activeRevision===ownerWorkspaceRevision&&role==="Owner"&&ownerBranch===requestedBranch){branchSelect.disabled=false;part.setAttribute("aria-busy","false");}}
 }
 $("owner-hours").addEventListener("submit",e=>{e.preventDefault();run(async()=>{
     await call("/weekly-hours",{branchId:ownerBranch,opens:$("hours-open").value,closes:$("hours-close").value});
@@ -432,6 +457,7 @@ function marketerCafe(b){
 }
 
 async function read(){
+    clearOwnerWorkspace();
     const view=await call("/dashboard");
     const expected={owner:"Owner",marketer:"Marketer"}[document.body.dataset.dedicated];
     const visible=!!view&&(!expected||view.role===expected);

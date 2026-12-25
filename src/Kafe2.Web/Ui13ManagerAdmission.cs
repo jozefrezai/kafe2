@@ -10,7 +10,6 @@ internal static class Ui13ManagerAdmission
 {
     private const string AdmissionPermission = "Branch.Admission";
     private const int MaxQueue = 100;
-    private const string OfferReviewPermission = "Offers.Review";
     private static readonly TimeZoneInfo BushehrTime = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     private sealed record DecisionRequest(string? Decision, string? Reason, string? ExpectedState);
@@ -57,7 +56,7 @@ internal static class Ui13ManagerAdmission
         routes.MapGet("/offers/access", async (HttpContext http, OrganizationSessions sessions, KafeDbContext db, CancellationToken ct) =>
         {
             if (await Authenticate(http, sessions, managerCookie, ct) is not { } actor) return Results.Unauthorized();
-            return await new BranchAccessReader(db).ScopedBranchIds(actor.UserId, OfferReviewPermission).AnyAsync(ct)
+            return await new BranchAccessReader(db).ExactOfferReviewBranchIds(actor.UserId).AnyAsync(ct)
                 ? Results.NoContent() : Results.StatusCode(StatusCodes.Status403Forbidden);
         });
         routes.MapGet("/offers", (HttpContext http, OrganizationSessions sessions, KafeDbContext db, TimeProvider clock, CancellationToken ct)
@@ -69,7 +68,7 @@ internal static class Ui13ManagerAdmission
             string managerCookie, bool approved, CancellationToken ct)
         {
             if (await Authenticate(http, sessions, managerCookie, ct) is not { } actor) return Results.Unauthorized();
-            var allowed = new BranchAccessReader(db).ScopedBranchIds(actor.UserId, OfferReviewPermission);
+            var allowed = new BranchAccessReader(db).ExactOfferReviewBranchIds(actor.UserId);
             if (!await allowed.AnyAsync(ct)) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var local = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), BushehrTime).DateTime;
             var today = DateOnly.FromDateTime(local);
@@ -88,7 +87,7 @@ internal static class Ui13ManagerAdmission
                     offer.StartsAtLocal, offer.EndsAtLocal, offer.QuotaPerWindow })
                 .Take(MaxQueue + 1).ToListAsync(ct);
             return Results.Ok(new { offers = results.Take(MaxQueue), truncated = results.Count > MaxQueue,
-                minimumDiscountBasisPoints = new CheckoutPolicy().MinimumDiscountBasisPoints });
+                minimumDiscountBasisPoints = (await new GlobalOfferFloorStore(db, clock).ReadAsync(ct)).MinimumBasisPoints });
         }
         // The review transitions change offer eligibility, never existing financial records.
         routes.MapPost("/offers/{offerId:guid}/approve", (Guid offerId, OfferQueueCommandRequest proof,
@@ -107,22 +106,15 @@ internal static class Ui13ManagerAdmission
             if (await Authenticate(http, sessions, managerCookie, ct) is not { } actor) return Results.Unauthorized();
             if (offerId == Guid.Empty || proof.Confirm is not true || !TryOfferVersion(proof.ExpectedVersion, out var version))
                 return Results.BadRequest();
-            var local = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), BushehrTime).DateTime;
-            var today = DateOnly.FromDateTime(local);
             var workflow = new OfferWorkflow(db, clock);
-            var outcome = command switch
-            {
-                ManagerOfferCommand.Approve => await workflow.ApproveFromManagerQueueAsync(actor.UserId, offerId, version, today,
-                    TimeOnly.FromDateTime(local), new CheckoutPolicy().MinimumDiscountBasisPoints, ct),
-                ManagerOfferCommand.Stop => await workflow.StopFromManagerQueueAsync(actor.UserId, offerId, version, today, TimeOnly.FromDateTime(local), ct),
-                _ => await workflow.RejectFromManagerQueueAsync(actor.UserId, offerId, version, today, ct)
-            };
+            var outcome = await workflow.ReviewForManagerPortalAsync(sessions,http.Request.Cookies[managerCookie],actor,offerId,version,command,ct);
             return outcome switch
             {
                 OfferWriteOutcome.Updated => Results.Ok(new { status = command switch
                     { ManagerOfferCommand.Approve => "approved", ManagerOfferCommand.Stop => "stopped", _ => "rejected" } }),
                 OfferWriteOutcome.Invalid when command == ManagerOfferCommand.Approve =>
                     Results.UnprocessableEntity(new { status = "discount-not-currently-publishable" }),
+                OfferWriteOutcome.Unauthorized => Results.Unauthorized(),
                 OfferWriteOutcome.Forbidden or OfferWriteOutcome.Missing => Results.NotFound(),
                 OfferWriteOutcome.Conflict => Results.Conflict(new { status = "stale-offer" }),
                 _ => Results.BadRequest()
