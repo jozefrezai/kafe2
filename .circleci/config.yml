@@ -43,7 +43,7 @@ jobs:
           if ($env:PHASE13_ACTUAL_REPO_OWNER -cne 'jozefrezai' -or $env:PHASE13_ACTUAL_REPO_NAME -cne 'kafe2' -or $env:PHASE13_ACTUAL_CONFIG_REPO -cne 'jozefrezai/kafe2') { throw 'Wrong repository' }
           if ($env:PHASE13_ACTUAL_CHECKOUT_BRANCH -cne $env:PHASE13_APPROVED_BRANCH -or $env:PHASE13_ACTUAL_CONFIG_REF -cne ('refs/heads/' + $env:PHASE13_APPROVED_BRANCH) -or $env:PHASE13_ACTUAL_CONFIG_PATH -cne '.circleci/config.yml') { throw 'Wrong checkout/config ref or path' }
           if ($env:PHASE13_ACTUAL_CHECKOUT_SHA -cne $env:PHASE13_APPROVED_COMMIT -or $env:PHASE13_ACTUAL_CONFIG_SHA -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Wrong checkout/config commit' }
-          if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-circleci-native-preflight-diagnostic-20261225' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
+          if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-circleci-native-preflight-head-verify-20261225' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
           if ($env:PHASE13_APPROVED_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:CIRCLE_SHA1 -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Commit mismatch' }
           if ($env:PHASE13_APPROVED_SDK -cnotmatch '^10\.0\.[0-9]{3}$') { throw 'Exact installed SDK required' }
           if ($env:PHASE13_APPROVED_IMAGE -cnotmatch '^windows-server-2022-gui:[0-9]{4}\.[0-9]{2}\.[0-9]+$') { throw 'Exact available pinned machine tag required' }
@@ -60,7 +60,7 @@ jobs:
           if ($env:PHASE13_ACTUAL_REPO_OWNER -cne 'jozefrezai' -or $env:PHASE13_ACTUAL_REPO_NAME -cne 'kafe2' -or $env:PHASE13_ACTUAL_CONFIG_REPO -cne 'jozefrezai/kafe2') { throw 'Wrong repository' }
           if ($env:PHASE13_ACTUAL_CHECKOUT_BRANCH -cne $env:PHASE13_APPROVED_BRANCH -or $env:PHASE13_ACTUAL_CONFIG_REF -cne ('refs/heads/' + $env:PHASE13_APPROVED_BRANCH) -or $env:PHASE13_ACTUAL_CONFIG_PATH -cne '.circleci/config.yml') { throw 'Wrong checkout/config ref or path' }
           if ($env:PHASE13_ACTUAL_CHECKOUT_SHA -cne $env:PHASE13_APPROVED_COMMIT -or $env:PHASE13_ACTUAL_CONFIG_SHA -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Wrong checkout/config commit' }
-          if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-circleci-native-preflight-diagnostic-20261225' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
+          if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-circleci-native-preflight-head-verify-20261225' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
           if ($env:PHASE13_APPROVED_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:CIRCLE_SHA1 -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Commit mismatch' }
           if ($env:PHASE13_APPROVED_SDK -cnotmatch '^10\.0\.[0-9]{3}$') { throw 'Exact installed SDK required' }
           if ($env:PHASE13_APPROVED_IMAGE -cnotmatch '^windows-server-2022-gui:[0-9]{4}\.[0-9]{2}\.[0-9]+$') { throw 'Exact available pinned machine tag required' }
@@ -77,8 +77,11 @@ jobs:
             Need ($env:CIRCLECI -ceq 'true' -and $env:OS -ceq 'Windows_NT' -and $PSVersionTable.PSEdition -ceq 'Desktop' -and $PSVersionTable.PSVersion.Major -eq 5)
             $stage='checkout-git-resolution'
             $git=(Get-Command git.exe -CommandType Application).Source
-            $stage='checkout-head'
-            $head=@(Capture $git @('rev-parse','HEAD')); Need ($head.Count -eq 1 -and $head[0] -ceq $env:PHASE13_APPROVED_COMMIT)
+            $stage='checkout-head-native'; $old=$ErrorActionPreference
+            try { $ErrorActionPreference='Continue'; $global:LASTEXITCODE=-1; $head=@(& $git 'rev-parse' '--verify' 'HEAD^{commit}' 2>$null); $headExit=$LASTEXITCODE } finally { $ErrorActionPreference=$old }
+            Need ($headExit -eq 0)
+            $stage='checkout-head-row-count'; Need ($head.Count -eq 1)
+            $stage='checkout-head-exact-sha'; Need ($head[0] -is [string] -and $head[0] -cmatch '\A[a-f0-9]{40}\z' -and $head[0] -ceq $env:PHASE13_APPROVED_COMMIT)
             $stage='checkout-origin'
             $origin=@(Capture $git @('config','--get','remote.origin.url')); Need ($origin.Count -eq 1 -and $origin[0] -cmatch '\A(?:https://github\.com/jozefrezai/kafe2(?:\.git)?|git@github\.com:jozefrezai/kafe2(?:\.git)?)\z')
             $stage='checkout-tree'
@@ -118,6 +121,6 @@ workflows:
     - native-preflight:
         filters:
           branches:
-            only: draft/kafe2-circleci-native-preflight-diagnostic-20261225
+            only: draft/kafe2-circleci-native-preflight-head-verify-20261225
           tags:
             ignore: /.*/
