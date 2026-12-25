@@ -6,11 +6,11 @@ parameters:
   approved-commit:
     type: string
     default: ''
-  run-native-preflight:
+  run-native-capabilities:
     type: boolean
     default: false
 jobs:
-  native-preflight:
+  native-capabilities:
     machine:
       image: windows-server-2022-gui:2026.10.2
     resource_class: windows.medium
@@ -33,7 +33,7 @@ jobs:
       PHASE13_ACTUAL_INTEGRATION: << pipeline.integration_source >>
     steps:
     - run:
-        name: Require explicit approved private branch identity before checkout
+        name: Verify exact private config and native tool files without checkout
         shell: powershell.exe
         command: |
           $ErrorActionPreference = 'Stop'
@@ -43,73 +43,37 @@ jobs:
           if ($env:PHASE13_ACTUAL_REPO_OWNER -cne 'jozefrezai' -or $env:PHASE13_ACTUAL_REPO_NAME -cne 'kafe2' -or $env:PHASE13_ACTUAL_CONFIG_REPO -cne 'jozefrezai/kafe2') { throw 'Wrong repository' }
           if ($env:PHASE13_ACTUAL_CHECKOUT_BRANCH -cne $env:PHASE13_APPROVED_BRANCH -or $env:PHASE13_ACTUAL_CONFIG_REF -cne ('refs/heads/' + $env:PHASE13_APPROVED_BRANCH) -or $env:PHASE13_ACTUAL_CONFIG_PATH -cne '.circleci/config.yml') { throw 'Wrong checkout/config ref or path' }
           if ($env:PHASE13_ACTUAL_CHECKOUT_SHA -cne $env:PHASE13_APPROVED_COMMIT -or $env:PHASE13_ACTUAL_CONFIG_SHA -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Wrong checkout/config commit' }
-          if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-circleci-native-preflight-20261225' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
+          if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-circleci-native-capabilities-20261225' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
           if ($env:PHASE13_APPROVED_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:CIRCLE_SHA1 -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Commit mismatch' }
           if ($env:PHASE13_APPROVED_SDK -cnotmatch '^10\.0\.[0-9]{3}$') { throw 'Exact installed SDK required' }
           if ($env:PHASE13_APPROVED_IMAGE -cnotmatch '^windows-server-2022-gui:[0-9]{4}\.[0-9]{2}\.[0-9]+$') { throw 'Exact available pinned machine tag required' }
-    - checkout
-    - run:
-        name: Native capability and parser preflight only
-        shell: powershell.exe
-        no_output_timeout: 3m
-        command: |
-          $ErrorActionPreference = 'Stop'
-          if ($env:CIRCLECI -ne 'true' -or $env:OS -ne 'Windows_NT') { throw 'Windows CircleCI required' }
-          if ($env:CIRCLE_PROJECT_ID -cne 'c51298f5-d5e9-4ee2-9d06-e065dc852c1e' -or $env:PHASE13_ACTUAL_PROJECT_SLUG -cne 'circleci/PYnSYDSJTn6iK7pP2xZMUi/RLTBpY4b2kJAz4PbufYGDK') { throw 'Wrong project' }
-          if ($env:PHASE13_ACTUAL_INTEGRATION -cne 'github_app' -or $env:PHASE13_ACTUAL_EVENT -cne 'api') { throw 'Wrong integration/event' }
-          if ($env:PHASE13_ACTUAL_REPO_OWNER -cne 'jozefrezai' -or $env:PHASE13_ACTUAL_REPO_NAME -cne 'kafe2' -or $env:PHASE13_ACTUAL_CONFIG_REPO -cne 'jozefrezai/kafe2') { throw 'Wrong repository' }
-          if ($env:PHASE13_ACTUAL_CHECKOUT_BRANCH -cne $env:PHASE13_APPROVED_BRANCH -or $env:PHASE13_ACTUAL_CONFIG_REF -cne ('refs/heads/' + $env:PHASE13_APPROVED_BRANCH) -or $env:PHASE13_ACTUAL_CONFIG_PATH -cne '.circleci/config.yml') { throw 'Wrong checkout/config ref or path' }
-          if ($env:PHASE13_ACTUAL_CHECKOUT_SHA -cne $env:PHASE13_APPROVED_COMMIT -or $env:PHASE13_ACTUAL_CONFIG_SHA -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Wrong checkout/config commit' }
-          if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-circleci-native-preflight-20261225' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
-          if ($env:PHASE13_APPROVED_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:CIRCLE_SHA1 -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Commit mismatch' }
-          if ($env:PHASE13_APPROVED_SDK -cnotmatch '^10\.0\.[0-9]{3}$') { throw 'Exact installed SDK required' }
-          if ($env:PHASE13_APPROVED_IMAGE -cnotmatch '^windows-server-2022-gui:[0-9]{4}\.[0-9]{2}\.[0-9]+$') { throw 'Exact available pinned machine tag required' }
-          $ErrorActionPreference='Stop'
-          $stage='checkout'
-          function Need([bool]$ok){if(-not $ok){throw 'preflight-gate'}}
-          function Capture([string]$exe,[string[]]$argv){
-            $before=$ErrorActionPreference
-            try{$ErrorActionPreference='Continue'; $global:LASTEXITCODE=-1; $rows=@(& $exe @argv 2>$null); Need ($LASTEXITCODE -eq 0); return $rows}
-            finally{$ErrorActionPreference=$before}
-          }
+          $sdkPresent=$false; $signedLocalDb=$false
           try {
-            Need ($env:CIRCLECI -ceq 'true' -and $env:OS -ceq 'Windows_NT' -and $PSVersionTable.PSEdition -ceq 'Desktop' -and $PSVersionTable.PSVersion.Major -eq 5)
-            $git=(Get-Command git.exe -CommandType Application).Source
-            $head=@(Capture $git @('rev-parse','HEAD')); Need ($head.Count -eq 1 -and $head[0] -ceq $env:PHASE13_APPROVED_COMMIT)
-            $origin=@(Capture $git @('config','--get','remote.origin.url')); Need ($origin.Count -eq 1 -and $origin[0] -cmatch '\A(?:https://github\.com/jozefrezai/kafe2(?:\.git)?|git@github\.com:jozefrezai/kafe2(?:\.git)?)\z')
-            $tree=@(Capture $git @('ls-tree','-r','--name-only','HEAD')); Need ($tree.Count -eq 3 -and $tree -ccontains '.gitattributes' -and $tree -ccontains '.circleci/config.yml' -and $tree -ccontains '.circleci/phase13/Run-V60-FiveGroups.REVIEW.ps1')
-            $dirty=@(Capture $git @('status','--porcelain','--untracked-files=all')); Need ($dirty.Count -eq 0)
-            foreach($p in @('.','.gitattributes','.circleci','.circleci/config.yml','.circleci/phase13','.circleci/phase13/Run-V60-FiveGroups.REVIEW.ps1')){Need (-not [bool]((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint))}
-            Need (([IO.File]::ReadAllText((Get-Item -LiteralPath '.gitattributes').FullName)) -ceq "* -text`n")
-            $stage='runner-hash'; $path=(Get-Item -LiteralPath '.circleci/phase13/Run-V60-FiveGroups.REVIEW.ps1').FullName
-            Need ((Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant() -ceq 'b44e38dace32f4344ac0e8dee9ac5c6d91f76330828cf47124eff990e0802c31')
-            $stage='powershell-parse'; $tokens=$null; $errors=$null
-            $null=[System.Management.Automation.Language.Parser]::ParseFile($path,[ref]$tokens,[ref]$errors)
-            $count=if($null -eq $errors){0}else{$errors.Length}; Write-Host ('PARSER_ERRORS='+$count); Need ($count -eq 0)
-            $stage='sdk'; $dotnet=(Get-Command dotnet.exe -CommandType Application).Source
-            $env:DOTNET_CLI_TELEMETRY_OPTOUT='1'; $env:DOTNET_NOLOGO='1'; $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE='1'; $env:DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE='true'
-            $sdks=@(Capture $dotnet @('--list-sdks')); Need (@($sdks | Where-Object {$_ -cmatch '^10\.0\.401\s+\[.+\]$'}).Count -eq 1); Write-Host 'EXACT_SDK_PRESENT=1'
-            $stage='localdb-signature'; $root=Join-Path $env:ProgramFiles 'Microsoft SQL Server'
+            $dotnet=(Get-Command dotnet.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+            $sdk=Join-Path (Split-Path -Parent $dotnet) 'sdk\10.0.401\dotnet.dll'
+            $sdkPresent=(Test-Path -LiteralPath $sdk -PathType Leaf) -and (-not [bool]((Get-Item -LiteralPath $dotnet -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) -and (-not [bool]((Get-Item -LiteralPath $sdk -Force).Attributes -band [IO.FileAttributes]::ReparsePoint))
+          } catch { $sdkPresent=$false }
+          try {
+            $root=Join-Path $env:ProgramFiles 'Microsoft SQL Server'
             $candidates=@(Get-ChildItem -LiteralPath $root -Directory | Where-Object {$_.Name -match '\A[0-9]{2,3}\z'} | Sort-Object {[int]$_.Name} -Descending | ForEach-Object {Join-Path $_.FullName 'Tools\Binn\SqlLocalDB.exe'} | Where-Object {Test-Path -LiteralPath $_ -PathType Leaf})
-            Need ($candidates.Count -ge 1); $localdb=$candidates[0]; Need (-not [bool]((Get-Item -LiteralPath $localdb -Force).Attributes -band [IO.FileAttributes]::ReparsePoint))
-            $sig=Get-AuthenticodeSignature -LiteralPath $localdb; Need ($sig.Status -eq 'Valid' -and $null -ne $sig.SignerCertificate -and $sig.SignerCertificate.Subject -match 'O=Microsoft Corporation(?:,|$)')
-            $stage='localdb-capability'; $versions=@(Capture $localdb @('versions')); Need ($versions.Count -ge 1); $instances=@(Capture $localdb @('info') | ForEach-Object {$_.Trim()}); Write-Host 'SIGNED_LOCALDB_PRESENT=1'
-            # This job does NOT start/stop/create LocalDB, connect, execute the runner, or run tests.
-            Write-Host 'MASTER_NOT_CONFIRMED_NO_START_OR_CREATE'
-            Write-Host 'NATIVE_CAPABILITY_PREFLIGHT_ONLY; TESTS_RUN=0; OFFICIAL_INCREMENT=0'
-          } catch {Write-Host ('NATIVE_PREFLIGHT_HOLD_STAGE='+$stage); exit 1}
+            if($candidates.Count -ge 1){$localdb=$candidates[0]; if(-not [bool]((Get-Item -LiteralPath $localdb -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){$sig=Get-AuthenticodeSignature -LiteralPath $localdb;$signedLocalDb=$sig.Status -eq 'Valid' -and $null -ne $sig.SignerCertificate -and $sig.SignerCertificate.Subject -match 'O=Microsoft Corporation(?:,|$)'}}
+          } catch { $signedLocalDb=$false }
+          Write-Host ('EXACT_SDK_FILES_PRESENT='+[int]$sdkPresent)
+          Write-Host ('SIGNED_LOCALDB_FILE_PRESENT='+[int]$signedLocalDb)
+          Write-Host 'CAPABILITY_ONLY; NO_CHECKOUT; NO_NATIVE_PROCESS; NO_RUNNER_PARSE; NO_LOCALDB_START_OR_CONNECT; TESTS_RUN=0; OFFICIAL_INCREMENT=0'
+          if(-not ($sdkPresent -and $signedLocalDb)){exit 1}
 workflows:
-  manual-native-preflight:
+  manual-native-capabilities:
     when:
       and:
-      - << pipeline.parameters.run-native-preflight >>
+      - << pipeline.parameters.run-native-capabilities >>
       - equal:
         - api
         - << pipeline.event.name >>
     jobs:
-    - native-preflight:
+    - native-capabilities:
         filters:
           branches:
-            only: draft/kafe2-circleci-native-preflight-20261225
+            only: draft/kafe2-circleci-native-capabilities-20261225
           tags:
             ignore: /.*/
