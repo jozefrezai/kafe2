@@ -1,9 +1,0 @@
-#wait-panel{margin-top:1rem;padding:1rem;border:1px solid #c8d8ec;border-radius:1rem;background:#fff}
-#wait-form:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem 1rem}
-#wait-form p,#wait-form button{grid-column:1/-1}
-#wait-form input,#wait-form button{font:inherit;min-width:0;max-width:100%;padding:.55rem;border:1px solid #7998bf;border-radius:.6rem}
-#wait-form button{justify-self:start;background:#1556a2;color:#fff}
-#wait-form :focus-visible{outline:2px solid #1556a2;outline-offset:3px}
-#wait-status:not(:empty){padding:.55rem;background:#eef5ff;border-radius:.6rem}
-@media(max-width:520px){#wait-form:not([hidden]){grid-template-columns:minmax(0,1fr)}}
-#wait-current dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.3rem .6rem} #wait-current dd{margin:0;overflow-wrap:anywhere;font-weight:650} #wait-confirm{max-width:min(28rem,calc(100vw - 2rem));border:1px solid #7998bf;border-radius:1rem;color:#193453} #wait-confirm::backdrop{background:#19345370} #wait-confirm form{display:flex;gap:.45rem;flex-wrap:wrap} #wait-confirm button[value=withdraw]{color:#802a1e;border-color:#c89184}
