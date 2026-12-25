@@ -5,7 +5,11 @@ namespace Kafe2.Infrastructure.Persistence;
 
 public enum OfferSort { Discount = 1, Distance, Name }
 public sealed record OfferSearch(Guid CityId, string? Query, OfferSort Sort, decimal? NearLatitude, decimal? NearLongitude,
-    VenueType? VenueType = null, int MinDiscountBasisPoints = 1000, int Take = 30);
+    VenueType? VenueType = null, int MinDiscountBasisPoints = 1, int Take = 30)
+{
+    // Only the normal public catalog opts into searching the already-public address.
+    public bool IncludePublicAddress { get; init; }
+}
 public sealed record PublicOffer(Guid BranchId, string BranchName, string Address, VenueType VenueType,
     decimal Latitude, decimal Longitude, Guid OfferId, int DiscountBasisPoints, double? DistanceKilometers);
 
@@ -30,26 +34,8 @@ public sealed class PublicOfferSearch(KafeDbContext db, TimeProvider clock)
         var yesterday = today.AddDays(-1);
         var localTime = TimeOnly.FromDateTime(nowLocal.DateTime);
 
-        var candidates = await (from branch in db.Branches.AsNoTracking()
-            join business in db.Businesses.AsNoTracking() on branch.BusinessId equals business.Id
-            join offer in db.Set<BranchOffer>().AsNoTracking() on branch.Id equals offer.BranchId
-            where branch.CityId == search.CityId && !branch.IsSuspended && branch.BusinessReview == ReviewState.Accepted &&
-                branch.OwnerAcceptance == ReviewState.Accepted && branch.MapReview == ReviewState.Accepted &&
-                branch.Latitude != null && branch.Longitude != null &&
-                (search.VenueType == null || business.Type == search.VenueType) &&
-                (query == null || query == "" || branch.Name.Contains(query) || business.PublicName.Contains(query)) &&
-                offer.OwnerApproval == ReviewState.Accepted && offer.ManagerApproval == ReviewState.Accepted &&
-                offer.StoppedUtc == null && offer.DiscountBasisPoints >= search.MinDiscountBasisPoints &&
-                (
-                    (offer.FirstLocalDate <= today && offer.LastLocalDate >= today &&
-                        ((offer.StartsAtLocal < offer.EndsAtLocal && offer.StartsAtLocal <= localTime && localTime < offer.EndsAtLocal) ||
-                         (offer.StartsAtLocal > offer.EndsAtLocal && offer.StartsAtLocal <= localTime))) ||
-                    (offer.FirstLocalDate <= yesterday && offer.LastLocalDate >= yesterday &&
-                        offer.StartsAtLocal > offer.EndsAtLocal && localTime < offer.EndsAtLocal)
-                )
-            orderby branch.Id, offer.DiscountBasisPoints descending, offer.Id
-            select new PublicOffer(branch.Id, branch.Name, branch.Address, business.Type, branch.Latitude!.Value,
-                branch.Longitude!.Value, offer.Id, offer.DiscountBasisPoints, null)).Take(5001).ToListAsync(ct);
+        var minimum = Math.Max(search.MinDiscountBasisPoints, (await new GlobalOfferFloorStore(db, clock).ReadAsync(ct)).MinimumBasisPoints);
+        var candidates = await Candidates(db,search,query,today,yesterday,localTime,minimum).ToListAsync(ct);
         if (candidates.Count > 5000)
             throw new InvalidOperationException("Search candidate limit exceeded. Narrow the filter before ranking.");
 
@@ -64,6 +50,42 @@ public sealed class PublicOfferSearch(KafeDbContext db, TimeProvider clock)
             _ => branches.OrderByDescending(x => x.DiscountBasisPoints).ThenBy(x => x.DistanceKilometers)
         };
         return sorted.ThenBy(x => x.BranchId).Take(search.Take).ToArray();
+    }
+
+    // The same server publication interlock is evaluated into a query parameter,
+    // not translated as a method inside SQL. Keep the candidate bound before ranking.
+    internal static IQueryable<PublicOffer> Candidates(KafeDbContext db,OfferSearch search,string? query,
+        DateOnly today,DateOnly yesterday,TimeOnly localTime,int minimum)
+    {
+        var maximum=PublicOfferPublicationPolicy.HighestPubliclyEligibleBasisPoints;
+        // Only the ordinary public catalog opts in. Normalize the same Arabic/Persian
+        // letter variants on both sides of the search, never on stored/displayed values.
+        if (search.IncludePublicAddress)
+            query = query?.Replace("ي", "ی").Replace("ى", "ی").Replace("ك", "ک");
+        return (from branch in db.Branches.AsNoTracking()
+            join business in db.Businesses.AsNoTracking() on branch.BusinessId equals business.Id
+            join offer in db.Set<BranchOffer>().AsNoTracking() on branch.Id equals offer.BranchId
+            where branch.CityId == search.CityId && !branch.IsSuspended && branch.BusinessReview == ReviewState.Accepted &&
+                branch.OwnerAcceptance == ReviewState.Accepted && branch.MapReview == ReviewState.Accepted &&
+                branch.Latitude != null && branch.Longitude != null &&
+                (search.VenueType == null || business.Type == search.VenueType) &&
+                (query == null || query == "" || (search.IncludePublicAddress
+                    ? branch.Name.Replace("ي", "ی").Replace("ى", "ی").Replace("ك", "ک").Contains(query) ||
+                      business.PublicName.Replace("ي", "ی").Replace("ى", "ی").Replace("ك", "ک").Contains(query) ||
+                      branch.Address.Replace("ي", "ی").Replace("ى", "ی").Replace("ك", "ک").Contains(query)
+                    : branch.Name.Contains(query) || business.PublicName.Contains(query))) &&
+                offer.OwnerApproval == ReviewState.Accepted && offer.ManagerApproval == ReviewState.Accepted &&
+                offer.StoppedUtc == null && offer.DiscountBasisPoints >= minimum && offer.DiscountBasisPoints <= maximum &&
+                (
+                    (offer.FirstLocalDate <= today && offer.LastLocalDate >= today &&
+                        ((offer.StartsAtLocal < offer.EndsAtLocal && offer.StartsAtLocal <= localTime && localTime < offer.EndsAtLocal) ||
+                         (offer.StartsAtLocal > offer.EndsAtLocal && offer.StartsAtLocal <= localTime))) ||
+                    (offer.FirstLocalDate <= yesterday && offer.LastLocalDate >= yesterday &&
+                        offer.StartsAtLocal > offer.EndsAtLocal && localTime < offer.EndsAtLocal)
+                )
+            orderby branch.Id, offer.DiscountBasisPoints descending, offer.Id
+            select new PublicOffer(branch.Id, branch.Name, branch.Address, business.Type, branch.Latitude!.Value,
+                branch.Longitude!.Value, offer.Id, offer.DiscountBasisPoints, null)).Take(5001);
     }
 
     private static double Distance(decimal fromLat, decimal fromLon, decimal toLat, decimal toLon)

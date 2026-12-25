@@ -33,7 +33,7 @@ internal static class Ui13CustomerPortal
     private sealed record VerifyRequest(Guid ChallengeId, string? Code, bool RememberBrowser, string? Mobile = null);
 
     internal static bool IsPage(PathString p) => p.Value is "/login";
-    internal static bool IsAsset(PathString p) => p.Value is "/ui13-customer.js";
+    internal static bool IsAsset(PathString p) => p.Value is "/ui13-customer.js" or "/ui13-step09-mobile-nav.mjs";
     internal static bool IsEndpoint(PathString p) => p.StartsWithSegments("/ui13/customer");
 
     internal static void Register(IServiceCollection services)
@@ -60,7 +60,14 @@ internal static class Ui13CustomerPortal
         app.MapGet("/login", (HttpContext http) =>
         {
             http.Response.Headers.CacheControl = "private, no-store";
-            return Results.Content(ready && http.Request.IsHttps ? page : PortalAvailability.Disabled(page), "text/html; charset=utf-8");
+            if (!ready || !http.Request.IsHttps) return Results.Content(PortalAvailability.Disabled(page), "text/html; charset=utf-8");
+            // The read-only history section exists only in the ready ordinary cookie portal.
+            var rendered = !acceptance ? page.Replace("id=\"customer-reservation-history\" data-enabled=\"false\"",
+                "id=\"customer-reservation-history\" data-enabled=\"true\"", StringComparison.Ordinal) : page;
+            // This notice module is read-only and available solely in the ordinary ready portal.
+            if (!acceptance && services.IsService(typeof(TimeProvider)))
+                rendered = rendered.Replace("<body class=\"ops-page\">", "<body class=\"ops-page\" data-operational-notices=\"true\" data-customer-wallet=\"true\" data-customer-favorites=\"true\" data-customer-initial-purchases=\"true\" data-customer-support=\"true\">", StringComparison.Ordinal);
+            return Results.Content(rendered, "text/html; charset=utf-8");
         });
         var routes = app.MapGroup("/ui13/customer");
         if (!ready) { PortalAvailability.MapUnavailable(routes); return; }
@@ -98,6 +105,9 @@ internal static class Ui13CustomerPortal
             http.Response.Cookies.Append(Cookie, result.BearerToken, Options(input.RememberBrowser ? age : null));
             return Results.NoContent();
         });
+        // A verified, isolated owner account must finish organizational enrollment
+        // before any customer role transition can be enabled in the normal portal.
+        routes.MapPost("/cafe-registration-consent", () => PortalAvailability.Unavailable());
         routes.MapGet("/session", async (CustomerSessions sessions, HttpContext http, CancellationToken ct) =>
             await sessions.AuthenticateAsync(http.Request.Cookies[Cookie], ct) is null
                 ? Results.Unauthorized() : Results.NoContent());
@@ -111,6 +121,16 @@ internal static class Ui13CustomerPortal
             if (token is not null) http.Response.Cookies.Delete(Cookie, Options());
             return Results.Unauthorized();
         });
+        // Only the ordinary, ready cookie portal gets this read-only route. The authorized native acceptance
+        // profile and legacy sandbox retain their own separate route families.
+        if (!acceptance)
+            routes.MapGet("/reservation-history", (CustomerSessions sessions, KafeDbContext db, TimeProvider clock, HttpContext http, CancellationToken ct) =>
+                Ui13CustomerReservationHistory.HandleAsync(http, http.Request.Cookies[Cookie], clock, sessions.AuthenticateAsync,
+                    new Kafe2.Infrastructure.RestaurantWeb.CentralReservationHistoryReader(db,clock).ListAsync, ct));
+        if (!acceptance && services.IsService(typeof(TimeProvider))) Ui13CustomerWallet.Map(routes,Cookie);
+        if (!acceptance && services.IsService(typeof(TimeProvider))) Ui13CustomerFavorites.Map(routes,Cookie);
+        if (!acceptance && services.IsService(typeof(TimeProvider))) Ui13CustomerInitialPurchases.Map(routes,Cookie);
+        if (!acceptance && services.IsService(typeof(TimeProvider))) Ui13CustomerSupport.Map(routes,Cookie);
         routes.MapPost("/revoke-others", async (CustomerSessions sessions, HttpContext http, CancellationToken ct) =>
         {
             var count=await sessions.RevokeOthersAsync(http.Request.Cookies[Cookie],ct);

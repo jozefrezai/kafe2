@@ -26,9 +26,23 @@
 <p>به شمارهٔ ثبت‌شده دسترسی ندارید؟ برای راهنمایی با پشتیبانی کافه‌یاب تماس بگیرید. کد ورود را در اختیار کسی نگذارید.</p></form>
 <section id="portal-customer-account" hidden aria-labelledby="customer-account-title">
 <h2 id="customer-account-title" tabindex="-1">حساب مشتری</h2>
+<nav id="customer-mobile-nav" class="role-local-nav" aria-label="ناوبری مشتری" hidden></nav>
 <p>آخرین ورود موفق: <time id="customer-last-login"></time></p><h3>نشست‌های فعال</h3><ul id="customer-sessions"></ul>
 <button id="customer-revoke" class="secondary" type="button" disabled>خروج از نشست‌های دیگر</button>
-<button id="customer-logout" type="button">خروج از حساب</button></section>
+<button id="customer-logout" type="button">خروج از حساب</button>
+<section id="customer-reservation-history" data-enabled="false" hidden aria-labelledby="customer-history-title" aria-busy="false">
+<h3 id="customer-history-title">رزروهای من</h3>
+<p>رزروهای متعلق به حساب فعلی، به‌ترتیب تازه‌ترین زمان مراجعه. این بخش فقط برای مشاهده است.</p>
+<button id="customer-history-reload" type="button" class="secondary">نمایش یا تازه‌سازی رزروها</button>
+<p id="customer-history-status" role="status" aria-live="polite"></p>
+<h4 id="customer-history-current-title">رزروهای جاری</h4>
+<ul id="customer-history-list" aria-labelledby="customer-history-current-title"></ul>
+<p id="customer-history-current-empty" hidden>در موارد نمایش‌داده‌شده رزرو جاری وجود ندارد.</p>
+<h4 id="customer-history-past-title">رزروهای گذشته</h4>
+<ul id="customer-history-past-list" aria-labelledby="customer-history-past-title"></ul>
+<p id="customer-history-past-empty" hidden>در موارد نمایش‌داده‌شده رزرو گذشته وجود ندارد.</p>
+<button id="customer-history-more" type="button" class="secondary" hidden>نمایش موارد بیشتر</button>
+</section></section>
 <p id="customer-status" role="status">در حال بررسی نشست…</p>
 <button id="customer-session-retry" type="button" hidden>بررسی دوبارهٔ نشست</button>
 <noscript>برای ورود، جاوااسکریپت مرورگر را فعال کنید.</noscript>

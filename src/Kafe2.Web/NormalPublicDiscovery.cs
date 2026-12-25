@@ -17,7 +17,7 @@ internal static class NormalPublicDiscovery
         if (scope is null) return Empty();
         var ordering = sort switch { "name" => OfferSort.Name, "near" when lat.HasValue => OfferSort.Distance, _ => OfferSort.Discount };
         var offers = await new PublicOfferSearch(db, scope.Clock)
-            .BrowseAsync(new OfferSearch(scope.City, q, ordering, lat, lon), ct);
+            .BrowseAsync(new OfferSearch(scope.City, q, ordering, lat, lon) { IncludePublicAddress = true }, ct);
         return Results.Ok(new { preview = false, catalogEnabled = true, offers });
     }
 
@@ -37,8 +37,8 @@ internal static class NormalPublicDiscovery
         var latest = today.AddDays(6);
         var day = date ?? today;
         if (day < today || day > latest) return Results.BadRequest();
-        var items = (await new VersionedMenuPrices(db, scope.Clock).PublicMenuAsync(branchId, ct))
-            .Take(40).Select(i => new { i.VariantId, i.Name, i.Size, i.PriceRial, i.InStock }).ToArray();
+        var items = (await new NormalPublicMenuReader(db, scope.Clock).ReadAsync(branchId, ct))
+            .Select(i => new { i.VariantId, i.Name, i.Size, i.PriceRial, i.InStock, i.CategoryName }).ToArray();
 
         // Do not return an earlier branch or offer snapshot after concurrent unpublication.
         if (!await Visible(db, scope, branchId, offerId, ct)) return Results.NotFound();
@@ -72,25 +72,33 @@ internal static class NormalPublicDiscovery
             ? new(city, zone, new RequestClock(clock.GetUtcNow())) : null;
     }
 
-    private static Task<bool> Visible(KafeDbContext db, Scope scope, Guid branchId, Guid offerId, CancellationToken ct)
+    private static async Task<bool> Visible(KafeDbContext db, Scope scope, Guid branchId, Guid offerId, CancellationToken ct)
     {
         var local = TimeZoneInfo.ConvertTime(scope.Clock.GetUtcNow(), scope.Zone);
         var day = DateOnly.FromDateTime(local.DateTime);
         var yesterday = day.AddDays(-1);
         var time = TimeOnly.FromDateTime(local.DateTime);
+        var minimum = (await new GlobalOfferFloorStore(db, scope.Clock).ReadAsync(ct)).MinimumBasisPoints;
+        return await VisibleCandidates(db,scope.City,branchId,offerId,day,yesterday,time,minimum).AnyAsync(ct);
+    }
+
+    internal static IQueryable<Guid> VisibleCandidates(KafeDbContext db,Guid city,Guid branchId,Guid offerId,
+        DateOnly day,DateOnly yesterday,TimeOnly time,int minimum)
+    {
+        var maximum=PublicOfferPublicationPolicy.HighestPubliclyEligibleBasisPoints;
         return (from branch in db.Branches.AsNoTracking()
                 join offer in db.Set<BranchOffer>().AsNoTracking() on branch.Id equals offer.BranchId
-                where branch.Id == branchId && branch.CityId == scope.City &&
+                where branch.Id == branchId && branch.CityId == city &&
                     !branch.IsSuspended && branch.BusinessReview == ReviewState.Accepted && branch.MapReview == ReviewState.Accepted &&
                     branch.OwnerAcceptance == ReviewState.Accepted && branch.Latitude != null && branch.Longitude != null &&
                     offer.Id == offerId && offer.OwnerApproval == ReviewState.Accepted && offer.ManagerApproval == ReviewState.Accepted &&
-                    offer.StoppedUtc == null && offer.DiscountBasisPoints >= 1000 &&
+                    offer.StoppedUtc == null && offer.DiscountBasisPoints >= minimum && offer.DiscountBasisPoints <= maximum &&
                     ((offer.FirstLocalDate <= day && offer.LastLocalDate >= day &&
                     ((offer.StartsAtLocal < offer.EndsAtLocal && offer.StartsAtLocal <= time && time < offer.EndsAtLocal) ||
                      (offer.StartsAtLocal > offer.EndsAtLocal && offer.StartsAtLocal <= time))) ||
                      (offer.FirstLocalDate <= yesterday && offer.LastLocalDate >= yesterday &&
                       offer.StartsAtLocal > offer.EndsAtLocal && time < offer.EndsAtLocal))
-                select branch.Id).AnyAsync(ct);
+                select branch.Id);
     }
 
     private sealed class RequestClock(DateTimeOffset utc) : TimeProvider

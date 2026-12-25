@@ -5,8 +5,10 @@ const loc = {center:[28.968,50.84],north:[28.978,50.838],coast:[28.968,50.825]};
 const svg = "http://www.w3.org/2000/svg";
 const g = by("markers"), results = by("results"), panel = by("panel"), status = by("status");
 let selected = null, chosen = null, origin = null, nonce = 0, detailNonce = 0, visitDay = "";
+// Keep scroll position and explicit recent search terms only in page memory; no storage or location persistence.
+let listReturnScroll=null,listReturnFocus=null;
 let auth = false, challenge = null, challengeAccount = null, attempt = null, purchaseToken = null, sessionLoaded = false;
-let timer = null, expiresAt = 0, pendingPayment=null, walletOnly=false;
+let timer = null, expiresAt = 0, pendingPayment=null, walletOnly=false, pendingQuote=null, paymentRevision=0;
 const previewApi = "/api/discovery/preview";
 
 let bookingView="current", recentBookingId=null, accountTarget=null, customerReadRevision=0, customerSessionEpoch=0;
@@ -86,7 +88,7 @@ async function refreshCustomer(){
         const item=el("li","","booking-card");
         item.dataset.bookingId=o.bookingId;item.dataset.bookingGroup=group;item.tabIndex=-1;
         const header=el("div","","booking-card-top");
-        const state=(group==="history"&&o.state==="Held")?"منقضی":(group==="history"&&o.state==="Arrived")?"انجام‌شده":(status[o.state]||"در حال بررسی");
+        const state=(group==="history"&&o.state==="Held")?"منقضی":(group==="history"&&o.state==="Confirmed")?"پایان بازهٔ رزرو":(group==="history"&&o.state==="Arrived")?"انجام‌شده":(status[o.state]||"در حال بررسی");
         const badge=el("span",state,"booking-state");badge.dataset.state=o.state;
         header.append(el("strong",o.name),badge);
         item.append(header,el("p",bookingDate.format(new Date(o.startsUtc))+" · "+fa.format(o.partySize)+" نفر","booking-meta"));
@@ -101,7 +103,7 @@ async function refreshCustomer(){
             });
             actions.append(button);
         };
-        if(o.state==="Confirmed")action("نمایش کد حضور تازه",async()=>{
+        if(o.state==="Confirmed"&&group==="current")action("نمایش کد حضور تازه",async()=>{
             const r=await request("/pin",{bookingId:o.bookingId});
             by("customer-status").textContent="کد حضور فقط برای استفاده در این دمو: "+r.pin;
             actions.querySelector(".visit-qr")?.remove();
@@ -111,7 +113,7 @@ async function refreshCustomer(){
             text.setAttribute("aria-label","متن QR برای کافه‌دار");
             card.append(image,text);actions.append(card);
         });
-        if(o.state==="Confirmed"){
+        if(o.state==="Confirmed"&&group==="current"){
             action("در مسیرم",async()=>{
                 await request("/on-my-way",{bookingId:o.bookingId});
                 by("customer-status").textContent="به کافه اطلاع دادید در مسیر هستید؛ موقعیت مکانی ارسال نشد.";
@@ -292,9 +294,36 @@ function showReservationTerms(quote){
     by("test-purchase-terms").replaceChildren(facts,rules,late);
 }
 
+const isReceiptId=value=>typeof value==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)&&!/^0{8}-0{4}-0{4}-0{4}-0{12}$/.test(value);
+const isReceiptRial=value=>Number.isSafeInteger(value)&&value>=0;
+const isReceiptRate=value=>Number.isInteger(value)&&value>=0&&value<=10000;
+function quoteMoney(rial){
+    const n=BigInt(rial), fraction=n%10n;
+    return fa.format(n/10n)+(fraction?"٫"+fa.format(fraction):"");
+}
+function validPurchaseQuote(r,walletRial){
+    if(!r||r.sample!==true||!isReceiptId(r.bookingId)||!isReceiptId(r.paymentId)||
+       ![r.originalRial,r.amountRial,r.walletRial,r.gatewayRial,r.minimumRial,walletRial].every(isReceiptRial)||
+       r.originalRial===0||r.amountRial===0||r.walletRial!==walletRial||!isReceiptRate(r.discountBasisPoints)||
+       r.discountBasisPoints===0||!isReceiptRate(r.noShowManualRefundBasisPoints)||
+       !Number.isInteger(r.remainingSeconds)||r.remainingSeconds<0||r.remainingSeconds>7200||
+       typeof r.localTime!=="string"||!/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(r.localTime)||
+       !r.cancellation||![r.cancellation.overTwentyFourHours,r.cancellation.sixToTwentyFourHours,r.cancellation.twoToSixHours,r.cancellation.underTwoHours].every(isReceiptRate))return false;
+    if(r.gatewayRial===0?r.attemptId!==null:!isReceiptId(r.attemptId))return false;
+    // Same exact integer midpoint-up calculation as PriceAndRefundPolicy; no client total override.
+    return BigInt(r.walletRial)+BigInt(r.gatewayRial)===BigInt(r.amountRial)&&
+        (BigInt(r.originalRial)*BigInt(10000-r.discountBasisPoints)+5000n)/10000n===BigInt(r.amountRial);
+}
+function hideUnverifiedPayment(){
+    attempt=null;pendingPayment=null;pendingQuote=null;walletOnly=false;expiresAt=0;
+    clearInterval(timer);timer=null;by("payment-options").hidden=true;by("hold-timer").textContent="";
+    by("test-purchase-terms").replaceChildren();by("receipt-bookings").hidden=true;recentBookingId=null;
+}
 function resetPayment() {
+    paymentRevision++;
+    by("start-purchase").hidden=!auth;
     attempt=null; purchaseToken=null; by("payment-options").hidden=true; by("test-receipt").textContent="";
-    clearInterval(timer);timer=null;expiresAt=0;pendingPayment=null;walletOnly=false;by("hold-timer").textContent="";by("test-purchase-terms").textContent="";by("receipt-bookings").hidden=true;recentBookingId=null;
+    clearInterval(timer);timer=null;expiresAt=0;pendingPayment=null;pendingQuote=null;walletOnly=false;by("hold-timer").textContent="";by("test-purchase-terms").textContent="";by("receipt-bookings").hidden=true;recentBookingId=null;
 }
 async function request(path, body) {
     const opts=body===undefined?{cache:"no-store"}:{cache:"no-store",method:"POST",
@@ -331,13 +360,22 @@ asyncButton("verify-code",async()=>{
     if(r.signedIn&&forPurchase){accountClose();by("start-purchase").focus();by("test-receipt").textContent="وارد شدید. انتخاب شما حفظ شد.";}await refreshCustomer();if(r.signedIn&&accountTarget==="my-orders"){by("customer-panel").open=true;scrollBookings();}
 },"test-auth-status");
 asyncButton("start-purchase",async()=>{
-    if(!chosen||!by("slot-select").value)throw new Error("یک زمان آزاد انتخاب کنید.");
+    if(!auth||!chosen||!by("slot-select").value)throw new Error("یک زمان آزاد انتخاب کنید.");
+    const revision=paymentRevision;
     const mode=by("order-mode").value, fromWallet=by("wallet-request");
     if(!fromWallet.checkValidity())throw new Error("مبلغ کیف پول از اعتبار موجود بیشتر است یا معتبر نیست.");
+    const requestedWalletRial=Number(fromWallet.value||0)*10;
+    if(!isReceiptRial(requestedWalletRial))throw new Error("مبلغ کیف پول معتبر نیست.");
     purchaseToken??=crypto.randomUUID();
-    const r=await request("/purchase",{requestId:purchaseToken,branchId:chosen.branchId,offerId:chosen.offerId,
+    let r;
+    try{r=await request("/purchase",{requestId:purchaseToken,branchId:chosen.branchId,offerId:chosen.offerId,
         startsUtc:by("slot-select").value,party:Number(by("party").value),variantId:mode==="credit"?null:mode,
-        walletRial:Number(fromWallet.value||0)*10});
+        walletRial:requestedWalletRial});}catch(error){if(revision!==paymentRevision)return;throw error;}
+    // An old server hold may still exist; do not attach its receipt to a new selection.
+    if(revision!==paymentRevision||!auth)return;
+    if(!validPurchaseQuote(r,requestedWalletRial)){hideUnverifiedPayment();throw new Error("اطلاعات خرید قابل تأیید نیست؛ دوباره تلاش کنید.");}
+    if(r.remainingSeconds===0){hideUnverifiedPayment();throw new Error("نگه‌داشت پایان یافت؛ پرداخت انجام نشد.");}
+    pendingQuote=Object.freeze({bookingId:r.bookingId.toLowerCase(),amountRial:r.amountRial});
     attempt=r.attemptId;pendingPayment=r.paymentId;walletOnly=r.gatewayRial===0;
     by("payment-options").hidden=false;by("simulation-options").hidden=walletOnly;
     by("confirm-payment").textContent=walletOnly?"تأیید از اعتبار پیش‌نمایش":"تأیید بدون کسر مبلغ";
@@ -347,26 +385,36 @@ asyncButton("start-purchase",async()=>{
         const seconds=Math.max(0,Math.ceil((expiresAt-performance.now())/1000));
         by("hold-timer").textContent="زمان باقی‌مانده: "+"\u2066"+fa.format(Math.floor(seconds/60))+":"+String(seconds%60).padStart(2,"0").replace(/\d/g,d=>fa.format(Number(d)))+"\u2069";
         if(!seconds){
-            clearInterval(timer);timer=null;by("payment-options").hidden=true;attempt=null;
+            hideUnverifiedPayment();
             by("test-receipt").textContent="نگه‌داشت پایان یافت. پرداخت انجام نشد.";
         }
     };
     timer=setInterval(countdown,500);countdown();
     showReservationTerms(r);
-    by("test-receipt").textContent="مبلغ اولیه: "+fa.format(r.originalRial/10)+" تومان · تخفیف: "+
-        fa.format(r.discountBasisPoints/100)+"٪ · مبلغ نهایی: "+fa.format(r.amountRial/10)+" تومان · کیف پول: "+
-        fa.format(r.walletRial/10)+" تومان · درگاه: "+fa.format(r.gatewayRial/10)+" تومان.";
+    by("test-receipt").textContent="مبلغ اولیه: "+quoteMoney(r.originalRial)+" تومان · تخفیف: "+
+        fa.format(r.discountBasisPoints/100)+"٪ · مبلغ نهایی: "+quoteMoney(r.amountRial)+" تومان · کیف پول: "+
+        quoteMoney(r.walletRial)+" تومان · درگاه: "+quoteMoney(r.gatewayRial)+" تومان.";
 });
 asyncButton("confirm-payment",async()=>{
-    if(!walletOnly&&!attempt||walletOnly&&!pendingPayment)throw new Error("ابتدا خرید را آغاز کنید.");
+    if(!auth||!pendingQuote||!walletOnly&&!attempt||walletOnly&&!pendingPayment)throw new Error("ابتدا خرید را آغاز کنید.");
+    const revision=paymentRevision,quote=pendingQuote;
     if(expiresAt<=performance.now())throw new Error("مهلت نگه‌داشت به پایان رسیده؛ پرداخت انجام نشد.");
-    const r=walletOnly?await request("/wallet-receipt",{paymentId:pendingPayment}):
-        await request("/receipt",{attemptId:attempt,simulation:by("simulation").value});
-    if(r.pending){by("test-receipt").textContent=r.message;return;}
-    if(!r.confirmed)throw new Error("رزرو قطعی نشد.");
-    by("payment-options").hidden=true;by("start-purchase").hidden=true;clearInterval(timer);timer=null;await refreshCustomer();
+    let r;
+    try{r=walletOnly?await request("/wallet-receipt",{paymentId:pendingPayment}):
+        await request("/receipt",{attemptId:attempt,simulation:by("simulation").value});}catch(error){if(revision!==paymentRevision)return;throw error;}
+    // A confirmed old purchase is not cancelled; its authoritative history remains separate.
+    if(revision!==paymentRevision||!auth)return;
+    if(r?.sample===true&&r.pending===true&&r.confirmed===false&&typeof r.message==="string"&&r.message.trim()){by("test-receipt").textContent=r.message;return;}
+    if(r?.sample!==true||r.confirmed!==true||r.pending===true||!isReceiptId(r.bookingId)||
+       r.bookingId.toLowerCase()!==quote.bookingId||!isReceiptRial(r.amountRial)||r.amountRial!==quote.amountRial){
+        hideUnverifiedPayment();by("start-purchase").hidden=true;
+        throw new Error("نتیجه پرداخت قابل تأیید نیست؛ رزروهای من را بررسی کنید.");
+    }
+    by("payment-options").hidden=true;by("start-purchase").hidden=true;clearInterval(timer);timer=null;
+    try{await refreshCustomer();}catch(error){if(revision!==paymentRevision)return;throw error;}
+    if(revision!==paymentRevision||!auth)return;
     recentBookingId=r.bookingId;by("receipt-bookings").hidden=false;
-    by("test-receipt").textContent="رزرو قطعی شد. مبلغ: "+fa.format(r.amountRial/10)+
+    by("test-receipt").textContent="رزرو قطعی شد. مبلغ: "+quoteMoney(r.amountRial)+
         " تومان. هیچ پولی پرداخت نشد. شناسه: "+r.bookingId;
 });
 asyncButton("end-session",async()=>{
@@ -379,6 +427,7 @@ asyncButton("accept-transfer-btn",async()=>{
     by("test-auth-status").textContent=r.pin?"انتقال پذیرفته شد. کد ورود تازه: "+r.pin:"انتقال قبلاً پذیرفته شده است.";
 },"test-auth-status");
 for(const id of ["slot-select","order-mode","wallet-request"])by(id).addEventListener("change",resetPayment);
+by("wallet-request").addEventListener("input",resetPayment);
 by("party").addEventListener("change", () => {partyUi();if(chosen) branchDetail(chosen);});
 
 function icon(shape){
@@ -526,10 +575,61 @@ function drawVisitDays(data){
 }
 by("visit-day").addEventListener("change",()=>{if(chosen){visitDay=by("visit-day").value;branchDetail(chosen);}});
 by("branch-retry").addEventListener("click",()=>{if(chosen)branchDetail(chosen);});
+// Filter only the public menu rows already returned for this active catalog detail.
+let catalogMenuRows=[],catalogMenuCategory=null,catalogMenuCategoryButtons=[];
+const catalogMenuQuery=by("catalog-menu-query"),catalogMenuFilter=by("catalog-menu-filter"),catalogMenuStatus=by("catalog-menu-status"),catalogMenuList=by("branch-menu"),catalogMenuCategories=by("catalog-menu-categories");
+function catalogSearchText(value){
+    return typeof value==="string"?value.normalize("NFKC").replace(/[يى]/g,"ی").replace(/ك/g,"ک").replace(/[\s\u200c\u200d]+/g," ").trim().toLocaleLowerCase("fa-IR"):"";
+}
+// Keep exact published category names; never infer categories from item names or reorder rows.
+function validCatalogCategory(value){
+    return typeof value==="string"&&value.length<=120&&!/^[\s\u200c\u200d]*$/u.test(value)&&!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(value)?value:null;
+}
+function clearCatalogMenuCategories(){
+    catalogMenuCategory=null;catalogMenuCategoryButtons=[];catalogMenuCategories.replaceChildren();catalogMenuCategories.hidden=true;
+}
+function paintCatalogMenuCategories(){
+    clearCatalogMenuCategories();
+    const names=[...new Set(catalogMenuRows.map(entry=>entry.category).filter(name=>typeof name==="string"))];
+    if(!names.length)return;
+    for(const name of [null,...names]){
+        const button=el("button",name===null?"همه اقلام":name);button.type="button";
+        button.setAttribute("aria-controls","branch-menu");button.setAttribute("aria-pressed",name===null?"true":"false");
+        catalogMenuCategoryButtons.push({name,button});catalogMenuCategories.append(button);
+        button.addEventListener("click",()=>{
+            if(catalogMenuFilter.hidden||catalogMenuCategories.hidden||!catalogMenuCategoryButtons.some(entry=>entry.button===button)||catalogMenuCategory===name)return;
+            catalogMenuCategory=name;
+            for(const entry of catalogMenuCategoryButtons)entry.button.setAttribute("aria-pressed",entry.name===name?"true":"false");
+            applyCatalogMenuFilter();catalogMenuList.scrollTop=0;
+        });
+    }
+    catalogMenuCategories.hidden=false;
+}
+// The nested scrollable list must have an authored focus stop and a name in the normal catalog.
+function setCatalogMenuFocus(visible){
+    if(visible){
+        catalogMenuList.setAttribute("tabindex","0");
+        catalogMenuList.setAttribute("aria-label","اقلام منوی نمایش‌داده‌شده");
+    }else{
+        catalogMenuList.removeAttribute("tabindex");catalogMenuList.removeAttribute("aria-label");
+    }
+}
+function resetCatalogMenuFilter(){
+    catalogMenuRows=[];catalogMenuQuery.value="";catalogMenuStatus.textContent="";catalogMenuFilter.hidden=true;clearCatalogMenuCategories();setCatalogMenuFocus(false);
+}
+function applyCatalogMenuFilter(){
+    if(catalogMenuFilter.hidden)return;
+    const query=catalogSearchText(catalogMenuQuery.value.slice(0,120)),total=catalogMenuRows.length;
+    let visible=0;
+    for(const entry of catalogMenuRows){const match=(catalogMenuCategory===null||entry.category===catalogMenuCategory)&&(!query||entry.text.includes(query));entry.row.hidden=!match;if(match)visible++;}
+    setCatalogMenuFocus(visible>0);
+    catalogMenuStatus.textContent=visible?fa.format(visible)+" از "+fa.format(total)+" قلم نمایش‌داده‌شده":"موردی در اقلام نمایش‌داده‌شده با این جستجو پیدا نشد.";
+}
+catalogMenuQuery.addEventListener("input",applyCatalogMenuFilter);
 async function branchDetail(offer) {
     const call=++detailNonce, box=by("branch-details");
     box.hidden=false;by("branch-title").textContent=offer.branchName;by("public-stars").textContent="";
-    resetPayment();resetGuide(true);by("test-purchase").hidden=true;
+    resetPayment();resetGuide(true);resetCatalogMenuFilter();by("test-purchase").hidden=true;
     by("branch-retry").hidden=true;
     by("branch-app").textContent="در حال گرفتن ظرفیت و منو…";
     by("branch-slots").replaceChildren();by("branch-menu").replaceChildren();by("slot-status").textContent="";by("slot-select").replaceChildren();
@@ -538,11 +638,14 @@ async function branchDetail(offer) {
             new URLSearchParams({offerId:offer.offerId,party:by("party").value,...(visitDay?{date:visitDay}:{})}),{cache:"no-store"});
         if(!response.ok)throw new Error();
         const data=await response.json();if(call!==detailNonce)return;
-        request("/stars/"+encodeURIComponent(offer.branchId)).then(r=>{
+        const catalogOnly=data.catalogOnly===true,normalCatalog=catalogOnly&&data.preview===false;
+        if(normalCatalog&&(!Array.isArray(data.menu)||data.menu.length>40))throw Error();
+        // Ratings in this route family belong to preview only. A normal
+        // read-only catalog must not request or imply preview customer data.
+        if(data.preview===true&&!catalogOnly)request("/stars/"+encodeURIComponent(offer.branchId)).then(r=>{
             if(call===detailNonce)by("public-stars").textContent=r.count?
                 fa.format(Number(r.average.toFixed(1)))+" از ۵ · "+fa.format(r.count)+" امتیاز":"هنوز امتیازی ثبت نشده.";
         }).catch(()=>{});
-        const catalogOnly=data.catalogOnly===true;
         by("branch-app").textContent=catalogOnly?"در این صفحه فقط منو نمایش داده می‌شود":"انتخاب زمان به‌تنهایی رزرو را قطعی نمی‌کند.";
         const slots=data.slots??[];
         for(const target of box.querySelectorAll(".party-box,.slots-heading,#branch-slots"))target.hidden=catalogOnly;
@@ -558,24 +661,126 @@ async function branchDetail(offer) {
         }));
         by("test-purchase").hidden=catalogOnly||!data.preview||slots.length===0;
         if(!by("test-purchase").hidden)request("/session").then(r=>{if(call===detailNonce){if(auth!==!!r.signedIn)setSession(r.signedIn);if(r.signedIn)refreshCustomer().catch(()=>{});}}).catch(()=>{});
-        for(const x of data.menu)by("branch-menu").append(el("li",x.name+(x.size?" · "+x.size:"")+
-            " · "+fa.format(x.priceRial/10)+" تومان"+(x.inStock?"":" (ناموجود)")));
-    }catch{if(call===detailNonce){by("branch-app").textContent="جزئیات شعبه فعلاً در دسترس نیست.";by("branch-retry").hidden=false;}}
+        for(const x of data.menu){
+            const row=el("li",x.name+(x.size?" · "+x.size:"")+" · "+fa.format(x.priceRial/10)+" تومان"+(x.inStock?"":" (ناموجود)"));
+            by("branch-menu").append(row);
+            if(normalCatalog)catalogMenuRows.push({row,text:catalogSearchText(x.name+" "+(x.size??"")),category:validCatalogCategory(x.categoryName)});
+        }
+        if(normalCatalog&&catalogMenuRows.length){catalogMenuFilter.hidden=false;paintCatalogMenuCategories();applyCatalogMenuFilter();}
+    }catch{if(call===detailNonce){resetCatalogMenuFilter();by("branch-menu").replaceChildren();by("branch-app").textContent="جزئیات شعبه فعلاً در دسترس نیست.";by("branch-retry").hidden=false;}}
 }
-by("filters").addEventListener("submit", e => { e.preventDefault(); render(); });
+// Explicit public query history and suggestions from current normal public results only; no storage, identity or location history.
+let recentSearches=[], recentSearchEpoch=0;
+const recentSearchToggle=by("recent-search-toggle"), recentSearchPanel=by("recent-search-panel");
+const suggestionPanel=by("current-suggestion-panel"),suggestionList=by("current-suggestion-list"),suggestionStatus=by("current-suggestion-status");
+const searchRegion=by("filters").closest(".search");
+let currentSuggestionNames=[];
+function closeCurrentSuggestions(restoreFocus=false){
+    suggestionPanel.hidden=true;suggestionList.replaceChildren();suggestionStatus.textContent="";
+    if(restoreFocus)by("query").focus();
+}
+function invalidateCurrentSuggestions(){
+    const restoreFocus=suggestionList.contains(document.activeElement);
+    currentSuggestionNames=[];closeCurrentSuggestions(restoreFocus);
+}
+function setCurrentSuggestionNames(offers){
+    // Keep only searchable display names, in this painted result window's original order.
+    const keys=new Set();
+    currentSuggestionNames=[];
+    for(const offer of offers){
+        const name=offer?.branchName;
+        if(typeof name!=="string"||name.length>120)continue;
+        const key=catalogSearchText(name);
+        if(!key||keys.has(key))continue;
+        keys.add(key);currentSuggestionNames.push({name,key});
+    }
+}
+function paintCurrentSuggestions(){
+    const query=catalogSearchText(by("query").value);
+    if([...query].length<2){closeCurrentSuggestions();return;}
+    const matches=currentSuggestionNames.filter(entry=>entry.key.includes(query));
+    const options=[...matches.filter(entry=>entry.key.startsWith(query)),...matches.filter(entry=>!entry.key.startsWith(query))].slice(0,5);
+    if(!options.length){closeCurrentSuggestions();return;}
+    closeRecentSearch();suggestionList.replaceChildren();
+    for(const entry of options){
+        const row=el("li",""),button=el("button",entry.name,"secondary");
+        button.type="button";button.dir="auto";
+        button.addEventListener("click",()=>{
+            by("query").value=entry.name;searchClearVisibility();closeCurrentSuggestions(true);render(true);
+        });
+        row.append(button);suggestionList.append(row);
+    }
+    suggestionPanel.hidden=false;suggestionStatus.textContent=fa.format(options.length)+" پیشنهاد از نتایج فعلی";
+}
+function closeRecentSearch(restoreFocus=false){
+    recentSearchPanel.hidden=true;recentSearchToggle.setAttribute("aria-expanded","false");
+    if(restoreFocus)by("query").focus();
+}
+function clearRecentSearch(){
+    recentSearchEpoch++;recentSearches=[];by("recent-search-list").replaceChildren();
+    closeRecentSearch();recentSearchToggle.hidden=true;
+}
+function paintRecentSearch(){
+    const list=by("recent-search-list"), restoreFocus=list.contains(document.activeElement);list.replaceChildren();
+    recentSearchToggle.hidden=recentSearches.length===0;
+    for(const entry of recentSearches){
+        const row=el("li",""),button=el("button",entry.term,"secondary");
+        button.type="button";button.dir="auto";
+        button.addEventListener("click",()=>{
+            by("query").value=entry.term;searchClearVisibility();closeRecentSearch(true);render(true);
+        });
+        row.append(button);list.append(row);
+    }
+    if(restoreFocus)recentSearchToggle.focus();
+}
+function rememberRecentSearch(term,epoch){
+    if(epoch!==recentSearchEpoch||term.length>120)return;
+    term=term.trim();const key=catalogSearchText(term);
+    if(!key)return;
+    recentSearches=[{term,key},...recentSearches.filter(x=>x.key!==key)].slice(0,5);
+    paintRecentSearch();
+}
+recentSearchToggle.addEventListener("click",()=>{
+    closeCurrentSuggestions();
+    if(recentSearchPanel.hidden&&!recentSearchToggle.hidden){
+        recentSearchPanel.hidden=false;recentSearchToggle.setAttribute("aria-expanded","true");
+    }else closeRecentSearch();
+});
+by("recent-search-clear").addEventListener("click",()=>{clearRecentSearch();by("query").focus();});
+searchRegion.addEventListener("keydown",e=>{
+    if(e.key!=="Escape")return;
+    if(!suggestionPanel.hidden){e.preventDefault();closeCurrentSuggestions(true);}
+    else if(!recentSearchPanel.hidden){e.preventDefault();closeRecentSearch(true);}
+});
+searchRegion.addEventListener("focusout",e=>{
+    if(e.relatedTarget&&!searchRegion.contains(e.relatedTarget))closeCurrentSuggestions();
+});
+document.addEventListener("pointerdown",e=>{
+    if(!searchRegion.contains(e.target))closeCurrentSuggestions();
+});
+window.addEventListener("pagehide",()=>{clearRecentSearch();invalidateCurrentSuggestions();});
+by("filters").addEventListener("submit", e => { e.preventDefault(); closeRecentSearch();closeCurrentSuggestions();render(true); });
 function searchClearVisibility(){by("clear-search").hidden=!by("query").value;}
-by("query").addEventListener("input",searchClearVisibility);
+by("query").addEventListener("input",()=>{searchClearVisibility();paintCurrentSuggestions();});
 by("clear-search").addEventListener("click",()=>{
-    by("query").value="";searchClearVisibility();clearBranch();render();by("query").focus();
+    by("query").value="";searchClearVisibility();closeRecentSearch();clearBranch();render();by("query").focus();
 });
 searchClearVisibility();
-by("sort").addEventListener("change", render);
-by("area").addEventListener("change", () => { origin = null; render(); });
+// A delayed locate receipt must not override a newer explicit area/sort or locate choice.
+let locateAttempt=0;
+window.addEventListener("pagehide",()=>{locateAttempt++;});
+by("sort").addEventListener("change", () => { locateAttempt++; render(); });
+by("area").addEventListener("change", () => { locateAttempt++; origin = null; render(); });
 by("locate").addEventListener("click", () => {
+    const attempt=++locateAttempt;
     if (!navigator.geolocation) { status.textContent = "موقعیت در دسترس نیست؛ محله‌ای را انتخاب کنید."; return; }
     navigator.geolocation.getCurrentPosition(data => {
+        if(attempt!==locateAttempt)return;
         origin = [data.coords.latitude,data.coords.longitude]; by("sort").value = "near"; render();
-    }, () => { status.textContent = "دسترسی به موقعیت داده نشد. مرتب‌سازی با محلهٔ انتخابی کار می‌کند."; }, {timeout: 7000});
+    }, () => {
+        if(attempt!==locateAttempt)return;
+        status.textContent = "دسترسی به موقعیت داده نشد. مرتب‌سازی با محلهٔ انتخابی کار می‌کند.";
+    }, {timeout: 7000});
 });
 const el = (tag, text, cls) => {const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
 const linkFor = offer => {
@@ -583,14 +788,20 @@ const linkFor = offer => {
     url.searchParams.set("api","1");url.searchParams.set("destination",offer.latitude+","+offer.longitude);
     return url.href;
 };
-function highlight(offer, openPanel) {
+function highlight(offer, openPanel, rememberList=true) {
+    if(rememberList&&panel.dataset.view!=="detail"){
+        const top=panel.scrollTop,max=Math.max(0,panel.scrollHeight-panel.clientHeight);
+        listReturnScroll=Number.isFinite(top)&&Number.isFinite(max)?Math.min(max,Math.max(0,top)):null;
+        listReturnFocus=results.contains(document.activeElement)?document.activeElement:
+            !openPanel?[...results.children].find(x=>x.dataset.id===offer.branchId)?.querySelector("button"):null;
+    }
     if(chosen?.offerId!==offer.offerId){visitDay="";by("visit-day-field").hidden=true;}
     selected = offer.branchId; chosen = offer; panel.dataset.view="detail"; panel.open=true; collapseDesktop(false); by("branch-address").textContent=offer.address; branchDetail(offer);
     for (const marker of g.children) marker.classList.toggle("active", marker.dataset.id === selected);
     for (const card of results.children) card.classList.toggle("active", card.dataset.id === selected);
     routeUI(offer);window.KafeOpenMap?.select(selected);
     if(openPanel){by("branch-title").focus({preventScroll:true});if(mobile.matches)panel.scrollIntoView({block:"start"});}
-    else panel.scrollTop=0;
+    else {panel.scrollTop=0;if(rememberList)by("branch-title").focus({preventScroll:true});}
 }
 function routeUI(offer){
     const pane=by("route");
@@ -602,8 +813,29 @@ function routeUI(offer){
     pane.replaceChildren(anchor);
     pane.hidden=false;
 }
-async function render() {
-    const call = ++nonce;
+// PUBLIC_BOUNDED_VENUE_STATUS_BEGIN
+function publicDiscoveryResultStatus(data,shownCount,venue){
+    const chooseMessage="کارت یا نشان را انتخاب کنید.";
+    const noneMessage="کافه‌ای با این جست‌وجو پیدا نشد.";
+    // Normal catalog ranks a bounded 30-branch response before this client-side venue filter.
+    if(data.preview===false&&data.catalogEnabled===true&&Array.isArray(data.offers)){
+        const emptyVenue=venue==="2"?"رستورانی":venue==="1"?"کافه‌ای":"کافه یا رستورانی";
+        const received=data.offers.length;
+        if(received>=30){
+            const windowMessage="فهرست دریافت‌شده شامل "+fa.format(received)+" نتیجه است و ممکن است کامل نباشد.";
+            return (shownCount?chooseMessage:"در فهرست دریافت‌شده، "+emptyVenue+" با این فیلتر پیدا نشد.")+
+                " "+windowMessage+" برای یافتن نتایج دیگر جست‌وجو را دقیق‌تر کنید.";
+        }
+        return shownCount?chooseMessage:emptyVenue+" با این جست‌وجو پیدا نشد.";
+    }
+    return shownCount?chooseMessage:data.preview===true||data.catalogEnabled===true?noneMessage:
+        "هنوز فهرست این محیط پیکربندی نشده است.";
+}
+// PUBLIC_BOUNDED_VENUE_STATUS_END
+async function render(rememberSearch=false) {
+    const call = ++nonce, historyEpoch=recentSearchEpoch;
+    invalidateCurrentSuggestions();
+    const explicitTerm=rememberSearch===true?by("query").value:null;
     status.textContent="در حال گرفتن فهرست…";
     const [lat,lon] = origin ?? loc[by("area").value] ?? loc.center;
     const params = new URLSearchParams({q:by("query").value,sort:by("sort").value,lat:String(lat),lon:String(lon)});
@@ -621,11 +853,10 @@ async function render() {
             if(new URLSearchParams(location.search).get("customer")==="login") accountOpen(null,by("account-link"));
             sessionLoaded=true;request("/session").then(r=>{if(auth!==!!r.signedIn)setSession(r.signedIn);if(r.signedIn)refreshCustomer().catch(()=>{});}).catch(()=>{sessionLoaded=false;});
         }
-        results.replaceChildren();g.replaceChildren();by("route").hidden=true;
-        detailNonce++; chosen=null; resetGuide(true); delete panel.dataset.view; by("branch-details").hidden=true;
+        listReturnScroll=null;listReturnFocus=null;results.replaceChildren();g.replaceChildren();by("route").hidden=true;
+        detailNonce++; chosen=null; resetPayment();resetGuide(true);resetCatalogMenuFilter();by("branch-menu").replaceChildren(); delete panel.dataset.view; by("branch-details").hidden=true;
         by("count").textContent=fa.format(mapOfferList.length);
-        status.textContent=mapOfferList.length ? "کارت یا نشان را انتخاب کنید." :
-            data.preview ? "کافه‌ای با این جست‌وجو پیدا نشد." : "هنوز فهرست این محیط پیکربندی نشده است.";
+        status.textContent=publicDiscoveryResultStatus(data,mapOfferList.length,venueFilter);
         panel.querySelector(".discovery-ad-slots")?.remove();
         const placementOffers = (value) => {
             const ids = new Set(Array.isArray(value)?value:[]);
@@ -689,7 +920,10 @@ async function render() {
             g.append(marker);
         });
         redrawMapBox();window.KafeOpenMap?.render(mapOfferList,v=>highlight(v,true),venuePin);
-        const current=mapOfferList.find(v=>v.branchId===selected);if(current) highlight(current,false);
+        const current=mapOfferList.find(v=>v.branchId===selected);if(current) highlight(current,false,false);
+        if(explicitTerm!==null&&(data.preview===true||data.catalogEnabled===true))
+            rememberRecentSearch(explicitTerm,historyEpoch);
+        if(data.preview===false&&data.catalogEnabled===true)setCurrentSuggestionNames(mapOfferList);
     } catch { if(call===nonce){panel.querySelector(".discovery-ad-slots")?.remove();for(const marker of g.children){if(!marker.querySelector(".map-ad-label"))continue;marker.querySelector(".map-ad-label")?.remove();marker.querySelector(".map-ad-plaque")?.remove();const shown=mapOfferList.find(o=>o.branchId===marker.dataset.id);if(shown)marker.setAttribute("aria-label",venuePin(shown).label);}status.textContent="فهرست کافه‌ها فعلاً در دسترس نیست. دوباره جست‌وجو کنید.";} }
 }
 const mapRoot=by("map"), zoomSizes=[.72,.87,1,1.22,1.5,1.85,2.25,2.75,3.35,4.1,5];
@@ -807,17 +1041,39 @@ function collapseDesktop(collapse){
     panel.inert=collapse;redrawMapBox();
 }
 panelControl.addEventListener("click",()=>collapseDesktop(!discoveryLayout.classList.contains("panel-collapsed")));
-mobile.addEventListener("change",()=>{collapseDesktop(false);panel.open=!mobile.matches;});
+// RESPONSIVE_PANEL_CONTEXT_BEGIN
+mobile.addEventListener("change",()=>{
+    // Do not hide the currently focused public result, or an open cafe detail,
+    // when the viewport becomes narrow. A deliberately collapsed panel stays closed.
+    const active=document.activeElement,summary=panel.querySelector("summary");
+    const focusedContent=panel.contains(active)&&!summary?.contains(active);
+    const keepOpen=panel.open&&!panel.inert&&(focusedContent||panel.dataset.view==="detail");
+    collapseDesktop(false);
+    panel.open=!mobile.matches||keepOpen;
+});
+// RESPONSIVE_PANEL_CONTEXT_END
 function clearBranch(){
-    const previous=selected;selected=null;chosen=null;visitDay="";by("visit-day-field").hidden=true;detailNonce++;resetGuide(true);
+    listReturnScroll=null;listReturnFocus=null;
+    const previous=selected;selected=null;chosen=null;visitDay="";by("visit-day-field").hidden=true;detailNonce++;resetPayment();resetGuide(true);resetCatalogMenuFilter();by("branch-menu").replaceChildren();
     delete panel.dataset.view;by("branch-details").hidden=true;by("route").hidden=true;
     for(const node of [...g.children,...results.children])node.classList.remove("active");
     window.KafeOpenMap?.select(null);return previous;
 }
 by("branch-back").addEventListener("click",()=>{
-    const last=clearBranch();
-    const card=[...results.children].find(x=>x.dataset.id===last);
-    (card?.querySelector("button")??results).focus({preventScroll:true});panel.scrollTop=0;
+    const returnTop=listReturnScroll,returnFocus=listReturnFocus,last=clearBranch();
+    const buttons=[...results.querySelectorAll(".venue-choice")];
+    const card=buttons.find(x=>x.closest(".result")?.dataset.id===last);
+    const max=Math.max(0,panel.scrollHeight-panel.clientHeight);
+    panel.scrollTop=Number.isFinite(returnTop)&&Number.isFinite(max)?Math.min(max,Math.max(0,returnTop)):0;
+    // Do not move focus into a result hidden outside the restored scroll viewport.
+    const viewport=panel.getBoundingClientRect(),summary=panel.querySelector("summary"),header=summary?.getBoundingClientRect();
+    const top=Math.max(viewport.top,0,header?.height>0&&header.bottom>viewport.top&&header.top<=viewport.top+2?header.bottom:viewport.top),bottom=Math.min(viewport.bottom,window.innerHeight);
+    const visible=target=>{
+        if(!target?.isConnected||!results.contains(target))return false;
+        const box=target.getBoundingClientRect();
+        return box.width>0&&box.height>0&&Math.min(bottom,box.bottom)-Math.max(top,box.top)>=Math.min(16,box.height);
+    };
+    (visible(card)?card:visible(returnFocus)?returnFocus:buttons.find(visible)??(header?.height>0&&header.bottom>0&&header.top<window.innerHeight?summary:by("query"))).focus({preventScroll:true});
 });
 document.querySelector(".skip").addEventListener("click",event=>{event.preventDefault();clearBranch();collapseDesktop(false);panel.open=true;results.focus();});
 by("browse-map").addEventListener("click",()=>{

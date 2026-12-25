@@ -93,17 +93,36 @@ public sealed class BookingRescheduleWriter(KafeDbContext db, TimeProvider clock
             return new(RescheduleOutcome.StateChanged);
         var payments = await db.Set<PurchasePayment>().AsNoTracking().Where(p => p.PurchaseId == purchase.Id).Take(2).ToListAsync(ct);
         if (payments.Count != 1 || payments[0].IsOnsiteIncrease || payments[0].State != PaymentState.Received ||
-            payments[0].RequestedById != purchase.PayerId || payments[0].TotalRial != purchase.PayableRial ||
-            !await db.Set<LedgerDocument>().AnyAsync(d => d.PurchaseId == purchase.Id && d.EventKey == $"checkout:initial:{payments[0].Id:N}", ct))
+            payments[0].RequestedById != purchase.PayerId || payments[0].TotalRial != purchase.PayableRial)
             return new(RescheduleOutcome.PaymentUnconfirmed);
+        var zeroDue=purchase.PayableRial==0;
+        // Preserve the established positive-payment proof contract; only the
+        // new genuinely zero-value path consumes the non-financial proof.
+        if(zeroDue
+            ?!await InitialCheckoutEvidence.IsConfirmedAsync(db,purchase,payments[0],ct)
+            :!await db.Set<LedgerDocument>().AnyAsync(d=>d.PurchaseId==purchase.Id&&d.EventKey==$"checkout:initial:{payments[0].Id:N}",ct))
+            return new(RescheduleOutcome.PaymentUnconfirmed);
+        // A no-money proof permits only an equivalent move on the original
+        // full-discount offer. Paid<->free or other offer changes require a
+        // separately designed, verified transition; never invent a journal.
+        if(zeroDue&&(!InitialCheckoutEvidence.IsExactZeroDue(purchase,payments[0])||targetOffer!=initial.OfferId))
+            return new(RescheduleOutcome.OfferUnavailable);
 
         if (await new PublicBranchReader(db).FindAsync(booking.BranchId, ct) is null)
             return new(RescheduleOutcome.OfferUnavailable);
         var offer = await db.Set<BranchOffer>().AsNoTracking().SingleOrDefaultAsync(o => o.Id == targetOffer &&
             o.BranchId == booking.BranchId && o.OwnerApproval == ReviewState.Accepted &&
             o.ManagerApproval == ReviewState.Accepted && o.StoppedUtc == null, ct);
-        if (offer is null || offer.DiscountBasisPoints < policy.MinimumDiscountBasisPoints || offer.DiscountBasisPoints >= 10_000)
+        if (offer is null || offer.DiscountBasisPoints < 1 ||
+            (zeroDue ? offer.DiscountBasisPoints != 10_000 : offer.DiscountBasisPoints >= 10_000))
             return new(RescheduleOutcome.OfferUnavailable);
+        // Keep the already-paid offer's agreed terms; a different offer or changed terms use today's floor.
+        if (targetOffer != initial.OfferId || offer.DiscountBasisPoints != purchase.DiscountBasisPoints)
+        {
+            var globalFloor = (await new GlobalOfferFloorStore(db, clock).ReadForMutationAsync(ct)).MinimumBasisPoints;
+            var effectiveFloor = settings is null ? globalFloor : Math.Max(policy.MinimumDiscountBasisPoints, globalFloor);
+            if (offer.DiscountBasisPoints < effectiveFloor) return new(RescheduleOutcome.OfferUnavailable);
+        }
 
         var zoneId = await (from b in db.Branches join c in db.Cities on b.CityId equals c.Id
             where b.Id == booking.BranchId select c.TimeZoneId).SingleAsync(ct);
@@ -131,7 +150,7 @@ public sealed class BookingRescheduleWriter(KafeDbContext db, TimeProvider clock
         if (!await PreorderRescheduleCheck.IsAvailableAsync(db, purchase, r.NewStartUtc, now, ct))
             return new(RescheduleOutcome.OfferUnavailable);
         var quotedPayable = PriceAndRefundPolicy.ApplyDiscount(purchase.NominalRial, offer.DiscountBasisPoints);
-        if (quotedPayable == 0) return new(RescheduleOutcome.Invalid);
+        if (zeroDue ? quotedPayable != 0 : quotedPayable == 0) return new(RescheduleOutcome.Invalid);
         var delta = quotedPayable - purchase.PayableRial;
         // A quote is not a hold, settlement, or permission to release. Snapshot and old allocation stay intact.
         if (delta != 0 || offer.Id != purchase.OfferId || offer.DiscountBasisPoints != purchase.DiscountBasisPoints)

@@ -260,17 +260,8 @@ internal static class DiscoverySandboxFlow
         {
             var principal = await Principal(db, http, ct);
             if (principal is null) return Results.Unauthorized();
-            var allowed = await db.Bookings.AsNoTracking().AnyAsync(b => b.Id == form.BookingId &&
-                b.CustomerId == principal.CustomerId && b.State == BookingState.Confirmed, ct);
-            if (!allowed) return Results.NotFound();
-            var key = $"booking-on-my-way:{form.BookingId:N}";
-            if (!await db.Set<OutboxEvent>().AnyAsync(e => e.EventKey == key, ct))
-            {
-                db.Add(new OutboxEvent { Id = Guid.NewGuid(), EventKey = key, ContractName = "booking-on-my-way", ContractVersion = 1,
-                    OccurredUtc = purchaseClock.GetUtcNow(), PayloadJson = JsonSerializer.Serialize(new { form.BookingId }) });
-                try { await db.SaveChangesAsync(ct); }
-                catch (DbUpdateException e) when (e.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 }) { }
-            }
+            if (!await new PreviewBookingTravelWriter(db, purchaseClock).ReportAsync(principal.CustomerId, form.BookingId, ct))
+                return Results.NotFound();
             return Results.Ok(new { preview = true, reported = true });
         });
         group.MapPost("/cancel", async (PinRequest form, KafeDbContext db, HttpContext http, CancellationToken ct) =>

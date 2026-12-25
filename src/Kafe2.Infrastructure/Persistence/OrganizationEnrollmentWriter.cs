@@ -40,6 +40,9 @@ public sealed class OrganizationEnrollmentWriter(KafeDbContext db, TimeProvider 
         var now = clock.GetUtcNow();
         if (!account.PhoneNumberConfirmed || account.PhoneNumber != proof.Mobile || account.LockoutEnd > now ||
             !await Organizational(user, ct)) return new(EnrollmentOutcome.Prohibited);
+        // A marketer-provisioned placeholder must finish the exact restricted
+        // invitation + branch-bound phone proof flow, not this generic recovery path.
+        if (await IsPendingInvitedOwner(user, ct)) return new(EnrollmentOutcome.Prohibited);
         if (await HasFactor(user, ct)) return new(EnrollmentOutcome.AlreadyEnrolled);
         var prior = await Read(user, ct);
         if (prior is not null && prior.ExpiresUtc > now)
@@ -71,12 +74,16 @@ public sealed class OrganizationEnrollmentWriter(KafeDbContext db, TimeProvider 
             password is not {Length: >=12 and <=128} || otp is not {Length: 6} || !otp.All(char.IsAsciiDigit))
             return new(EnrollmentOutcome.Invalid);
         EnsureFresh();
-        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        if(!await OrganizationUsernameNamespace.TryAcquireAsync(db,ct))return new(EnrollmentOutcome.Prohibited);
         if (!await BookingAllocation.Lock(db, "AspNetUsers", user, ct)) return new(EnrollmentOutcome.Prohibited);
         var account = await db.Users.SingleAsync(u => u.Id == user, ct);
         var now = clock.GetUtcNow();
         if (!account.PhoneNumberConfirmed || account.LockoutEnd > now || !await Organizational(user, ct))
             return new(EnrollmentOutcome.Prohibited);
+        // A marketer-provisioned placeholder must finish the exact restricted
+        // invitation + branch-bound phone proof flow, not this generic recovery path.
+        if (await IsPendingInvitedOwner(user, ct)) return new(EnrollmentOutcome.Prohibited);
         if (await HasFactor(user, ct)) return new(EnrollmentOutcome.AlreadyEnrolled);
         var pending = await Read(user, ct);
         if (pending is null || pending.EnrollmentId != request) return new(EnrollmentOutcome.Prohibited);
@@ -99,7 +106,7 @@ public sealed class OrganizationEnrollmentWriter(KafeDbContext db, TimeProvider 
         }
 
         var name = login.ToUpperInvariant();
-        if (await db.Users.AnyAsync(u => u.Id != user && u.NormalizedUserName == name, ct))
+        if (await OrganizationUsernameNamespace.IsTakenAsync(db,name,user,null,ct))
             return new(EnrollmentOutcome.Changed);
         account.UserName = login; account.NormalizedUserName = name;
         account.PasswordHash = passwordHasher.HashPassword(account, password); account.TwoFactorEnabled = true;
@@ -123,6 +130,14 @@ public sealed class OrganizationEnrollmentWriter(KafeDbContext db, TimeProvider 
     private Task<bool> HasFactor(Guid user, CancellationToken ct) => db.Database.SqlQuery<int>($"""
        SELECT COUNT(*) AS [Value] FROM dbo.OrganizationMfa WHERE UserId={user}
        """).AnyAsync(x => x > 0, ct);
+    private Task<bool> IsPendingInvitedOwner(Guid user,CancellationToken ct) =>
+        (from branch in db.Branches
+         join business in db.Businesses on branch.BusinessId equals business.Id
+         join audit in db.Set<AuditRecord>() on branch.Id equals audit.TargetId
+         where business.OwnerId == user && branch.OwnerAcceptance == ReviewState.Pending &&
+               audit.BranchId == branch.Id && audit.TargetKind == "Branch" &&
+               audit.Action == "PendingOwnerRegistered" && audit.ActorId == business.RecruitedById
+         select branch.Id).AnyAsync(ct);
     private async Task<bool> Organizational(Guid user, CancellationToken ct) =>
         await db.Set<IdentityUserRole<Guid>>().AnyAsync(r => r.UserId == user, ct) ||
         await db.Set<ScopedRoleAssignment>().AnyAsync(r => r.UserId == user, ct) ||

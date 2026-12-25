@@ -47,6 +47,10 @@ public sealed class OrderFinalizationWriter(KafeDbContext db, TimeProvider clock
         var eventKey = $"invoice:close:{invoiceId:N}";
         var existing = await db.Set<LedgerDocument>().AsNoTracking().SingleOrDefaultAsync(x => x.EventKey == eventKey, ct);
         if (existing is not null) return new(OrderClosingOutcome.Replayed, existing.Id);
+        var zeroKey = $"invoice:zero-close:{invoiceId:N}";
+        if (purchase.PayableRial == 0 && await db.Set<OutboxEvent>().AnyAsync(e => e.EventKey == zeroKey &&
+            e.ContractName == "order-zero-due-closed", ct))
+            return new(OrderClosingOutcome.Replayed);
 
         var paymentIds = await db.Set<PurchasePayment>().Where(p => p.PurchaseId == purchase.Id).Select(p => p.Id).OrderBy(p => p).ToListAsync(ct);
         foreach (var paymentId in paymentIds)
@@ -56,12 +60,50 @@ public sealed class OrderFinalizationWriter(KafeDbContext db, TimeProvider clock
             return new(OrderClosingOutcome.PaymentPending);
         var counted = payments.Where(p => p.State == PaymentState.Received).ToArray();
         if (counted.Count(p => !p.IsOnsiteIncrease) != 1 ||
-            counted.Any(p => !p.IsOnsiteIncrease ? p.DiscountBasisPoints != purchase.DiscountBasisPoints ||
-                p.TotalRial != purchase.PayableRial || p.NominalRial != purchase.NominalRial :
-                p.DiscountBasisPoints is < 0 or >= 10_000 ||
-                PriceAndRefundPolicy.ApplyDiscount(p.NominalRial, p.DiscountBasisPoints) != p.TotalRial))
+            counted.Any(p => !p.IsOnsiteIncrease && (p.DiscountBasisPoints != purchase.DiscountBasisPoints ||
+                p.TotalRial != purchase.PayableRial || p.NominalRial != purchase.NominalRial)))
             return new(OrderClosingOutcome.InvalidSnapshot);
 
+        if (purchase.PayableRial == 0)
+        {
+            // A fully free visit can include additional free claims authorized by
+            // the trusted onsite policy. Each has its own nonfinancial proof.
+            // Mixed paid/free funding is not enabled by this draft.
+            var baseline=counted.Single(p=>!p.IsOnsiteIncrease);
+            if (payments.Count != counted.Length || counted.Any(p=>p.TotalRial!=0) ||
+                await db.Set<LedgerDocument>().AnyAsync(d=>d.PurchaseId==purchase.Id,ct) ||
+                !await InitialCheckoutEvidence.IsConfirmedAsync(db,purchase,baseline,ct) ||
+                await db.Database.SqlQuery<int>($"""
+                    SELECT COUNT(*) AS [Value] FROM dbo.RescheduleApplied WHERE PurchaseId={purchase.Id}
+                    """).AnyAsync(x => x > 0, ct))
+                return new(OrderClosingOutcome.InvalidSnapshot);
+            foreach(var extra in counted.Where(p=>p.IsOnsiteIncrease))
+                if(!await ZeroDueOnsiteEvidence.IsConfirmedAsync(db,purchase,extra,ct))
+                    return new(OrderClosingOutcome.InvalidSnapshot);
+            CompletedOrderSplit zeroAmounts;
+            try
+            {
+                using var snapshot = JsonDocument.Parse(purchase.PolicySnapshotJson);
+                if (!snapshot.RootElement.TryGetProperty("CommissionBands", out var frozen) || frozen.ValueKind != JsonValueKind.Array)
+                    return new(OrderClosingOutcome.InvalidSnapshot);
+                var bands = frozen.Deserialize<MoneyBand[]>() ?? [];
+                zeroAmounts = PriceAndRefundPolicy.CompleteUniformRateOrder(counted.Sum(p=>p.NominalRial), 0, invoice.NominalRial, bands);
+            }
+            catch (Exception ex) when (ex is ArgumentException or OverflowException or JsonException)
+            { return new(OrderClosingOutcome.InvalidSnapshot); }
+            // Closing a fully discounted visit is not a financial sale. Never manufacture a
+            // zero ledger entry, wallet refund, payable, reward, or settlement obligation.
+            db.Add(new OutboxEvent { Id = Guid.NewGuid(), EventKey = zeroKey, ContractName = "order-zero-due-closed",
+                ContractVersion = 1, OccurredUtc = clock.GetUtcNow(),
+                PayloadJson = JsonSerializer.Serialize(new { PurchaseId = purchase.Id, InvoiceId = invoiceId }) });
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return new(OrderClosingOutcome.Posted, Split: zeroAmounts);
+        }
+
+        if(counted.Any(p=>p.IsOnsiteIncrease && (p.DiscountBasisPoints is <0 or >=10_000 ||
+            PriceAndRefundPolicy.ApplyDiscount(p.NominalRial,p.DiscountBasisPoints)!=p.TotalRial)))
+            return new(OrderClosingOutcome.InvalidSnapshot);
         var fundKeys = counted.Select(p => $"checkout:{(p.IsOnsiteIncrease ? "increase" : "initial")}:{p.Id:N}").ToArray();
         if (await db.Set<LedgerDocument>().CountAsync(d => d.PurchaseId == purchase.Id && fundKeys.Contains(d.EventKey), ct) != counted.Length ||
             await db.Set<PaymentRefund>().AnyAsync(r => paymentIds.Contains(r.PaymentId), ct))

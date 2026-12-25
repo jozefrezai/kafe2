@@ -650,6 +650,42 @@ public sealed class BookingRescheduleLocalDbTests
         await using var venue = Phase02SqlFixture.Context();
         Assert.Equal(NoShowRefundOutcome.Forbidden, (await new NoShowRefundWriter(venue, due).DecideAsync(noShow.Bundle.Owner,
             claim.CaseId!.Value, true)).Outcome);
+        // A SQL default CI collation may accept case or padding aliases in the grant FK.
+        // Confirm the aliases actually persist exactly, then deny the writer before any case or ledger mutation.
+        Assert.Equal(1, await check.Database.SqlQueryRaw<int>(
+            "SELECT CASE WHEN CONVERT(nvarchar(128),DATABASEPROPERTYEX(DB_NAME(),'Collation'))=N'SQL_Latin1_General_CP1_CI_AS' AND N'A'=N'a' AND N'A'=N'A ' THEN 1 ELSE 0 END AS [Value]").SingleAsync());
+        foreach (var grantCase in new[] {
+            (Key: permission.ToLowerInvariant(), Branch: noShow.Bundle.Branch),
+            (Key: permission.ToUpperInvariant(), Branch: noShow.Bundle.Branch),
+            (Key: permission + " ", Branch: noShow.Bundle.Branch),
+            (Key: permission + "  ", Branch: noShow.Bundle.Branch),
+            (Key: permission, Branch: branch.Bundle.Branch) })
+        {
+            var alias = new KafeUser { Id = Guid.NewGuid() };
+            var aliasRole = new Microsoft.AspNetCore.Identity.IdentityRole<Guid> { Id = Guid.NewGuid() };
+            check.AddRange(alias, aliasRole, new RolePermission { RoleId = aliasRole.Id, PermissionKey = grantCase.Key },
+                new ScopedRoleAssignment { Id = Guid.NewGuid(), BranchId = grantCase.Branch, RoleId = aliasRole.Id, UserId = alias.Id });
+            await check.SaveChangesAsync();
+            Assert.Equal(grantCase.Key, await check.Set<RolePermission>().AsNoTracking()
+                .Where(g => g.RoleId == aliasRole.Id).Select(g => g.PermissionKey).SingleAsync());
+            foreach (var approve in new[] { true, false })
+            {
+                await using var denied = Phase02SqlFixture.Context();
+                var result = await new NoShowRefundWriter(denied, due).DecideAsync(alias.Id, claim.CaseId!.Value, approve);
+                Assert.Equal(NoShowRefundOutcome.Forbidden, result.Outcome);
+                Assert.Equal(0, result.WalletRial);
+                var unchanged = await denied.Set<PurchaseCase>().AsNoTracking().SingleAsync(c => c.Id == claim.CaseId.Value);
+                Assert.Equal(ReviewState.Pending, unchanged.State);
+                Assert.Null(unchanged.DecidedById);
+                Assert.Null(unchanged.ResolvedUtc);
+                Assert.False(await denied.Set<LedgerDocument>().AnyAsync(d => d.PurchaseId == noShow.Bundle.Purchase && d.AdjustsDocumentId != null));
+                Assert.False(await denied.Set<AuditRecord>().AnyAsync(r => r.CorrelationId == claim.CaseId.Value &&
+                    (r.Action == "NoShowRefundApproved" || r.Action == "NoShowRefundRejected")));
+                var approvedKey = $"no-show-refund-approved:{claim.CaseId.Value:N}";
+                var rejectedKey = $"no-show-refund-rejected:{claim.CaseId.Value:N}";
+                Assert.False(await denied.Set<OutboxEvent>().AnyAsync(e => e.EventKey == approvedKey || e.EventKey == rejectedKey));
+            }
+        }
         await PointTermsAt(differentJournal.Id);
         foreach (var approve in new[] { true, false })
         {

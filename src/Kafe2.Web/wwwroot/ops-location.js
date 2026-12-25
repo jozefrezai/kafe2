@@ -73,7 +73,10 @@
             svg.addEventListener("keydown",ev=>{
                 const delta={ArrowUp:[0,.0001],ArrowDown:[0,-.0001],ArrowLeft:[-.0001,0],ArrowRight:[.0001,0]}[ev.key];
                 if(!delta)return;
-                ev.preventDefault();const p=point||home;pick(p[0]+delta[0],p[1]+delta[1]);
+                ev.preventDefault();
+                const p=point||home, x=p[0]+delta[0], y=p[1]+delta[1];
+                if(x<xmin||x>xmax||y<ymin||y>ymax)return;
+                pick(x,y);
             });
             host.append(svg);
             if(point)localMarker(point);

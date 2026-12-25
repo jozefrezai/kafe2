@@ -37,7 +37,11 @@ internal static class PortalAvailability
             return Fallback();
         var heading = page[..start]
             .Replace("<script defer src=\"/ui13-customer.js\"></script>", "")
-            .Replace("<script defer src=\"/ui13-organization.js\"></script>", "");
+            .Replace("<script defer src=\"/ui13-organization.js\"></script>", "")
+            .Replace("<script defer src=\"/ui13-neighborhood-map.js\"></script>", "")
+            .Replace("<script defer src=\"/ui13-manager-marketer-assignments.js\"></script>", "")
+            .Replace("<script defer src=\"/ui13-manager-report-layout.js\"></script>", "")
+            .Replace("<script type=\"module\" src=\"/ui13-brand.js\"></script>", "");
         if (heading.Contains("<script", StringComparison.OrdinalIgnoreCase) || body.Contains("<script", StringComparison.OrdinalIgnoreCase))
             return Fallback();
         var form = body.Replace("method=\"post\" hidden>", "method=\"post\">")

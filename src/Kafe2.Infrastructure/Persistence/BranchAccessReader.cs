@@ -22,6 +22,22 @@ public sealed class BranchAccessReader(KafeDbContext db)
                  || assignment.CityId == branch.CityId)
          select branch.Id).Distinct();
 
+    // Normal manager queue must not accept case or padding aliases from a SQL collation.
+    public IQueryable<Guid> ExactOfferReviewBranchIds(Guid actorId)
+    {
+        const string permission = "Offers.Review";
+        return (from branch in db.Branches.AsNoTracking()
+                from assignment in db.Set<ScopedRoleAssignment>().AsNoTracking()
+                join grant in db.Set<RolePermission>().AsNoTracking() on assignment.RoleId equals grant.RoleId
+                where actorId != Guid.Empty && assignment.UserId == actorId
+                    && EF.Functions.Collate(grant.PermissionKey, "Latin1_General_100_BIN2") == permission
+                    && EF.Functions.DataLength(grant.PermissionKey) == permission.Length * 2
+                    && ((assignment.BranchId == null && assignment.CityId == null)
+                        || assignment.BranchId == branch.Id
+                        || assignment.CityId == branch.CityId)
+                select branch.Id).Distinct();
+    }
+
     public Task<bool> HasScopedPermissionAsync(Guid actorId, Guid branchId, string permissionKey, CancellationToken ct = default) =>
         (from branch in db.Branches
          from assignment in db.Set<ScopedRoleAssignment>()

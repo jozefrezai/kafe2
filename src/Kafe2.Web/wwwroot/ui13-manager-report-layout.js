@@ -14,13 +14,14 @@
         settings.open=false;status.textContent="";render();
     }
     function render(focus){
-        const allowed=account.hidden?[]:order.filter(key=>!widgets.get(key).hidden);
+        const allowed=order.filter(key=>canShow(key)&&!widgets.get(key).hidden);
         settings.hidden=allowed.length===0;
         const buttons=new Map();
         const previous=document.activeElement;
         const oldAction=previous?.dataset.layoutAction, oldKey=previous?.dataset.layoutKey;
         for(const [index,key] of order.entries()){
             const widget=widgets.get(key);
+            const blocked=!canShow(key);widget.classList.toggle("layout-policy-suppressed",blocked);widget.inert=blocked;
             widget.classList.toggle("layout-compact",compact.has(key));
             widget.classList.toggle("layout-hidden",hidden.has(key));
             if(area.children[index]!==widget)area.insertBefore(widget,area.children[index]||null);
@@ -37,7 +38,7 @@
                 button.setAttribute("aria-label",text+"، "+title);
                 if(pressed!==undefined)button.setAttribute("aria-pressed",String(pressed));
                 button.addEventListener("click",()=>{
-                    if(pending||account.hidden||widget.hidden)return;
+                    if(pending||!canShow(key)||widget.hidden)return;
                     if(action==="hide"||action==="size"){
                         const set=action==="hide"?hidden:compact;
                         if(set.has(key))set.delete(key);else set.add(key);
@@ -69,13 +70,15 @@
     const save=by("manager-report-layout-save");
     let controller=null;
     const denied=new Set();
-    let epoch=0, tag=null, permitted=new Set(), pending=false;
+    let epoch=0, tag=null, permitted=new Set(), pending=false, queuedPolicyRefresh=false;
+    function canShow(key){return !account.hidden&&!!tag&&permitted.has(key);}
+    function refreshPolicy(){if(account.hidden)return;tag=null;render();if(pending){queuedPolicyRefresh=true;return;}void sync();}
     function lock(value){
-        resetButton.textContent=tag?"بازنشانی چیدمان ذخیره‌شدهٔ حساب":"بازنشانی موقت این صفحه";
+        resetButton.textContent=tag?"بازنشانی چیدمان ابزارهای مجاز فعلی":"بازنشانی موقت این صفحه";
         pending=value;options.inert=value;resetButton.disabled=value;save.disabled=value||!tag;
     }
     function clear(){
-        ++epoch;controller?.abort();controller=null;denied.clear();tag=null;permitted.clear();lock(false);reset();
+        ++epoch;controller?.abort();controller=null;denied.clear();tag=null;permitted.clear();queuedPolicyRefresh=false;lock(false);reset();
     }
     async function sync(method="GET"){
         if(account.hidden||pending)return;
@@ -85,13 +88,18 @@
         const signal=controller.signal;
         function revoked(r){
             if(r.status!==401&&r.status!==403)return false;
-            clear();status.textContent="دسترسی تغییر کرده است. صفحه را دوباره بارگذاری کنید.";return true;
+            const requested=queuedPolicyRefresh;clear();status.textContent="دسترسی تغییر کرده است. صفحه را دوباره بارگذاری کنید.";
+            if(requested&&!account.hidden){const nextEpoch=epoch;queueMicrotask(()=>{if(nextEpoch===epoch&&!account.hidden)refreshPolicy();});}
+            return true;
         }
-        lock(true);
+        lock(true);if(method==="GET"){tag=null;render();}
         try{
             if(method!=="GET"){
                 if(!tag)return;
-                const request={signal,method,headers:{"If-Match":tag},cache:"no-store"};
+                // A write may commit even if the response or subsequent GET is lost.
+                // Never re-enable a write using its pre-mutation ETag on ambiguous outcome.
+                const writeTag=tag;tag=null;render();
+                const request={signal,method,headers:{"If-Match":writeTag},cache:"no-store"};
                 if(method==="PUT"){
                     request.headers["Content-Type"]="application/json";
                     const items=order.filter(k=>permitted.has(k)).map(key=>({
@@ -126,18 +134,21 @@
                 if(item.hidden)hidden.add(item.key);
                 if(item.compact)compact.add(item.key);
             }
-            status.textContent=method==="GET"?"":method==="PUT"?"چیدمان در حساب شما ذخیره شد.":"چیدمان حساب بازنشانی شد.";
+            status.textContent=method==="GET"?"":method==="PUT"?"چیدمان در حساب شما ذخیره شد.":"چیدمان ابزارهای مجاز فعلی حساب بازنشانی شد.";
             render();
         }catch{
             if(active()){
-                status.textContent="ارتباط با حساب تأیید نشد. انتخاب‌ها در این صفحه باقی ماندند.";
+                tag=null;render();
+                status.textContent=method==="GET"?"ارتباط با حساب تأیید نشد. انتخاب‌ها در این صفحه باقی ماندند.":
+                    "نتیجه یا نسخهٔ تازهٔ چیدمان تأیید نشد. انتخاب‌ها باقی مانده‌اند؛ پیش از ثبت دوباره، صفحه را بازخوانی کنید.";
             }
-        }finally{if(active())lock(false);}
+        }finally{if(active()){lock(false);if(queuedPolicyRefresh){queuedPolicyRefresh=false;queueMicrotask(refreshPolicy);}}}
     }
     save.addEventListener("click",()=>void sync("PUT"));
     resetButton.addEventListener("click",()=>{
+        if(pending||account.hidden)return;
         if(!tag){reset();return;}
-        if(window.confirm("چیدمان ذخیره‌شدهٔ حساب شما در همهٔ دستگاه‌ها بازنشانی شود؟"))void sync("DELETE");
+        if(window.confirm("چیدمان ابزارهای مجاز فعلی حساب شما در همهٔ دستگاه‌ها بازنشانی شود؟"))void sync("DELETE");
     });
     window.addEventListener("manager-report-denied",e=>{
         if(e.detail==="all"||permitted.has(e.detail)){clear();return;}
@@ -149,6 +160,9 @@
         }else render();
     });
     for(const element of [account,...widgets.values()])observer.observe(element,{attributes:true,attributeFilter:["hidden"]});
+    by("manager-report-open").addEventListener("click",()=>{if(by("manager-report-open").getAttribute("aria-expanded")!=="true")refreshPolicy();},true);
+    by("manager-report-filter").addEventListener("submit",refreshPolicy,true);
+    window.addEventListener("manager-chart-policy-changed",refreshPolicy);
     window.addEventListener("pagehide",clear);
     window.addEventListener("pageshow",e=>{if(e.persisted&&!account.hidden)void sync();});
     clear();if(!account.hidden)void sync();

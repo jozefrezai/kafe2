@@ -61,8 +61,16 @@ public sealed class NoShowRefundWriter(KafeDbContext db, TimeProvider clock)
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         if (!await BookingAllocation.Lock(db, "Purchases", id.Value, ct)) return new(NoShowRefundOutcome.Missing);
         var order = await db.Set<Purchase>().AsNoTracking().SingleAsync(p => p.Id == id, ct);
-        var access = new BranchAccessReader(db);
-        if (!await access.HasScopedPermissionAsync(manager, order.BranchId, Permission, ct))
+        var permitted = await (from branch in db.Branches.AsNoTracking()
+                               from assignment in db.Set<ScopedRoleAssignment>().AsNoTracking()
+                               join grant in db.Set<RolePermission>().AsNoTracking() on assignment.RoleId equals grant.RoleId
+                               where branch.Id == order.BranchId && assignment.UserId == manager
+                                   && EF.Functions.Collate(grant.PermissionKey, "Latin1_General_100_BIN2") == Permission
+                                   && EF.Functions.DataLength(grant.PermissionKey) == Permission.Length * 2
+                                   && ((assignment.BranchId == null && assignment.CityId == null)
+                                       || assignment.BranchId == branch.Id || assignment.CityId == branch.CityId)
+                               select assignment.Id).AnyAsync(ct);
+        if (!permitted)
             return new(NoShowRefundOutcome.Forbidden);
         var request = await db.Set<PurchaseCase>().SingleAsync(c => c.Id == caseId && c.Kind == CaseKind.NoShowRefund, ct);
         if (request.RequestedById == manager) return new(NoShowRefundOutcome.Forbidden);

@@ -62,6 +62,17 @@ public static class AppearancePalettes
             new(Complement(accent.Light), Complement(accent.Dark)));
     }
 
+    // Existing stock palette pairs only: menu/chart inherit composed primary for base;
+    // card inherits the base surface/text pair. Never accept arbitrary CSS.
+    public static AppearanceAccent ComponentColors(AppearancePalette composed, string? preset, bool card)
+    {
+        if (preset is not null and not BaseColorPreset && !Catalog.ContainsKey(preset))
+            throw new ArgumentOutOfRangeException(nameof(preset));
+        var stock = preset is null or BaseColorPreset ? composed : Catalog[preset];
+        AppearanceAccentColors Pair(AppearanceColors c) => card ? new(c.Surface,c.Text) : new(c.Primary,c.OnPrimary);
+        return new(Pair(stock.Light),Pair(stock.Dark));
+    }
+
     public static AppearancePalette Resolve(AppearanceSurface surface, string? global,
         IReadOnlyDictionary<AppearanceSurface, string> overrides)
     {

@@ -20,13 +20,25 @@
 <label for="login">نام کاربری</label>
 <input id="login" dir="ltr" maxlength="256" autocomplete="username" required>
 <label for="password">رمز عبور</label>
+<div class="entry-secret">
 <input id="password" type="password" dir="ltr" maxlength="256" autocomplete="current-password" required>
+<button id="password-reveal" type="button" aria-controls="password" aria-pressed="false">نمایش رمز</button>
+</div>
 <label for="code">کد شش‌رقمی برنامهٔ احراز هویت</label>
 <input id="code" dir="ltr" inputmode="numeric" minlength="6" maxlength="6" autocomplete="one-time-code" required>
 <label class="remember"><input id="remember" type="checkbox">این مرورگر را به خاطر بسپار</label>
 <button type="submit">ورود سازمانی</button>
 </form>
-<p role="status" id="status" tabindex="-1"></p>
+<p role="status" id="status" aria-atomic="true" tabindex="-1"></p>
+<details id="role-entrances" hidden>
+<summary>ورودی مخصوص نقش‌ها</summary>
+<p>اگر بیش از یک نقش دارید یا ورود خودکار تأیید نشد، می‌توانید از ورودی مخصوص نقش خود نشست را بررسی کنید.</p>
+<ul>
+<li><a href="/admin/login">ورود مدیر</a></li>
+<li><a href="/marketer/login">ورود بازاریاب</a></li>
+<li><a href="/owner/login">ورود کافه‌دار</a></li>
+</ul>
+</details>
 <noscript>برای ورود سازمانی جاوااسکریپت مرورگر را فعال کنید.</noscript>
 </section>
 </main>

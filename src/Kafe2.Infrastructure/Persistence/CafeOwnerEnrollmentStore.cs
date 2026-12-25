@@ -97,17 +97,21 @@ public sealed class CafeOwnerEnrollmentStore(KafeDbContext db,TimeProvider time,
         if(username is null||!CafeOwnerEnrollmentCredentials.ValidSecret(temporary))return CafeEnrollmentResult.Invalid;
         var hash=CafeOwnerEnrollmentCredentials.Hash(Subject,Hasher,temporary)!;
         var now=time.GetUtcNow().ToUniversalTime();
-        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted,ct);
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
         try{
+            if(!await OrganizationUsernameNamespace.TryAcquireAsync(db,ct))return CafeEnrollmentResult.Forbidden;
             var result=await db.Database.SqlQuery<int>($"""
                 SET NOCOUNT ON;
                 IF NOT EXISTS(SELECT 1 FROM dbo.Branches b WITH(UPDLOCK,HOLDLOCK) JOIN dbo.Businesses z ON z.Id=b.BusinessId
                     WHERE b.Id={branch} AND b.OwnerAcceptance=0 AND z.Type=1 AND z.RecruitedById={marketer}
                     AND EXISTS(SELECT 1 FROM dbo.ScopedRoleAssignments a JOIN dbo.RolePermissions p ON p.RoleId=a.RoleId
                         WHERE a.UserId={marketer} AND a.BranchId IS NULL AND (a.CityId IS NULL OR a.CityId=b.CityId)
-                        AND p.PermissionKey='Branch.RegisterMarketer'))
+                        AND p.PermissionKey COLLATE Latin1_General_100_BIN2=N'Branch.RegisterMarketer'
+                        AND DATALENGTH(p.PermissionKey)=DATALENGTH(N'Branch.RegisterMarketer')))
                     BEGIN SELECT 3 AS [Value]; RETURN; END;
-                IF EXISTS(SELECT 1 FROM dbo.CafeOwnerEnrollmentDrafts WHERE BranchId={branch} OR NormalizedLogin={username})
+                IF EXISTS(SELECT 1 FROM dbo.AspNetUsers WHERE NormalizedUserName={username}) OR
+                    EXISTS(SELECT 1 FROM dbo.CafeOwnerEnrollmentDrafts WHERE BranchId={branch} OR NormalizedLogin={username}
+                        OR CONVERT(nvarchar(256),NormalizedLogin) COLLATE DATABASE_DEFAULT={username})
                     BEGIN SELECT 4 AS [Value]; RETURN; END;
                 INSERT dbo.CafeOwnerEnrollmentDrafts(BranchId,IssuedById,NormalizedLogin,PasswordVerifier,CreatedUtc,ExpiresUtc)
                     VALUES({branch},{marketer},{username},{hash},{now},{now.AddHours(48)});
@@ -115,7 +119,7 @@ public sealed class CafeOwnerEnrollmentStore(KafeDbContext db,TimeProvider time,
                 """).ToListAsync(ct);
             await tx.CommitAsync(ct);
             return (CafeEnrollmentResult)result.Single();
-        }catch(SqlException e) when(e.Number is 2601 or 2627){return CafeEnrollmentResult.Conflict;}
+        }catch(SqlException e) when(e.Number is 1205 or 2601 or 2627){return CafeEnrollmentResult.Conflict;}
     }
 
     public async Task<CafeEnrollmentSession?> SignInAsync(string? login,string? password,CancellationToken ct=default)

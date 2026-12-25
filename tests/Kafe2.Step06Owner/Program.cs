@@ -170,12 +170,102 @@ try
                 payload.GetProperty("catalogOnly").GetBoolean() &&
                 payload.GetProperty("slots").GetArrayLength()==0 && publicMenu.Length==(visible?1:0),
                 "Ordinary response has no cookie, preview or slots; published menu only");
-            if(visible) Need(publicMenu[0].EnumerateObject().Select(x=>x.Name).Order(StringComparer.Ordinal).SequenceEqual(
-                new[]{"inStock","name","priceRial","size","variantId"}) && publicMenu[0].GetProperty("priceRial").GetInt64()==500000,
-                "Exact limited menu DTO and stored Rial amount");
+            if(visible)
+            {
+                Need(publicMenu[0].EnumerateObject().Select(x=>x.Name).Order(StringComparer.Ordinal).SequenceEqual(
+                    new[]{"categoryName","inStock","name","priceRial","size","variantId"}) &&
+                    publicMenu[0].GetProperty("priceRial").GetInt64()==500000 &&
+                    publicMenu[0].GetProperty("categoryName").GetString()=="Drinks",
+                    "Exact limited menu DTO with owner's category name and stored Rial amount");
+            }
             Console.WriteLine($"{phase}: public reader={menuRead.Count}, listing={listed}, preview={listing.GetProperty("preview")}, detail={(int)detail.StatusCode}, HTTP item={shown}");
             passed &= listed && detail.IsSuccessStatusCode && shown == visible;
             foreach(var width in new[]{390,1366}) await OwnerBrowser.Run(guest, width, phase);
+        }
+        // Additional category/ordering regression in this same fresh Windows-only synthetic catalog.
+        // The original owner publication/withdrawal browser scenario above remains unchanged.
+        var drinks = await db.Set<MenuCategory>().AsNoTracking().SingleAsync(x => x.BranchId == branch && x.Name == "Drinks");
+        const string visibleCategoryName = "Cold <b>literal</b>";
+        var cold = new MenuCategory { Id = Guid.NewGuid(), BranchId = branch, Name = visibleCategoryName };
+        var hiddenCategory = new MenuCategory { Id = Guid.NewGuid(), BranchId = branch, Name = "Draft-only category" };
+        var futureCategory = new MenuCategory { Id = Guid.NewGuid(), BranchId = branch, Name = "Future-price-only category" };
+        var foreignCategory = new MenuCategory { Id = Guid.NewGuid(), BranchId = foreign.Id, Name = "Drinks" };
+        var foreignOnly = new MenuCategory { Id = Guid.NewGuid(), BranchId = foreign.Id, Name = "Foreign-only category" };
+        db.AddRange(cold, hiddenCategory, futureCategory, foreignCategory, foreignOnly);
+        var now = DateTimeOffset.UtcNow;
+        var categoryByVariant = new Dictionary<Guid,string>();
+        var expectedCurrentPrice = new Dictionary<Guid,long>();
+        var approvedInBranch = 0;
+        for (var i = 0; i < 42; i++)
+        {
+            var group = i % 2 == 0 ? drinks : cold;
+            // Same name and size on two different items exercises the existing final variant-id sort.
+            var nameKey = i < 2 ? "A tie" : $"B item {i:D2}";
+            var id = AddSyntheticVariant(branch, group, nameKey, true, now.AddMinutes(-5), i == 0 ? 0 : null, 123_400 + i);
+            if (i == 0)
+            {
+                // An expired, current and future revision on the same variant must not duplicate or overwrite the row.
+                var currentRevision = db.ChangeTracker.Entries<MenuVariantPrice>().Single(x => x.Entity.VariantId == id).Entity;
+                currentRevision.EffectiveUntilUtc = now.AddDays(1);
+                db.AddRange(new MenuVariantPrice { Id = Guid.NewGuid(), VariantId = id,
+                    EffectiveFromUtc = now.AddHours(-1), EffectiveUntilUtc = currentRevision.EffectiveFromUtc, PriceRial = 10 },
+                    new MenuVariantPrice { Id = Guid.NewGuid(), VariantId = id,
+                    EffectiveFromUtc = currentRevision.EffectiveUntilUtc.Value, PriceRial = 999_999 });
+            }
+            categoryByVariant[id] = group.Name;
+            expectedCurrentPrice[id] = 123_400 + i;
+            approvedInBranch++;
+        }
+        var draftOnly = AddSyntheticVariant(branch, hiddenCategory, "000 hidden", false, now.AddMinutes(-5), 1, 200_000);
+        var futureOnly = AddSyntheticVariant(branch, futureCategory, "000 future", true, now.AddDays(1), 1, 250_000);
+        var foreignA = AddSyntheticVariant(foreign.Id, foreignCategory, "000 foreign same category name", true, now.AddMinutes(-5), 1, 100_000);
+        var foreignB = AddSyntheticVariant(foreign.Id, foreignOnly, "000 foreign category name", true, now.AddMinutes(-5), 1, 100_000);
+        await db.SaveChangesAsync();
+        var legacy = await new VersionedMenuPrices(db, TimeProvider.System).PublicMenuAsync(branch);
+        Need(legacy.Count == approvedInBranch, "Exactly 42 eligible variants before normal catalog cap");
+        using (var categorized = await guest.GetAsync($"/api/discovery/branch/{branch}?offerId={offer}"))
+        {
+            var payload = await categorized.Content.ReadFromJsonAsync<JsonElement>();
+            var rows = payload.GetProperty("menu").EnumerateArray().ToArray();
+            Need(categorized.IsSuccessStatusCode && categorized.Headers.CacheControl is { NoStore: true } &&
+                !categorized.Headers.Contains("Set-Cookie") && !payload.GetProperty("preview").GetBoolean() &&
+                payload.GetProperty("catalogOnly").GetBoolean() && payload.GetProperty("slots").GetArrayLength()==0,
+                "Categorization does not change ordinary route flags or cache/auth side effects");
+            Need(rows.Length == 40 && rows.Select(r=>r.GetProperty("variantId").GetGuid()).SequenceEqual(legacy.Take(40).Select(x=>x.VariantId)),
+                "Preserve exactly the previous ordered 40-item window, including the name/size tie");
+            foreach (var (row, before) in rows.Zip(legacy.Take(40)))
+            {
+                var id = row.GetProperty("variantId").GetGuid();
+                Need(row.EnumerateObject().Select(x=>x.Name).Order(StringComparer.Ordinal).SequenceEqual(
+                    new[]{"categoryName","inStock","name","priceRial","size","variantId"}) &&
+                    row.GetProperty("categoryName").GetString()==categoryByVariant[id] &&
+                    row.GetProperty("priceRial").GetInt64()==expectedCurrentPrice[id] &&
+                    row.GetProperty("priceRial").GetInt64()==before.PriceRial &&
+                    row.GetProperty("name").GetString()==before.Name && row.GetProperty("size").GetString()==before.Size &&
+                    row.GetProperty("inStock").GetBoolean()==before.InStock,
+                    "Only matching public category name is added to each unchanged ordinary row");
+            }
+            Need(rows.Any(x=>x.GetProperty("categoryName").GetString()==visibleCategoryName) &&
+                rows.Any(x=>x.GetProperty("categoryName").GetString()=="Drinks") &&
+                rows.Any(x=>!x.GetProperty("inStock").GetBoolean()) &&
+                rows.All(x=>x.GetProperty("variantId").GetGuid()!=draftOnly && x.GetProperty("variantId").GetGuid()!=futureOnly &&
+                    x.GetProperty("variantId").GetGuid()!=foreignA && x.GetProperty("variantId").GetGuid()!=foreignB),
+                "Literal categories retained; zero stock remains visible; draft, future and foreign variants excluded");
+        }
+        Need((await guest.GetAsync($"/api/discovery/branch/{foreign.Id}?offerId={foreignOffer}")).StatusCode==HttpStatusCode.NotFound,
+            "Foreign category-bearing branch stays out of configured-city scope");
+        Console.WriteLine("PASS category name, scope, effective price, original order/cap and exact limited DTO");
+
+        Guid AddSyntheticVariant(Guid ownerBranch, MenuCategory group, string nameKey, bool active,
+            DateTimeOffset startsUtc, int? stock, long amount)
+        {
+            var item = new MenuItem { Id = Guid.NewGuid(), BranchId = ownerBranch, CategoryId = group.Id,
+                IsActive = active, Kind = MenuItemKind.Product, Name = nameKey };
+            var variant = new MenuVariant { Id = Guid.NewGuid(), BranchId = ownerBranch, ItemId = item.Id,
+                SizeName = "Cup", StockOnHand = stock };
+            db.AddRange(item, variant, new MenuVariantPrice { Id = Guid.NewGuid(), VariantId = variant.Id,
+                EffectiveFromUtc = startsUtc, PriceRial = amount });
+            return variant.Id;
         }
         Console.WriteLine(passed ? "HTTP transitions verified" : "FAIL customer discovery must expose an eligible branch and show the item only while published");
         Environment.ExitCode = passed ? 0 : 2;
@@ -374,6 +464,34 @@ try
                 o.ManagerApproval == ReviewState.Pending && o.OwnerApproval == ReviewState.Accepted &&
                 (o.DiscountBasisPoints == 1000 || o.DiscountBasisPoints == 10000)) == 2, "Pending owner submissions");
             await OwnerBrowser.Run(client, actor == a ? 390 : 1366, "owner-offer");
+            if (actor == b)
+            {
+                const string floorUrl = "/ui13/organization/manager/offer-floor";
+                Need((await anon.GetAsync(floorUrl)).StatusCode == HttpStatusCode.Unauthorized &&
+                    (await client.GetAsync(floorUrl)).StatusCode == HttpStatusCode.Unauthorized &&
+                    (await admin.GetAsync(floorUrl)).StatusCode == HttpStatusCode.Forbidden, "Global floor scope isolation");
+                const string permission = GlobalOfferFloor.Permission;
+                if (!await db.Set<Permission>().AnyAsync(x => x.Key == permission)) db.Add(new Permission { Key = permission });
+                var global = new IdentityRole<Guid> { Id = Guid.NewGuid() };
+                db.AddRange(global, new ScopedRoleAssignment { Id = Guid.NewGuid(), UserId = manager.Id, RoleId = global.Id },
+                    new RolePermission { RoleId = global.Id, PermissionKey = permission });
+                await db.SaveChangesAsync();
+                var initial = await admin.GetFromJsonAsync<JsonElement>(floorUrl);
+                Need(initial.GetProperty("revision").GetInt32() == 0 && initial.GetProperty("minimumPercent").GetDecimal() == 10m, "Default global floor");
+                var update = new { requestId = Guid.NewGuid(), expectedRevision = 0, minimumPercent = 12.75m };
+                using var changed = await admin.PostAsJsonAsync(floorUrl, update);
+                Need(changed.StatusCode == HttpStatusCode.OK, "Global floor update");
+                using var replayed = await admin.PostAsJsonAsync(floorUrl, update);
+                Need(replayed.StatusCode == HttpStatusCode.OK && (await replayed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("status").GetString() == "replayed", "Global floor replay");
+                Need((await admin.PostAsJsonAsync(floorUrl, update with { requestId = Guid.NewGuid() })).StatusCode == HttpStatusCode.Conflict &&
+                    (await admin.PostAsJsonAsync(floorUrl, update with { minimumPercent = 15m })).StatusCode == HttpStatusCode.Conflict, "Stale and changed request conflict");
+                Need((await client.GetFromJsonAsync<JsonElement>(urlOffer)).GetProperty("minimumPercent").GetDecimal() == 12.75m, "Owner sees new floor");
+                Need((await client.PostAsJsonAsync(urlOffer, payload with { percent = 12.74m })).StatusCode == HttpStatusCode.BadRequest &&
+                     (await client.PostAsJsonAsync(urlOffer, payload with { percent = 12.75m })).StatusCode == HttpStatusCode.OK, "Owner cannot submit below updated floor");
+                Need(await db.Set<BranchOffer>().CountAsync(o => o.BranchId == own && o.DiscountBasisPoints == 1000 &&
+                    o.ManagerApproval == ReviewState.Pending) == 1, "Prior pending offer is not rewritten");
+                Console.WriteLine("PASS manager floor authorization, update/replay/conflict, new owner floor and unchanged prior offer");
+            }
         }
         var begins = new DateTimeOffset(tomorrow.ToDateTime(new TimeOnly(12,0)), TimeSpan.FromMinutes(210)).ToUniversalTime();
         var customer = new KafeUser { Id = Guid.NewGuid() };

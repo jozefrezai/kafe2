@@ -7,12 +7,21 @@ export const validGeometry=value=>value==="standard"||value==="soft"||value==="f
 export const validTypography=(family,size)=>(family==="vazir"||family==="system")&&(size==="standard"||size==="large");
 export const validEffects=value=>["none","motion","glass","both"].includes(value);
 export const validAccent=value=>value==null||["light","dark"].every(m=>hex.test(value[m]?.color??"")&&hex.test(value[m]?.onColor??""));
-export function paint(target,palette,readability="standard",geometry="standard",family="vazir",size="standard",effects="none",accent,accentPreset="base"){
-    if(!valid(palette)||!validReadability(readability)||!validGeometry(geometry)||!validTypography(family,size)||!validEffects(effects)||!validAccent(accent))return false;
+const validComponent=value=>value!==null&&typeof value==="object"&&!Array.isArray(value)&&
+    Object.keys(value).sort().join(",")==="dark,light"&&["light","dark"].every(m=>
+        value[m]!==null&&typeof value[m]==="object"&&!Array.isArray(value[m])&&
+        Object.keys(value[m]).sort().join(",")==="color,onColor"&&
+        [value[m].color,value[m].onColor].every(c=>typeof c==="string"&&hex.test(c)));
+export function paint(target,palette,readability="standard",geometry="standard",family="vazir",size="standard",effects="none",accent,accentPreset="base",components){
+    if(!valid(palette)||!validReadability(readability)||!validGeometry(geometry)||!validTypography(family,size)||!validEffects(effects)||!validAccent(accent)||(components!=null&&![components.menu,components.card,components.chart].every(validComponent)))return false;
     for(const mode of ["light","dark"]){
         for(const c of colors)target.style.setProperty("--ui13-brand-"+mode+"-"+key(c),palette[mode][c]);
         target.style.setProperty("--ui13-brand-"+mode+"-accent",accent?.[mode].color??palette[mode].primary);
         target.style.setProperty("--ui13-brand-"+mode+"-on-accent",accent?.[mode].onColor??palette[mode].onPrimary);
+        for(const [name,fallback] of [["menu",palette[mode].primary],["card",palette[mode].surface],["chart",palette[mode].primary]]){
+            target.style.setProperty("--ui13-brand-"+mode+"-"+name,components?.[name]?.[mode].color??fallback);
+            target.style.setProperty("--ui13-brand-"+mode+"-on-"+name,components?.[name]?.[mode].onColor??(name==="card"?palette[mode].text:palette[mode].onPrimary));
+        }
     }
     target.toggleAttribute("data-brand-accent-custom",accentPreset!=="base"&&accent!=null);
     target.dataset.brandPalette=palette.id;
@@ -98,13 +107,34 @@ function applyIdentity(surface,story,mark,art){
     }
 }
 const roleForDocument=()=>document.body.dataset.role||"customer";
+// The public response represents a single stored appearance revision. Validate every
+// consumed field before changing any part of the role document.
+const appearancePaletteIds=new Set(["ocean","cyan","emerald","plum","amber","slate","orange","espresso","blackgold"]);
+const colorPreset=value=>value==="base"||appearancePaletteIds.has(value);
+function completePublicAppearance(data,surface){
+    const palette=data?.palette,accent=data?.accent;
+    return data?.surface===surface&&Number.isInteger(data.revision)&&data.revision>=0&&data.revision<=2147483647&&
+        appearancePaletteIds.has(palette?.id)&&valid(palette)&&["light","dark"].every(mode=>colors.every(c=>typeof palette[mode][c]==="string"))&&
+        accent!=null&&validAccent(accent)&&["light","dark"].every(mode=>typeof accent[mode].color==="string"&&typeof accent[mode].onColor==="string")&&
+        colorPreset(data.primaryPreset)&&colorPreset(data.accentPreset)&&[data.menuPreset,data.cardPreset,data.chartPreset].every(colorPreset)&&[data.menu,data.card,data.chart].every(validComponent)&&validReadability(data.readability)&&validGeometry(data.geometry)&&
+        validTypography(data.fontFamily,data.textSize)&&validEffects(data.effects)&&typeof data.storyPreset==="string"&&validIdentity(data.storyPreset,data.markPreset)&&
+        validArt(data.artPreset)&&typeof data.tabIconPreset==="string"&&validTabIcon(data.tabIconPreset);
+}
 let brandRequest=0;
 export async function applyBrand(surface){
     if(surface!==roleForDocument()||!["manager","owner","marketer","customer"].includes(surface))return;
     const generation=++brandRequest;
     try{
-        const r=await fetch("/ui13/appearance/"+surface,{cache:"no-store"});
-        if(r.ok){const data=await r.json();if(generation===brandRequest && roleForDocument()===surface && data.surface===surface && paint(document.documentElement,data.palette,data.readability,data.geometry,data.fontFamily,data.textSize,data.effects,data.accent,data.accentPreset)){applyIdentity(surface,data.storyPreset,data.markPreset,data.artPreset??"none");applyTabIcon(data.tabIconPreset??"standard");}}
+        const r=await fetch("/ui13/appearance/"+surface,{cache:"no-store",credentials:"same-origin",redirect:"error"});
+        if(r.status===200&&!r.redirected&&r.headers.get("content-type")?.split(";",1)[0].trim().toLowerCase()==="application/json"){
+            const raw=await r.text();
+            if(raw.length===0||raw.length>8192)return;
+            const data=JSON.parse(raw);
+            if(generation!==brandRequest||roleForDocument()!==surface||!completePublicAppearance(data,surface))return;
+            if(paint(document.documentElement,data.palette,data.readability,data.geometry,data.fontFamily,data.textSize,data.effects,data.accent,data.accentPreset,{menu:data.menu,card:data.card,chart:data.chart})){
+                applyIdentity(surface,data.storyPreset,data.markPreset,data.artPreset);applyTabIcon(data.tabIconPreset);
+            }
+        }
     }catch{/* The built-in appearance stays available. */}
 }
 // The site-wide preference selected on the map also applies to the dedicated role login.

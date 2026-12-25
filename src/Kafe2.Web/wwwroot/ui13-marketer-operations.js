@@ -20,6 +20,14 @@ export function mountMarketerOperations(account) {
         rejected: "رد شده", needsChanges: "نیازمند اصلاح", suspended: "تعلیق شده", unknown: "نامشخص"
     });
     const stateKeys = Object.keys(stateLabels);
+    const stateFollowUp = Object.freeze({
+        pending: "در انتظار بررسی: نتیجهٔ بررسی پرونده‌ها را پیگیری کنید.",
+        approved: "دارای تأیید مدیر: وضعیت فعلی پرونده‌ها را بررسی کنید؛ تأیید به‌تنهایی به معنای انتشار عمومی نیست.",
+        rejected: "رد شده: برای اطلاع از علت رد، پیگیری پرونده لازم است.",
+        needsChanges: "نیازمند اصلاح: موارد اعلام‌شده برای اصلاح پرونده را پیگیری کنید.",
+        suspended: "تعلیق شده: وضعیت تعلیق را پیگیری کنید.",
+        unknown: "نامشخص: وضعیت پرونده‌ها نیاز به بررسی دارد؛ گام بعد قطعی نیست."
+    });
     const isCount = n => Number.isSafeInteger(n) && n >= 0;
     function validStates(value,total) {
         return value && Object.keys(value).length === stateKeys.length &&
@@ -35,7 +43,10 @@ export function mountMarketerOperations(account) {
             value.dataset.caseState=key;
             list.append(name,value);
         }
-        card.append(heading,list);
+        const guidance=stateKeys.filter(key=>counts[key]>0).map(key=>stateFollowUp[key]);
+        const followUp=create("p",guidance.length?"پیگیری این گروه: "+guidance.join(" "):"در این گروه پرونده‌ای برای پیگیری گزارش نشده است.");
+        followUp.dataset.caseFollowUp=group;
+        card.append(heading,list,followUp);
         return card;
     }
     const days = ["7", "30", "90"];
@@ -75,7 +86,8 @@ export function mountMarketerOperations(account) {
             const {assignedCount:assigned,byCaseState:assignments}=data.currentAssignments;
             const introduced=data.registrations.byCaseState;
             if (data.days !== Number(day) || approved > total || ![total, approved, assigned].every(isCount) ||
-                !validStates(introduced,total) || !validStates(assignments,assigned)) throw Error();
+                !validStates(introduced,total) || !validStates(assignments,assigned) ||
+                approved < introduced.approved || approved > introduced.approved + introduced.suspended) throw Error();
             results.append(
                 create("li", "شعبه‌هایی که در این بازه معرفی کردم: " + format(total)),
                 create("li", "از این تعداد، دارای تأیید مدیر (شامل تعلیق‌شده‌ها): " + format(approved)),
@@ -84,7 +96,7 @@ export function mountMarketerOperations(account) {
             caseStates.append(
                 renderStates("introduced","وضعیت فعلی شعبه‌های معرفی‌شده در این بازه",introduced),
                 renderStates("assigned","وضعیت فعلی شعبه‌های واگذارشده، مستقل از بازه",assignments),
-                create("p","تأیید مدیر به‌تنهایی به معنای نمایش عمومی نیست. پرونده‌های نیازمند اصلاح را پیگیری کنید.")
+                create("p","تأیید مدیر به‌تنهایی به معنای نمایش عمومی نیست.")
             );
             status.textContent = total ? "گزارش به‌روز شد." : "در این بازه شعبه‌ای معرفی نکرده‌اید.";
         } catch {

@@ -12,14 +12,28 @@ internal static class Ui13OrganizationPortal
     private sealed record Credentials(string? Login, string? Password, string? Code, bool RememberBrowser);
     private sealed record Recovery(string? Login, string? BackupCode, string? Code, string? NewPassword);
     internal static bool IsPage(PathString path) => path.Value is "/admin/login" or "/marketer/login" or "/owner/login";
-    internal static bool IsAsset(PathString path) => path.Value is "/ui13-organization.js" or "/ui13-marketer-operations.js" or "/ui13-owner-operations.js" or "/ui13-owner-plan-readonly.js" or "/discovery.css" or
-        "/ops-panels.css" or "/typography.css" or "/ui13-ocean.css" or "/cafe-icon.svg" or "/ui13-login-icon-cup.svg" or "/ui13-brand.js" or "/ui13-manager-appearance.js" or "/ui13-manager-admission.js" or "/ui13-manager-ratings.js" or "/ui13-manager-no-show-refunds.js" or "/ui13-manager-invoice-disputes.js" or "/ui13-manager-map-readiness.js" or "/ui13-manager-marketer-assignments.js" or "/ui13-manager-commission-tiers.js" or "/ui13-manager-report-layout.js" or "/ui13-neighborhood-map.js" or "/maps/bushehr-streets.json" ||
+    internal static bool IsAsset(PathString path) => path.Value is "/ui13-organization.js" or "/ui13-marketer-operations.js" or "/ui13-owner-invitation.js" or "/ui13-owner-identity.js" or "/ui13-marketer-registration.js" or "/ui13-commission-policy-editor.js" or "/ui13-owner-operations.js" or "/ui13-owner-plan-readonly.js" or "/discovery.css" or
+        "/ops-panels.css" or "/typography.css" or "/ui13-ocean.css" or "/cafe-icon.svg" or "/ui13-login-icon-cup.svg" or "/ui13-brand.js" or "/ui13-manager-appearance.js" or "/ui13-manager-admission.js" or "/ui13-manager-ratings.js" or "/ui13-manager-no-show-refunds.js" or "/ui13-manager-invoice-disputes.js" or "/ui13-manager-map-readiness.js" or "/ui13-manager-marketer-assignments.js" or "/ui13-manager-commission-tiers.js" or "/ui13-manager-offer-floor.js" or "/ui13-manager-report-layout.js" or "/ui13-neighborhood-map.js" or "/maps/bushehr-streets.json" ||
         (path.StartsWithSegments("/fonts") && path.Value!.EndsWith(".woff2", StringComparison.Ordinal));
     internal static bool IsBrowserRoute(PathString path) => IsPage(path) || IsAsset(path) ||
         path.StartsWithSegments("/ui13/organization") || path.StartsWithSegments("/ui13/appearance");
 
-    internal static void Map(WebApplication app, bool acceptance = true)
+    internal static void Map(WebApplication app, bool acceptance = true, bool initialOrganizationOnly = false) =>
+        MapCore(app,acceptance,initialOrganizationOnly,null);
+
+    internal static void MapInitialStage(WebApplication app,StageInitialOrganizationActivation.Verified activation)
     {
+        if(!InitialLeaseReady(activation,DateTimeOffset.UtcNow))
+            throw new InvalidOperationException("Initial stage requires actual verified activation evidence.");
+        MapCore(app,false,true,activation);
+    }
+    private static bool InitialLeaseReady(StageInitialOrganizationActivation.Verified? activation,DateTimeOffset now)=>
+        StageInitialOrganizationActivation.PinsReady&&activation is {Actual:true}&&activation.IsFresh(now);
+
+    private static void MapCore(WebApplication app,bool acceptance,bool initialOrganizationOnly,
+        StageInitialOrganizationActivation.Verified? initialActivation)
+    {
+        if (initialOrganizationOnly && acceptance) throw new InvalidOperationException("Initial organization-only UI requires normal portal mode.");
         if (acceptance && !app.Environment.IsEnvironment("AuthorizedClientAcceptance"))
             throw new InvalidOperationException("The browser proof requires the isolated HTTPS profile.");
         Ui13ManagerAppearance.MapPublic(app);
@@ -29,6 +43,10 @@ internal static class Ui13OrganizationPortal
             var http = call.HttpContext;
             http.Response.Headers.CacheControl = "private, no-store";
             if (!http.Request.IsHttps) return PortalAvailability.Unavailable();
+            // The three-argument Map renderer may display HTML for local fixtures, never
+            // initial-stage APIs without the independently verified actual activation object.
+            if(initialOrganizationOnly&&!InitialLeaseReady(initialActivation,DateTimeOffset.UtcNow))
+                return PortalAvailability.Unavailable();
             if (!HttpMethods.IsGet(http.Request.Method) &&
                 !string.Equals(http.Request.Headers.Origin.ToString(), $"https://{http.Request.Host.Value}", StringComparison.Ordinal))
                 return Results.StatusCode(403);
@@ -37,6 +55,7 @@ internal static class Ui13OrganizationPortal
         var services = app.Services.GetRequiredService<IServiceProviderIsService>();
         var ready = acceptance || (services.IsService(typeof(KafeDbContext)) &&
             services.IsService(typeof(OrganizationSessions)));
+        var pendingOwnerEnabled = ready && !acceptance && !initialOrganizationOnly && PendingOwnerOnboardingGate.IsEnabled(services);
         using var root = app.Environment.WebRootFileProvider.GetFileInfo("ui13-organization.html").CreateReadStream();
         using var reader = new StreamReader(root);
         var page = reader.ReadToEnd();
@@ -60,6 +79,9 @@ internal static class Ui13OrganizationPortal
                 using var entryStream = app.Environment.WebRootFileProvider.GetFileInfo("ui13-enter.html").CreateReadStream();
                 using var entryReader = new StreamReader(entryStream);
                 var entry = entryReader.ReadToEnd();
+                if (initialOrganizationOnly)
+                    entry = entry.Replace("<a href=\"/\">بازگشت به نقشه</a>", "<p>در این مرحله فقط ورود سازمانی و نشست‌ها آزمایش می‌شوند؛ نقشهٔ عمومی هنوز فعال نیست.</p>", StringComparison.Ordinal)
+                        .Replace("<a class=\"customer\" href=\"/login\">ورود مشتری با شمارهٔ همراه و کد پیامکی</a>", "<p>ورود مشتری در این مرحله فعال نیست.</p>", StringComparison.Ordinal);
                 return Results.Content(ready ? entry.Replace("data-ready=\"false\"", "data-ready=\"true\"", StringComparison.Ordinal) : entry,
                     "text/html; charset=utf-8");
             });
@@ -86,9 +108,10 @@ internal static class Ui13OrganizationPortal
                     _ => null
                 };
                 var remaining = expiration - TimeProvider.System.GetUtcNow();
-                if (destination is null || remaining <= TimeSpan.Zero) return Results.Unauthorized();
+                if (destination is null || result.SinglePortal is not { } signedRole || remaining <= TimeSpan.Zero ||
+                    !OrganizationSessions.IsPortalBearer(result.Bearer, signedRole)) return Results.Unauthorized();
                 var cookieName = destination == "marketer" ? MarketerCookie : "__Host-kafe2-ui13-" + destination;
-                await sessions.RevokeAsync(http.Request.Cookies[cookieName], ct);
+                await sessions.RevokeForPortalAsync(http.Request.Cookies[cookieName], signedRole, ct);
                 http.Response.Cookies.Append(cookieName, result.Bearer, new CookieOptions
                 {
                     Path = "/", Secure = true, HttpOnly = true, SameSite = SameSiteMode.Strict,
@@ -106,9 +129,45 @@ internal static class Ui13OrganizationPortal
         {
             var html = page.Replace("{{role}}", title, StringComparison.Ordinal)
                 .Replace("{{roleKey}}", key, StringComparison.Ordinal);
-            if (ready && role == OrganizationPortalRole.Marketer)
+            if (initialOrganizationOnly)
+                html = html.Replace($"data-role=\"{key}\"", $"data-role=\"{key}\" data-initial-organization-only=\"true\"", StringComparison.Ordinal)
+                    .Replace("<script defer src=\"/ui13-neighborhood-map.js\"></script>", "", StringComparison.Ordinal)
+                    .Replace("<script defer src=\"/ui13-manager-marketer-assignments.js\"></script>", "", StringComparison.Ordinal)
+                    .Replace("<script defer src=\"/ui13-manager-report-layout.js\"></script>", "", StringComparison.Ordinal)
+                    .Replace("<h1 id=\"portal-title\">", "<p role=\"note\">مرحلهٔ محدود آزمایشی: ورود و نشست‌ها فعال‌اند. بازیابی رمز، ثبت کافه و عملیات مدیریتی یا مالی هنوز فعال نیستند.</p><h1 id=\"portal-title\">", StringComparison.Ordinal)
+                    .Replace("<details id=\"portal-recovery\">", "<details id=\"portal-recovery\" hidden>", StringComparison.Ordinal);
+            if (ready && !initialOrganizationOnly && role == OrganizationPortalRole.Marketer)
                 html = html.Replace("</body>", """<script type="module" src="/ui13-marketer-operations.js"></script></body>""",
                     StringComparison.Ordinal);
+            if (ready && !acceptance && !initialOrganizationOnly && role == OrganizationPortalRole.Marketer && services.IsService(typeof(TimeProvider)))
+                html = html.Replace("data-role=\"marketer\"", "data-role=\"marketer\" data-marketer-commission-records=\"true\"", StringComparison.Ordinal)
+                    .Replace("</body>", """<script type="module" src="/ui13-marketer-commission-records.js"></script></body>""", StringComparison.Ordinal);
+            if (ready && !acceptance && !initialOrganizationOnly && role == OrganizationPortalRole.Owner)
+                html = html.Replace("</body>", """<script type="module" src="/ui13-owner-invitation.js"></script></body>""",
+                    StringComparison.Ordinal);
+            if (ready && !acceptance && !initialOrganizationOnly && role == OrganizationPortalRole.Owner)
+                html = html.Replace("data-role=\"owner\"", "data-role=\"owner\" data-operational-notices=\"true\"", StringComparison.Ordinal);
+            if (ready && !acceptance && !initialOrganizationOnly && role == OrganizationPortalRole.Owner && services.IsService(typeof(TimeProvider)))
+                html = html.Replace("data-role=\"owner\"", "data-role=\"owner\" data-owner-settlements=\"true\"", StringComparison.Ordinal);
+            if (ready && !acceptance && !initialOrganizationOnly && role == OrganizationPortalRole.Owner && services.IsService(typeof(TimeProvider)))
+                html = html.Replace("data-role=\"owner\"", "data-role=\"owner\" data-owner-today-reservations=\"true\"", StringComparison.Ordinal);
+            if (ready && !acceptance && !initialOrganizationOnly && role == OrganizationPortalRole.Owner && services.IsService(typeof(TimeProvider)))
+                html = html.Replace("data-role=\"owner\"", "data-role=\"owner\" data-owner-reservation-calendar=\"true\"", StringComparison.Ordinal);
+            if (pendingOwnerEnabled &&
+                role is OrganizationPortalRole.Marketer or OrganizationPortalRole.Owner)
+            {
+                html = html.Replace($"data-role=\"{key}\"", $"data-role=\"{key}\" data-pending-owner-onboarding=\"true\"" ,StringComparison.Ordinal);
+                if(role==OrganizationPortalRole.Marketer)
+                    html = html.Replace("</body>", """<script type="module" src="/ui13-marketer-registration.js"></script></body>""",
+                        StringComparison.Ordinal);
+            }
+            if (ready && !acceptance && !initialOrganizationOnly && Ui13CommissionPolicyEditor.Accepted &&
+                role is OrganizationPortalRole.Marketer or OrganizationPortalRole.Manager)
+            {
+                html = html.Replace($"data-role=\"{key}\"", $"data-role=\"{key}\" data-commission-policy-editor=\"true\"" ,StringComparison.Ordinal)
+                    .Replace("</body>", """<script type="module" src="/ui13-commission-policy-editor.js"></script></body>""",
+                        StringComparison.Ordinal);
+            }
             var cookie = role == OrganizationPortalRole.Marketer ? MarketerCookie : "__Host-kafe2-ui13-" + key;
             CookieOptions Cookie(TimeSpan? age = null) =>
                 new() { Path = "/", Secure = true, HttpOnly = true, SameSite = SameSiteMode.Strict, MaxAge = age };
@@ -130,8 +189,8 @@ internal static class Ui13OrganizationPortal
                     value.Password, value.Code, role, ct);
                 if (result.Bearer is null || result.ExpiresUtc is not { } expiration) return Results.Unauthorized();
                 var remaining = expiration - TimeProvider.System.GetUtcNow();
-                if (remaining <= TimeSpan.Zero) return Results.Unauthorized();
-                await sessions.RevokeAsync(http.Request.Cookies[cookie], ct);
+                if (remaining <= TimeSpan.Zero || !OrganizationSessions.IsPortalBearer(result.Bearer, role)) return Results.Unauthorized();
+                await sessions.RevokeForPortalAsync(http.Request.Cookies[cookie], role, ct);
                 http.Response.Cookies.Append(cookie, result.Bearer, Cookie(value.RememberBrowser ? remaining : null));
                 return Results.NoContent();
             });
@@ -150,23 +209,51 @@ internal static class Ui13OrganizationPortal
             area.MapGet("/sessions", async (OrganizationSessions sessions, HttpContext http, CancellationToken ct) =>
             {
                 var token = http.Request.Cookies[cookie];
-                if (await sessions.AuthenticateForPortalAsync(token, role, ct) is null)
+                var initialPrincipal=await sessions.AuthenticateForPortalAsync(token, role, ct);
+                if (initialPrincipal is null)
                 {
                     if (token is not null) http.Response.Cookies.Delete(cookie, Cookie());
                     return Results.Unauthorized();
                 }
-                var active = await sessions.ListActiveAsync(token, ct);
+                var active = await sessions.ListActiveForPortalAsync(token, role, ct);
                 if (active is not null && active.Any(s => s.IsCurrent) &&
-                    await sessions.LastSuccessfulLoginAsync(token, ct) is { } lastLogin)
-                    return Results.Ok(new { sessions = active, lastSuccessfulLoginUtc = lastLogin });
+                    await sessions.LastSuccessfulLoginForPortalAsync(token, role, ct) is { } lastLogin)
+                {
+                    if(!initialOrganizationOnly)return Results.Ok(new { sessions = active, lastSuccessfulLoginUtc = lastLogin });
+                    var current=active.Where(s=>s.IsCurrent).ToArray();
+                    var clock=http.RequestServices.GetRequiredService<TimeProvider>();
+                    var rechecked=await sessions.AuthenticateForPortalAsync(token,role,ct);
+                    if(current.Length!=1||rechecked!=initialPrincipal||current[0].ExpiresUtc!=initialPrincipal.ExpiresUtc)
+                        return Results.Unauthorized();
+                    var now=clock.GetUtcNow();
+                    if(!InitialLeaseReady(initialActivation,now))return PortalAvailability.Unavailable();
+                    var provider=http.RequestServices.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>();
+                    var expiry=current[0].ExpiresUtc.ToUniversalTime();var lease=initialActivation!.ActivationDeadline;
+                    var signout=InitialOrganizationSessionActionEvidence.Seal(provider,token,role,
+                        InitialOrganizationSessionActionEvidence.Action.Signout,expiry,lease,now);
+                    var revokeOthers=InitialOrganizationSessionActionEvidence.Seal(provider,token,role,
+                        InitialOrganizationSessionActionEvidence.Action.RevokeOthers,expiry,lease,now);
+                    if(signout is null||revokeOthers is null)return PortalAvailability.Unavailable();
+                    return Results.Ok(new{sessions=active,lastSuccessfulLoginUtc=lastLogin,actionEvidence=new{signout,revokeOthers}});
+                }
                 http.Response.Cookies.Delete(cookie, Cookie());
                 return Results.Unauthorized();
             });
             area.MapPost("/revoke-others", async (OrganizationSessions sessions, HttpContext http, CancellationToken ct) =>
             {
                 var token = http.Request.Cookies[cookie];
+                if(initialOrganizationOnly)
+                {
+                    var clock=http.RequestServices.GetRequiredService<TimeProvider>();
+                    if(!InitialLeaseReady(initialActivation,clock.GetUtcNow()))return PortalAvailability.Unavailable();
+                    var provider=http.RequestServices.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>();
+                    return await InitialOrganizationSessionActionEvidence.ExecuteAsync(http,provider,token,role,
+                        InitialOrganizationSessionActionEvidence.Action.RevokeOthers,initialActivation!.ActivationDeadline,clock,
+                        (permit,stop)=>sessions.RevokeOthersForInitialPortalAsync(token,role,permit.IssuedUtc,permit.ExpiresUtc,
+                            permit.SessionExpiresUtc,permit.StageLeaseExpiresUtc,stop),null,ct);
+                }
                 if (await sessions.AuthenticateForPortalAsync(token, role, ct) is null) return Results.Unauthorized();
-                var count = await sessions.RevokeOthersAsync(token, ct);
+                var count = await sessions.RevokeOthersForPortalAsync(token, role, ct);
                 return count is null ? Results.Unauthorized() : Results.Ok(new { revoked = count.Value });
             });
             area.MapGet("/alternate-roles", async (OrganizationSessions sessions, HttpContext http, CancellationToken ct) =>
@@ -185,14 +272,20 @@ internal static class Ui13OrganizationPortal
             if (role == OrganizationPortalRole.Manager) Ui13ManagerReports.Map(area, cookie);
             if (role == OrganizationPortalRole.Manager) Ui13ManagerAppearance.Map(area, cookie);
             if (role == OrganizationPortalRole.Manager) Ui13ManagerAdmission.Map(area, cookie);
+            if (role == OrganizationPortalRole.Manager) Ui13ManagerOfferFloor.Map(area, cookie);
             if (role == OrganizationPortalRole.Manager) Ui13ManagerRegions.Map(area, cookie);
             if (role == OrganizationPortalRole.Manager) Ui13ManagerGatewayConfiguration.Map(area, cookie);
             if (role == OrganizationPortalRole.Manager) Ui13ManagerMarketerAssignments.Map(area, cookie);
             if (role == OrganizationPortalRole.Manager) Ui13ManagerCommissionTiers.Map(area, cookie);
-            if (role == OrganizationPortalRole.Marketer) Ui13MarketerOperations.Map(area);
+            if (role == OrganizationPortalRole.Marketer) Ui13MarketerOperations.Map(area,pendingOwnerEnabled);
+            if (role == OrganizationPortalRole.Marketer && !acceptance && services.IsService(typeof(TimeProvider))) Ui13MarketerCommissionRecords.Map(area,cookie);
+            Ui13CommissionPolicyEditor.Map(area,cookie,role);
             if (role == OrganizationPortalRole.Owner)
             {
                 Ui13OwnerOperations.Map(area, cookie);
+                if (!acceptance && services.IsService(typeof(TimeProvider))) Ui13OwnerSettlements.Map(area,cookie);
+                if (!acceptance && services.IsService(typeof(TimeProvider))) Ui13OwnerTodayReservations.Map(area,cookie);
+                if (!acceptance && !initialOrganizationOnly && services.IsService(typeof(TimeProvider))) Ui13OwnerReservationCalendar.Map(area,cookie);
                 area.MapGet("/branches", async (OrganizationSessions sessions, KafeDbContext db, HttpContext http, CancellationToken ct) =>
                 {
                     if (await sessions.AuthenticateForPortalAsync(http.Request.Cookies[cookie], role, ct) is not { } actor)
@@ -220,7 +313,24 @@ internal static class Ui13OrganizationPortal
             }
             area.MapPost("/signout", async (OrganizationSessions sessions, HttpContext http, CancellationToken ct) =>
             {
-                await sessions.RevokeAsync(http.Request.Cookies[cookie], ct);
+                var token=http.Request.Cookies[cookie];
+                if(initialOrganizationOnly)
+                {
+                    var clock=http.RequestServices.GetRequiredService<TimeProvider>();
+                    if(!InitialLeaseReady(initialActivation,clock.GetUtcNow()))return PortalAvailability.Unavailable();
+                    var provider=http.RequestServices.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>();
+                    // Only a matching committed/idempotent initial logout may clear this cookie.
+                    // A delayed successful response can still erase a later replacement cookie
+                    // locally; the replacement SERVER session is never revoked by this proof.
+                    return await InitialOrganizationSessionActionEvidence.ExecuteAsync(http,provider,token,role,
+                        InitialOrganizationSessionActionEvidence.Action.Signout,initialActivation!.ActivationDeadline,clock,
+                        async (permit,stop)=>{
+                            var changed=await sessions.RevokeForInitialPortalAsync(token,role,permit.IssuedUtc,permit.ExpiresUtc,
+                                permit.SessionExpiresUtc,permit.StageLeaseExpiresUtc,stop);
+                            return changed is bool acted?(int?)(acted?1:0):null;
+                        },()=>http.Response.Cookies.Delete(cookie,Cookie()),ct);
+                }
+                await sessions.RevokeForPortalAsync(token,role,ct);
                 http.Response.Cookies.Delete(cookie, Cookie());
                 return Results.NoContent();
             });
