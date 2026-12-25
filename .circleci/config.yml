@@ -43,7 +43,7 @@ jobs:
           if ($env:PHASE13_ACTUAL_REPO_OWNER -cne 'jozefrezai' -or $env:PHASE13_ACTUAL_REPO_NAME -cne 'kafe2' -or $env:PHASE13_ACTUAL_CONFIG_REPO -cne 'jozefrezai/kafe2') { throw 'Wrong repository' }
           if ($env:PHASE13_ACTUAL_CHECKOUT_BRANCH -cne $env:PHASE13_APPROVED_BRANCH -or $env:PHASE13_ACTUAL_CONFIG_REF -cne ('refs/heads/' + $env:PHASE13_APPROVED_BRANCH) -or $env:PHASE13_ACTUAL_CONFIG_PATH -cne '.circleci/config.yml') { throw 'Wrong checkout/config ref or path' }
           if ($env:PHASE13_ACTUAL_CHECKOUT_SHA -cne $env:PHASE13_APPROVED_COMMIT -or $env:PHASE13_ACTUAL_CONFIG_SHA -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Wrong checkout/config commit' }
-          if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-circleci-native-preflight-head-verify-20261225' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
+          if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-circleci-native-preflight-workspace-diagnostic-20261225' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
           if ($env:PHASE13_APPROVED_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:CIRCLE_SHA1 -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Commit mismatch' }
           if ($env:PHASE13_APPROVED_SDK -cnotmatch '^10\.0\.[0-9]{3}$') { throw 'Exact installed SDK required' }
           if ($env:PHASE13_APPROVED_IMAGE -cnotmatch '^windows-server-2022-gui:[0-9]{4}\.[0-9]{2}\.[0-9]+$') { throw 'Exact available pinned machine tag required' }
@@ -60,7 +60,7 @@ jobs:
           if ($env:PHASE13_ACTUAL_REPO_OWNER -cne 'jozefrezai' -or $env:PHASE13_ACTUAL_REPO_NAME -cne 'kafe2' -or $env:PHASE13_ACTUAL_CONFIG_REPO -cne 'jozefrezai/kafe2') { throw 'Wrong repository' }
           if ($env:PHASE13_ACTUAL_CHECKOUT_BRANCH -cne $env:PHASE13_APPROVED_BRANCH -or $env:PHASE13_ACTUAL_CONFIG_REF -cne ('refs/heads/' + $env:PHASE13_APPROVED_BRANCH) -or $env:PHASE13_ACTUAL_CONFIG_PATH -cne '.circleci/config.yml') { throw 'Wrong checkout/config ref or path' }
           if ($env:PHASE13_ACTUAL_CHECKOUT_SHA -cne $env:PHASE13_APPROVED_COMMIT -or $env:PHASE13_ACTUAL_CONFIG_SHA -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Wrong checkout/config commit' }
-          if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-circleci-native-preflight-head-verify-20261225' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
+          if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-circleci-native-preflight-workspace-diagnostic-20261225' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
           if ($env:PHASE13_APPROVED_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:CIRCLE_SHA1 -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Commit mismatch' }
           if ($env:PHASE13_APPROVED_SDK -cnotmatch '^10\.0\.[0-9]{3}$') { throw 'Exact installed SDK required' }
           if ($env:PHASE13_APPROVED_IMAGE -cnotmatch '^windows-server-2022-gui:[0-9]{4}\.[0-9]{2}\.[0-9]+$') { throw 'Exact available pinned machine tag required' }
@@ -77,11 +77,41 @@ jobs:
             Need ($env:CIRCLECI -ceq 'true' -and $env:OS -ceq 'Windows_NT' -and $PSVersionTable.PSEdition -ceq 'Desktop' -and $PSVersionTable.PSVersion.Major -eq 5)
             $stage='checkout-git-resolution'
             $git=(Get-Command git.exe -CommandType Application).Source
-            $stage='checkout-head-native'; $old=$ErrorActionPreference
-            try { $ErrorActionPreference='Continue'; $global:LASTEXITCODE=-1; $head=@(& $git 'rev-parse' '--verify' 'HEAD^{commit}' 2>$null); $headExit=$LASTEXITCODE } finally { $ErrorActionPreference=$old }
-            Need ($headExit -eq 0)
-            $stage='checkout-head-row-count'; Need ($head.Count -eq 1)
-            $stage='checkout-head-exact-sha'; Need ($head[0] -is [string] -and $head[0] -cmatch '\A[a-f0-9]{40}\z' -and $head[0] -ceq $env:PHASE13_APPROVED_COMMIT)
+            $stage='checkout-workspace'
+            $loc=Get-Location; Need ($loc.Provider.Name -ceq 'FileSystem')
+            $cwd=$loc.ProviderPath; $wd=$env:CIRCLE_WORKING_DIRECTORY
+            Need (-not [string]::IsNullOrWhiteSpace($wd))
+            if($wd.StartsWith('~/') -or $wd.StartsWith('~\')){$wd=Join-Path $HOME $wd.Substring(2)}
+            Need ([IO.Path]::IsPathRooted($wd) -and (Test-Path -LiteralPath $wd -PathType Container))
+            $wd=(Get-Item -LiteralPath $wd -Force).FullName
+            $cwd=(Get-Item -LiteralPath $cwd -Force).FullName
+            $same=[StringComparer]::OrdinalIgnoreCase.Equals($wd,$cwd)
+            function GitMetadataPresent([string]$root){
+              return ((Test-Path -LiteralPath (Join-Path $root '.git') -PathType Container) -and (Test-Path -LiteralPath (Join-Path $root '.git/HEAD') -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $root '.git/config') -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $root '.git/objects') -PathType Container))
+            }
+            Write-Host ('CWD_EQUALS_PROVIDER='+[int]$same)
+            Write-Host ('CWD_GIT_METADATA='+[int](GitMetadataPresent $cwd))
+            Write-Host ('PROVIDER_GIT_METADATA='+[int](GitMetadataPresent $wd))
+            Need ($same -and (GitMetadataPresent $wd))
+            foreach($rel in @('.','.git','.git/HEAD','.git/config','.git/objects')){Need (-not [bool]((Get-Item -LiteralPath (Join-Path $wd $rel) -Force).Attributes -band [IO.FileAttributes]::ReparsePoint))}
+            $stage='checkout-git-redirect-environment'; Need (@('GIT_DIR','GIT_WORK_TREE','GIT_COMMON_DIR','GIT_INDEX_FILE','GIT_OBJECT_DIRECTORY' | Where-Object {-not [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($_,'Process'))}).Count -eq 0)
+            $stage='checkout-head-process-launch'; $git=(Get-Command git.exe -CommandType Application -ErrorAction Stop).Path
+            Need ($git -is [string] -and [IO.Path]::IsPathRooted($git) -and (Test-Path -LiteralPath $git -PathType Leaf))
+            $p=New-Object System.Diagnostics.Process
+            try {
+              $p.StartInfo.FileName=$git; $p.StartInfo.Arguments='rev-parse --verify HEAD^{commit}'; $p.StartInfo.WorkingDirectory=$wd; $p.StartInfo.UseShellExecute=$false; $p.StartInfo.CreateNoWindow=$true; $p.StartInfo.RedirectStandardOutput=$true; $p.StartInfo.RedirectStandardError=$true
+              Need ($p.Start()); $ot=$p.StandardOutput.ReadToEndAsync(); $et=$p.StandardError.ReadToEndAsync()
+              $stage='checkout-head-process-timeout'; if(-not $p.WaitForExit(15000)){$p.Kill();throw 'head-timeout'}
+              $stage='checkout-head-process-exit'; $code=$p.ExitCode; Write-Host ('GIT_NATIVE_EXIT='+$code)
+              $stage='checkout-head-output-timeout'; Need ([System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]]@($ot,$et),5000))
+              $stdout=$ot.Result; $stderr=$et.Result; $stage='checkout-head-output-bounds'; Need ($stdout.Length -le 1024 -and $stderr.Length -le 8192)
+              if($code -ne 0){
+                $category=if($stderr -match 'dubious ownership|unsafe repository'){'DUBIOUS_OWNERSHIP'}elseif($stderr -match 'not a git repository'){'NOT_REPOSITORY'}elseif($stderr -match 'Needed a single revision|ambiguous argument|bad revision|bad object|unknown revision'){'HEAD_OBJECT_UNAVAILABLE'}else{'OTHER_NATIVE_ERROR'}
+                Write-Host ('GIT_NATIVE_CATEGORY='+$category); throw 'head-process-exit'
+              }
+              $stage='checkout-head-exact-sha'; Need ($stdout -cmatch '\A[a-f0-9]{40}\r?\n\z' -and $stdout.TrimEnd([char[]]@([char]13,[char]10)) -ceq $env:PHASE13_APPROVED_COMMIT)
+              $stdout=$null; $stderr=$null
+            } finally {$p.Dispose()}
             $stage='checkout-origin'
             $origin=@(Capture $git @('config','--get','remote.origin.url')); Need ($origin.Count -eq 1 -and $origin[0] -cmatch '\A(?:https://github\.com/jozefrezai/kafe2(?:\.git)?|git@github\.com:jozefrezai/kafe2(?:\.git)?)\z')
             $stage='checkout-tree'
@@ -121,6 +151,6 @@ workflows:
     - native-preflight:
         filters:
           branches:
-            only: draft/kafe2-circleci-native-preflight-head-verify-20261225
+            only: draft/kafe2-circleci-native-preflight-workspace-diagnostic-20261225
           tags:
             ignore: /.*/
