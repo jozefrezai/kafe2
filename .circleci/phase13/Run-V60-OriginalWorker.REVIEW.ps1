@@ -1,6 +1,6 @@
 # REVIEW-ONLY candidate. Do not execute before independent review, private project
 # approval, free-credit check, exact source/branch approval, and Windows/SDK admission.
-# Intentionally excludes V3 hosted worker (requires separate proven Demo fixture).
+# Single original worker group only; independently reviewed synthetic seeder required.
 [CmdletBinding()]
 param(
     [switch]$ManualApproved,
@@ -21,8 +21,8 @@ $safeStage = 'manual-provenance'
 $toolLog = $null
 $approvedManifestSha = '13ecdb6014cfd847f063d6a7b71d14b7e49c0420aded7b617e202eb062f73425'
 $approvedArchiveSha = '93f5fdb0c94375cdeddf4fea371f6c47a3af5320890f582dee948e827bf2ae9a'
-$approvedBranchLiteral = 'draft/kafe2-phase13-circleci-93f5fdb0c943'
-$dbPattern = '\AKafe2_Test_Phase01_[a-f0-9]{12}\z'
+$approvedBranchLiteral = 'draft/kafe2-phase13-worker-93f5fdb0c943'
+$dbPattern = '\AKafe2_Demo_[a-f0-9]{12}\z'
 $instanceName = '(localdb)\MSSQLLocalDB'
 
 function Require([bool]$Check, [string]$Failure) {
@@ -111,7 +111,7 @@ function FreshConnection([string]$Name) {
     $b.TrustServerCertificate = $true
     $b.ConnectTimeout = 15
     $b.Pooling = $false
-    $b.ApplicationName = 'KAFE2-isolated-five-review'
+    $b.ApplicationName = 'KAFE2-isolated-worker-review'
     return ([System.Data.SqlClient.SqlConnection]::new($b.ConnectionString))
 }
 function ConfirmLocal($Connection, [string]$ExpectedDb) {
@@ -168,23 +168,25 @@ function DropOwnedCatalog([string]$Name, $Claim) {
     Require ($null -eq (CatalogIdentity $Name)) 'cleanup-catalog-still-present'
 }
 function MigrationIds($Manifest, [string]$Folder) {
-    Require ($Folder -in @('Persistence','Growth')) 'migration-folder'
+    Require ($Folder -in @('Persistence','Growth','RestaurantWeb')) 'migration-folder'
     $prefix = "src/Kafe2.Infrastructure/$Folder/Migrations/"
     $ids = @($Manifest.files | ForEach-Object { [string]$_.path } | Where-Object {
         $_.StartsWith($prefix,[StringComparison]::Ordinal) -and $_.Substring($prefix.Length) -cmatch '\A[0-9]{14}_[A-Za-z0-9_]+\.cs\z'
     } | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) } | Sort-Object)
-    $expected = if ($Folder -ceq 'Persistence') { 39 } else { 19 }
+    $expected = if ($Folder -ceq 'Persistence') { 39 } elseif ($Folder -ceq 'Growth') { 19 } else { 13 }
     Require ($ids.Count -eq $expected) 'migration-list-count'
     return $ids
 }
-function CheckMigrations([string]$Name, [bool]$Growth, [string[]]$Expected) {
+function CheckMigrations([string]$Name, [string]$Folder, [string[]]$Expected) {
+    Require ($Folder -in @('Persistence','Growth','RestaurantWeb'))  'migration-history-folder'
     $conn = FreshConnection $Name
     try {
         $conn.Open()
         [void](ConfirmLocal $conn $Name)
         $cmd = $conn.CreateCommand()
         try {
-            if ($Growth) { $cmd.CommandText = 'SELECT MigrationId FROM v2.__GrowthMigrationsHistory ORDER BY MigrationId' }
+            if ($Folder -ceq 'Growth') { $cmd.CommandText = 'SELECT MigrationId FROM v2.__GrowthMigrationsHistory ORDER BY MigrationId' }
+            elseif ($Folder -ceq 'RestaurantWeb') { $cmd.CommandText = 'SELECT MigrationId FROM dbo.__KafeV3WebMigrationsHistory ORDER BY MigrationId' }
             else { $cmd.CommandText = 'SELECT MigrationId FROM dbo.__EFMigrationsHistory ORDER BY MigrationId' }
             $r = $cmd.ExecuteReader()
             $ids = [System.Collections.Generic.List[string]]::new()
@@ -197,14 +199,38 @@ function CheckMigrations([string]$Name, [bool]$Growth, [string[]]$Expected) {
     } finally { $conn.Dispose() }
 }
 function ClearFixtureEnv {
-    foreach ($n in @('KAFE2_DESIGN_SQL','KAFE2_TEST_DATABASE','KAFE2_V2_LOCALDB','KAFE2_TEST_SPONSORED')) {
+    foreach ($n in @('KAFE2_DESIGN_SQL','KAFE2_V2_LOCALDB','KAFE2_V3_WEB_LOCALDB','KAFE2_OPERATIONAL_LEDGER_DB')) {
         [Environment]::SetEnvironmentVariable($n,$null,'Process')
     }
+}
+function CheckClaim([string]$Name, $Claim) {
+    Require ($null -ne $Claim -and $Claim.IsOwner) 'missing-owned-claim'
+    $fresh=CatalogIdentity $Name
+    Require ($null -ne $fresh -and $fresh.IsOwner -and $fresh.Id -eq $Claim.Id -and $fresh.Created -eq $Claim.Created) 'catalog-claim-changed'
+}
+function CheckSeedReceipt([string]$Name, $Claim) {
+    CheckClaim $Name $Claim
+    $conn=FreshConnection $Name
+    try {
+        $conn.Open(); [void](ConfirmLocal $conn $Name)
+        $cmd=$conn.CreateCommand()
+        try {
+            $cmd.CommandText='SELECT COUNT(*) FROM dbo.Branches WHERE BusinessReview=1 AND MapReview=1 AND OwnerAcceptance=1'
+            Require ([int]$cmd.ExecuteScalar() -eq 2) 'seed-approved-branches'
+            $cmd.CommandText='SELECT COUNT(*) FROM dbo.Branches'
+            Require ([int]$cmd.ExecuteScalar() -eq 2) 'seed-total-branches'
+            $cmd.CommandText='SELECT COUNT(*) FROM v3.ModelOperationalBudgetPolicies'
+            Require ([int]$cmd.ExecuteScalar() -eq 0) 'seed-policies-not-empty'
+            $cmd.CommandText='SELECT COUNT(*) FROM v3.ModelOperationalBudgetLeases'
+            Require ([int]$cmd.ExecuteScalar() -eq 0) 'seed-leases-not-empty'
+        } finally { $cmd.Dispose() }
+    } finally { $conn.Dispose() }
+    CheckClaim $Name $Claim
 }
 function SaveLedger {
     # Allowlisted values only; never copy a raw log/TRX, source, or database file.
     CheckNoRedirect $receiptDir
-    $ownedReceipt = Join-Path $receiptDir 'phase13-five-receipt.json'
+    $ownedReceipt = Join-Path $receiptDir 'phase13-worker-receipt.json'
     if (Test-Path -LiteralPath $ownedReceipt) { CheckNoRedirect $ownedReceipt }
     ($ledger | ConvertTo-Json -Depth 20) | Set-Content -LiteralPath $ownedReceipt -Encoding UTF8
 }
@@ -386,7 +412,7 @@ try {
     Require ((EnvValue 'CIRCLE_BUILD_NUM') -match '\A[0-9]+\z') 'build-identity-required'
     Require ((EnvValue 'CIRCLE_WORKFLOW_ID') -match '\A[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\z') 'workflow-identity-required'
     # Metadata names only, never print values or dump inherited environment.
-    $sensitive = @(Get-ChildItem Env: | Where-Object { $_.Name -match '\A(?:KAFE2_|MONSTER|SQLCONNSTR_|CUSTOMCONNSTR_|ConnectionStrings__|NormalPortal__|ASPNETCORE_ConnectionStrings__|NUGET_CREDENTIALPROVIDERS_PATH|NUGET_PLUGIN_PATHS|NuGetPackageSourceCredentials_|VSS_NUGET_EXTERNAL_FEED_ENDPOINTS|ARTIFACTS_CREDENTIALPROVIDER_FEED_ENDPOINTS|OPENAI_API_KEY|AZURE_OPENAI_API_KEY|AWS_SECRET_ACCESS_KEY|PAYPAL_CLIENT_SECRET|STRIPE_SECRET|MSBUILD|MSBuildSDKsPath|DOTNET_STARTUP_HOOKS|DOTNET_ADDITIONAL_DEPS|DOTNET_SHARED_STORE)' })
+    $sensitive = @(Get-ChildItem Env: | Where-Object { $_.Name -match '\A(?:KAFE2_|MONSTER|SQLCONNSTR_|CUSTOMCONNSTR_|ConnectionStrings__|NormalPortal__|ASPNETCORE_ConnectionStrings__|NUGET_CREDENTIALPROVIDERS_PATH|NUGET_PLUGIN_PATHS|NuGetPackageSourceCredentials_|VSS_NUGET_EXTERNAL_FEED_ENDPOINTS|ARTIFACTS_CREDENTIALPROVIDER_FEED_ENDPOINTS|OPENAI_API_KEY|AZURE_OPENAI_API_KEY|OPENROUTER_API_KEY|FREESMS|FREE_SMS|KAVENEGAR|AWS_SECRET_ACCESS_KEY|PAYPAL_CLIENT_SECRET|STRIPE_SECRET|GATEWAY_|PAYMENT_|BANK_|SMS_|MSBUILD|MSBuildSDKsPath|DOTNET_STARTUP_HOOKS|DOTNET_ADDITIONAL_DEPS|DOTNET_SHARED_STORE)' })
     Require ($sensitive.Count -eq 0) 'preexisting-sensitive-configuration-denied'
     $repo = GitValue @('rev-parse','--show-toplevel')
     $repo = [IO.Path]::GetFullPath($repo)
@@ -404,11 +430,24 @@ try {
     $manifest=Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
     Require ((Exact ([string]$manifest.archive_sha256) $approvedArchiveSha) -and (Exact ([string]$manifest.root_manifest_sha256) '38029807c544270ea788d4556055472bb28a42a856ddaf77e32ccb911fe43686')) 'manifest-archive-identity'
     CheckSource $repo $manifest $true
+    $seedRoot=Join-Path $PSScriptRoot 'worker-seed'
+    CheckNoRedirect $seedRoot
+    $seedPins=[ordered]@{'Program.cs'='287e45fc89477f1a49bc757ed59db99e82d64a2e0c1443b6cf3a177636b168d0'; 'Kafe2.WorkerFixtureSeed.csproj'='3b47620f5b2da8dfe7573fb7caa83b6da4ed1e2a682b332db56f693b2f72b44e'}
+    foreach ($n in $seedPins.Keys) {
+        $p=Join-Path $seedRoot $n
+        CheckNoRedirect $p
+        Require (Exact (HashFile $p) $seedPins[$n]) 'worker-seed-source-hash'
+    }
+    $expectedTree=@($manifest.files | ForEach-Object {[string]$_.path})+@('.gitattributes','.circleci/config.yml','.circleci/phase13/Run-V60-OriginalWorker.REVIEW.ps1','.circleci/phase13/v60-source-manifest.json','.circleci/phase13/worker-seed/Program.cs','.circleci/phase13/worker-seed/Kafe2.WorkerFixtureSeed.csproj')
+    $global:LASTEXITCODE=-1
+    $tree=@(& git.exe -C $repo ls-tree -r --name-only HEAD 2>$null)
+    Require ($LASTEXITCODE -eq 0 -and $tree.Count -eq 773 -and $expectedTree.Count -eq 773) 'worker-tree-count'
+    foreach($p in $expectedTree){Require ($tree -ccontains $p) 'worker-tree-path'}
     # Work from only admitted source, not solution, project tools, package configs,
     # Directory.Build.* or publishing scripts from the repository.
     $tmp=[IO.Path]::GetTempPath()
     CheckNoRedirect ($tmp.TrimEnd('\'))
-    $work=Join-Path $tmp ('kafe2-five-'+[Guid]::NewGuid().ToString('N'))
+    $work=Join-Path $tmp ('kafe2-worker-'+[Guid]::NewGuid().ToString('N'))
     Require (-not (Test-Path -LiteralPath $work)) 'temp-exists'
     [void](New-Item -ItemType Directory -Path $work)
     $ancestor=[IO.DirectoryInfo]::new((Split-Path -Parent $work))
@@ -426,6 +465,15 @@ try {
         Copy-Item -LiteralPath (Join-Path $repo $relative) -Destination $destination
     }
     CheckSource $work $manifest $true
+    $seedWork=Join-Path $work 'tools\Kafe2.WorkerFixtureSeed'
+    Require (-not (Test-Path -LiteralPath $seedWork)) 'worker-seed-work-exists'
+    [void](New-Item -ItemType Directory -Path $seedWork)
+    foreach ($n in $seedPins.Keys) {
+        $p=Join-Path $seedWork $n
+        Copy-Item -LiteralPath (Join-Path $seedRoot $n) -Destination $p
+        CheckNoRedirect $p
+        Require (Exact (HashFile $p) $seedPins[$n]) 'worker-seed-copy-hash'
+    }
 
     # Outside the checkout, under the fresh owned temp work root. We never store artifacts
     # from this path or any checkout path; only the in-memory safe projection is emitted.
@@ -435,13 +483,13 @@ try {
     CheckNoRedirect $receiptDir
     $toolLog=Join-Path $work 'private-logs'
     [void](New-Item -ItemType Directory -Path $toolLog)
-    $ledger=[ordered]@{ scope='five original groups, review runner'; provenance=[ordered]@{
+    $ledger=[ordered]@{ scope='one original worker group, review-only independent runner'; provenance=[ordered]@{
         project='jozefrezai/kafe2'; branch=$ApprovedBranch; commit=$ApprovedCommit; requestedSdk=$ApprovedSdk;
         requestedImage=$ApprovedImage; imageRuntimeAttestation='not independently available; declared pinned CircleCI image';
         buildNumber=(EnvValue 'CIRCLE_BUILD_NUM'); workflowId=(EnvValue 'CIRCLE_WORKFLOW_ID');
-        sourceCount=767; sourceArchiveSha256=$approvedArchiveSha; sourceManifestSha256=$approvedManifestSha
-    }; startedUtc=[DateTimeOffset]::UtcNow.ToString('o'); status='HOLD'; phase13OriginalBaseline=516;
-       originalIncrement=0; expandedPassedRows=0; formalAcceptanceIncrement=0; excludedWorker='OperationalModelRecoveryWorkerTests.HostedWorkerRecoversOnStartupAndStopsWithoutANetworkProvider'; groups=@() }
+        sourceCount=767; sourceArchiveSha256=$approvedArchiveSha; sourceManifestSha256=$approvedManifestSha; seedBundleSha256='ed5850e4d04bdd0112f86cc33de558c69c5380780b3fc0d0b38d20d01bdd8243'; seedSourceHashes=$seedPins
+    }; startedUtc=[DateTimeOffset]::UtcNow.ToString('o'); status='HOLD';
+       originalIncrement=0; expandedPassedRows=0; formalAcceptanceIncrement=0; workerOnly=$true; groups=@() }
     SaveLedger
     Set-Location -LiteralPath $work
 
@@ -497,6 +545,9 @@ try {
 '@ | Set-Content -LiteralPath $nugetConfig -Encoding UTF8
     $testProject=Join-Path $work 'tests\Kafe2.UnitTests\Kafe2.UnitTests.csproj'
     $infraProject=Join-Path $work 'src\Kafe2.Infrastructure\Kafe2.Infrastructure.csproj'
+    $seedProject=Join-Path $seedWork 'Kafe2.WorkerFixtureSeed.csproj'
+    Require ((Native $dotnet @('restore',$seedProject,'--configfile',$nugetConfig,'--no-http-cache',('-p:RestoreConfigFile='+$nugetConfig)) 'restore-worker-seed') -eq 0) 'worker-seed-restore-failed'
+    Require ((Native $dotnet @('build',$seedProject,'--configuration','Release','--no-restore') 'build-worker-seed') -eq 0) 'worker-seed-build-failed'
     Require ((Native $dotnet @('restore',$testProject,'--configfile',$nugetConfig,'--no-http-cache',('-p:RestoreConfigFile='+$nugetConfig)) 'restore-unit-project') -eq 0) 'test-restore-failed'
     Require ((Native $dotnet @('build',$testProject,'--configuration','Release','--no-restore') 'build-unit-project') -eq 0) 'test-build-failed'
     $assetHashes=[ordered]@{}
@@ -510,7 +561,16 @@ try {
     # Capture the build artifacts' project dependency identity in the private receipt.
     $infraDll=Join-Path $work 'src\Kafe2.Infrastructure\bin\Release\net10.0\Kafe2.Infrastructure.dll'
     $ledger['provenance']['infrastructureAssemblySha256']=HashFile $infraDll
-    $efPath=Join-Path $work 'ef-tool'
+    $seedDll=Join-Path $seedWork 'bin\Release\net10.0\Kafe2.WorkerFixtureSeed.dll'
+    $seedSha=HashFile $seedDll
+    $ledger['provenance']['seedAssemblySha256']=$seedSha
+    $seedInfra=Join-Path $seedWork 'bin\Release\net10.0\Kafe2.Infrastructure.dll'
+    Require (Exact (HashFile $seedInfra) $ledger.provenance.infrastructureAssemblySha256) 'seed-infrastructure-assembly-mismatch'
+    $testInfra=Join-Path (Split-Path -Parent $assembly) 'Kafe2.Infrastructure.dll'
+    Require (Exact (HashFile $testInfra) $ledger.provenance.infrastructureAssemblySha256) 'test-infrastructure-copy-mismatch-after-build'
+    $ledger['provenance']['seedAssetsSha256']=HashFile (Join-Path $seedWork 'obj\project.assets.json')
+    foreach ($n in $seedPins.Keys){Require (Exact (HashFile (Join-Path $seedWork $n)) $seedPins[$n]) 'worker-seed-source-changed'}
+    $efPath=Join-Path $work 'ef-tool' 
     Require ((Native $dotnet @('tool','install','dotnet-ef','--version','10.0.16','--tool-path',$efPath,'--configfile',$nugetConfig,'--no-cache') 'restore-pinned-ef-tool') -eq 0) 'ef-tool-restore-failed'
     $ef=Join-Path $efPath 'dotnet-ef.exe'
     Require ((Native $ef @('--version') 'ef-version') -eq 0) 'ef-version-failed'
@@ -522,20 +582,15 @@ try {
     CheckSource $work $manifest $false
     $coreMigrations=@(MigrationIds $manifest 'Persistence')
     $growthMigrations=@(MigrationIds $manifest 'Growth')
-    $groups=@(
-        [ordered]@{ id='01-capacity'; method='Kafe2.UnitTests.CapacityCalendarLocalDbTests.OwnerClosuresDoNotBumpReservationsAndOnlyOneCheckoutCanConsumeLastItem'; rows=1; growth=$false },
-        [ordered]@{ id='02-mixed-paid'; method='Kafe2.UnitTests.V1MixedPaymentAcceptanceLocalDbTests.PaidOrderWalksThroughVisitIncreaseDisputeCorrectionWalletAndOnePayout'; rows=1; growth=$false },
-        [ordered]@{ id='03-transferred'; method='Kafe2.UnitTests.V1MixedPaymentAcceptanceLocalDbTests.TransferredBookingInvalidatesOldCodeAndZeroUseReturnsFundsOnlyToRecipient'; rows=1; growth=$false },
-        [ordered]@{ id='04-sweep'; method='Kafe2.UnitTests.SandboxScheduledJobSweepTests.RestartReclaimsExpiredLeaseWithoutReleasingTheTableTwice'; rows=1; growth=$false },
-        [ordered]@{ id='06-sponsored'; method='Kafe2.UnitTests.SponsoredCheckoutSnapshotTests.Atomic_funding_snapshot_uses_one_hold_and_preserves_legacy_payment'; rows=5; growth=$true }
-    )
+    $restaurantMigrations=@(MigrationIds $manifest 'RestaurantWeb')
+    $groups=@([ordered]@{ id='05-worker'; method='Kafe2.UnitTests.OperationalModelRecoveryWorkerTests.HostedWorkerRecoversOnStartupAndStopsWithoutANetworkProvider'; rows=1 })
     foreach ($group in $groups) {
         $safeStage='fixture-'+$group.id
         Write-Host ('Starting controlled original group: '+$group.id)
-        $entry=[ordered]@{ id=$group.id; method=$group.method; expectedRows=$group.rows; status='HOLD'; stage='fixture'; cleanup='not-started'; coreMigrations=@(); growthMigrations=@(); trxSha256=$null; projection=$null; observedTrx=$null; testExitCode=$null }
+        $entry=[ordered]@{ id=$group.id; method=$group.method; expectedRows=$group.rows; status='HOLD'; stage='fixture'; cleanup='not-started'; coreMigrations=@(); growthMigrations=@(); restaurantMigrations=@(); seedVerified=$false; trxSha256=$null; projection=$null; observedTrx=$null; testExitCode=$null }
         $ledger.groups+=@($entry)
         SaveLedger
-        $catalog='Kafe2_Test_Phase01_'+[Guid]::NewGuid().ToString('N').Substring(0,12)
+        $catalog='Kafe2_Demo_'+[Guid]::NewGuid().ToString('N').Substring(0,12)
         $entry['catalog']=$catalog
         $claim=$null
         $mayContinue=$false
@@ -544,24 +599,59 @@ try {
         try {
             $claim=CreateOwnedCatalog $catalog
             $entry.cleanup='owned'
+            CheckClaim $catalog $claim
             $stage='core-migrate'
             $conn=FreshConnection $catalog
-            try { $env:KAFE2_DESIGN_SQL=$conn.ConnectionString } finally { $conn.Dispose() }
-            Require ((Native $ef @('database','update','--configuration','Release','--no-build','--project',$infraProject,'--startup-project',$infraProject,'--context','KafeDbContext') ($group.id+'-core-migration')) -eq 0) 'core-migration-failed'
-            [Environment]::SetEnvironmentVariable('KAFE2_DESIGN_SQL',$null,'Process')
-            CheckMigrations $catalog $false $coreMigrations
+            try {$localDesign=$conn.ConnectionString; $env:KAFE2_DESIGN_SQL=$localDesign} finally {$conn.Dispose()}
+            try {
+                Require (Exact (EnvValue 'KAFE2_DESIGN_SQL') $localDesign) 'explicit-local-design-required'
+                Require ((Native $ef @('database','update','--configuration','Release','--no-build','--project',$infraProject,'--startup-project',$infraProject,'--context','KafeDbContext') ($group.id+'-core-migration')) -eq 0) 'core-migration-failed'
+            } finally {[Environment]::SetEnvironmentVariable('KAFE2_DESIGN_SQL',$null,'Process')}
+            CheckClaim $catalog $claim
+            CheckMigrations $catalog 'Persistence' $coreMigrations
             $entry.coreMigrations=$coreMigrations
-            if ($group.growth) {
-                $stage='growth-migrate'
-                $env:KAFE2_V2_LOCALDB=$catalog
+            $stage='growth-migrate'
+            $env:KAFE2_V2_LOCALDB=$catalog
+            try {
+                Require (Exact (EnvValue 'KAFE2_V2_LOCALDB') $catalog) 'explicit-growth-local-required'
                 Require ((Native $ef @('database','update','--configuration','Release','--no-build','--project',$infraProject,'--startup-project',$infraProject,'--context','KafeGrowthDbContext') ($group.id+'-growth-migration')) -eq 0) 'growth-migration-failed'
-                CheckMigrations $catalog $true $growthMigrations
-                $entry.growthMigrations=$growthMigrations
-            }
+            } finally {[Environment]::SetEnvironmentVariable('KAFE2_V2_LOCALDB',$null,'Process')}
+            CheckClaim $catalog $claim
+            CheckMigrations $catalog 'Growth' $growthMigrations
+            $entry.growthMigrations=$growthMigrations
+            $stage='restaurant-migrate'
+            $env:KAFE2_V3_WEB_LOCALDB=$catalog
+            try {
+                Require (Exact (EnvValue 'KAFE2_V3_WEB_LOCALDB') $catalog) 'explicit-v3-local-required'
+                Require ((Native $ef @('database','update','--configuration','Release','--no-build','--project',$infraProject,'--startup-project',$infraProject,'--context','KafeRestaurantWebDbContext') ($group.id+'-restaurant-migration')) -eq 0) 'restaurant-migration-failed'
+            } finally {[Environment]::SetEnvironmentVariable('KAFE2_V3_WEB_LOCALDB',$null,'Process')}
+            CheckClaim $catalog $claim
+            CheckMigrations $catalog 'RestaurantWeb' $restaurantMigrations
+            $entry.restaurantMigrations=$restaurantMigrations
+            $stage='seed'
+            ClearFixtureEnv
+            Require (@(Get-ChildItem Env:|Where-Object {$_.Name -match '\A(?:KAFE2_|ConnectionStrings__|ASPNETCORE_ConnectionStrings__|SQLCONNSTR_|CUSTOMCONNSTR_)'}).Count -eq 0) 'seed-environment-not-clear'
+            foreach ($n in $seedPins.Keys){Require (Exact (HashFile (Join-Path $seedWork $n)) $seedPins[$n]) 'worker-seed-source-changed'}
+            Require (Exact (HashFile $seedDll) $seedSha) 'worker-seed-assembly-changed'
+            Require (Exact (HashFile $seedInfra) $ledger.provenance.infrastructureAssemblySha256) 'worker-seed-infrastructure-changed'
+            $id=$claim.Id.ToString([Globalization.CultureInfo]::InvariantCulture)
+            $ticks=$claim.Created.Ticks.ToString([Globalization.CultureInfo]::InvariantCulture)
+            Require ((Native $dotnet @($seedDll,'--seed-only','--manual-approved',$catalog,$id,$ticks) 'worker-seed-run') -eq 0) 'worker-seed-nonzero'
+            $seedLog=Join-Path $toolLog 'worker-seed-run.log'
+            CheckNoRedirect $seedLog
+            Require ((Get-Item -LiteralPath $seedLog).Length -lt 1024) 'worker-seed-receipt-size'
+            Require (Exact ((Get-Content -Raw -LiteralPath $seedLog).Trim()) 'SYNTHETIC_DEMO_SEED_ONLY=1; APPROVED_BRANCHES=2; MODEL_POLICIES=0; MODEL_LEASES=0; TESTS_RUN=0') 'worker-seed-receipt-mismatch'
+            CheckSeedReceipt $catalog $claim
+            foreach ($n in $seedPins.Keys){Require (Exact (HashFile (Join-Path $seedWork $n)) $seedPins[$n]) 'worker-seed-source-changed-after-seed'}
+            Require (Exact (HashFile $seedDll) $seedSha) 'worker-seed-assembly-changed-after-seed'
+            Require (Exact (HashFile $seedInfra) $ledger.provenance.infrastructureAssemblySha256) 'worker-seed-infrastructure-changed-after-seed'
+            $entry.seedVerified=$true
             Require (Exact (HashFile $assembly) $assemblySha) 'assembly-changed-before-run'
             Require (Exact (HashFile $infraDll) $ledger.provenance.infrastructureAssemblySha256) 'infrastructure-changed-before-run'
-            $env:KAFE2_TEST_DATABASE=$catalog
-            if ($group.growth) { $env:KAFE2_TEST_SPONSORED='isolated' }
+            Require (Exact (HashFile $testInfra) $ledger.provenance.infrastructureAssemblySha256) 'test-infrastructure-copy-mismatch-before-run'
+            $env:KAFE2_OPERATIONAL_LEDGER_DB=$catalog
+            $env:KAFE2_V3_WEB_LOCALDB=$catalog
+            Require ((Exact (EnvValue 'KAFE2_OPERATIONAL_LEDGER_DB') $catalog) -and (Exact (EnvValue 'KAFE2_V3_WEB_LOCALDB') $catalog)) 'worker-test-local-pair'
             $stage='test'
             $resultPath=Join-Path $work ('raw-'+$group.id)
             Require (-not (Test-Path -LiteralPath $resultPath)) 'result-dir-exists'
@@ -580,6 +670,7 @@ try {
             $entry.projection=ReadStrictTrx $trx $group.method $assembly $group.rows
             Require (Exact (HashFile $assembly) $assemblySha) 'assembly-changed-after-run'
             Require (Exact (HashFile $infraDll) $ledger.provenance.infrastructureAssemblySha256) 'infrastructure-changed-after-run'
+            Require (Exact (HashFile $testInfra) $ledger.provenance.infrastructureAssemblySha256) 'test-infrastructure-copy-mismatch-after-run'
             CheckSource $work $manifest $false
             $verifiedPassed=$true
         } catch {
@@ -613,12 +704,12 @@ try {
         Write-Host ('Group '+$group.id+' '+$entry.status+'; cleanup '+$entry.cleanup)
         if (-not $mayContinue) { throw 'cleanup-or-ownership-blocked' }
     }
-    Require ($ledger.originalIncrement -le 5 -and $ledger.expandedPassedRows -le 9) 'receipt-count-invariant'
-    if ($ledger.originalIncrement -eq 5 -and $ledger.expandedPassedRows -eq 9) {
-        $ledger.status='five-independent-original-groups-pass; V3 and formal acceptance HOLD'
+    Require ($ledger.originalIncrement -le 1 -and $ledger.expandedPassedRows -le 1) 'receipt-count-invariant'
+    if ($ledger.originalIncrement -eq 1 -and $ledger.expandedPassedRows -eq 1) {
+        $ledger.status='one-independent-original-worker-group-pass; formal acceptance HOLD'
         $overall=0
     } else {
-        $ledger.status='one-or-more-original-groups-HOLD-or-failed'
+        $ledger.status='worker-original-group-HOLD-or-failed'
     }
     $ledger['completedUtc']=[DateTimeOffset]::UtcNow.ToString('o')
     SaveLedger

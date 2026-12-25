@@ -4,7 +4,7 @@
 version: 2.1
 
 parameters:
-  run-isolated-five:
+  run-isolated-worker:
     type: boolean
     default: false
   approved-branch:
@@ -21,7 +21,7 @@ parameters:
     default: "windows-server-2022-gui:current"
 
 jobs:
-  five-localdb-review:
+  worker-localdb-review:
     machine:
       image: << pipeline.parameters.approved-image >>
     resource_class: windows.medium
@@ -54,32 +54,32 @@ jobs:
             if ($env:PHASE13_ACTUAL_REPO_OWNER -cne 'jozefrezai' -or $env:PHASE13_ACTUAL_REPO_NAME -cne 'kafe2' -or $env:PHASE13_ACTUAL_CONFIG_REPO -cne 'jozefrezai/kafe2') { throw 'Wrong repository' }
             if ($env:PHASE13_ACTUAL_CHECKOUT_BRANCH -cne $env:PHASE13_APPROVED_BRANCH -or $env:PHASE13_ACTUAL_CONFIG_REF -cne ('refs/heads/' + $env:PHASE13_APPROVED_BRANCH) -or $env:PHASE13_ACTUAL_CONFIG_PATH -cne '.circleci/config.yml') { throw 'Wrong checkout/config ref or path' }
             if ($env:PHASE13_ACTUAL_CHECKOUT_SHA -cne $env:PHASE13_APPROVED_COMMIT -or $env:PHASE13_ACTUAL_CONFIG_SHA -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Wrong checkout/config commit' }
-            if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-phase13-circleci-93f5fdb0c943' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
+            if ($env:PHASE13_APPROVED_BRANCH -cne 'draft/kafe2-phase13-worker-93f5fdb0c943' -or $env:CIRCLE_BRANCH -cne $env:PHASE13_APPROVED_BRANCH) { throw 'Wrong branch' }
             if ($env:PHASE13_APPROVED_COMMIT -cnotmatch '^[a-f0-9]{40}$' -or $env:CIRCLE_SHA1 -cne $env:PHASE13_APPROVED_COMMIT) { throw 'Commit mismatch' }
             if ($env:PHASE13_APPROVED_SDK -cnotmatch '^10\.0\.[0-9]{3}$') { throw 'Exact installed SDK required' }
             if ($env:PHASE13_APPROVED_IMAGE -cnotmatch '^windows-server-2022-gui:[0-9]{4}\.[0-9]{2}\.[0-9]+$') { throw 'Exact available pinned machine tag required' }
       - checkout
       - run:
-          name: Native five-group test-only review on disposable LocalDB
+          name: Native single-worker test-only review on disposable LocalDB
           shell: powershell.exe
           no_output_timeout: 20m
           command: |
             $ErrorActionPreference = 'Stop'
-            & ./.circleci/phase13/Run-V60-FiveGroups.REVIEW.ps1 -ManualApproved -ApprovedBranch $env:PHASE13_APPROVED_BRANCH -ApprovedCommit $env:PHASE13_APPROVED_COMMIT -ApprovedSdk $env:PHASE13_APPROVED_SDK -ApprovedImage $env:PHASE13_APPROVED_IMAGE
+            & ./.circleci/phase13/Run-V60-OriginalWorker.REVIEW.ps1 -ManualApproved -ApprovedBranch $env:PHASE13_APPROVED_BRANCH -ApprovedCommit $env:PHASE13_APPROVED_COMMIT -ApprovedSdk $env:PHASE13_APPROVED_SDK -ApprovedImage $env:PHASE13_APPROVED_IMAGE
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       # No artifact, cache, workspace or test-results upload step. The runner can
       # emit a strictly allowlisted JSON projection only in controlled private logs.
 
 workflows:
-  manual-five-isolated:
+  manual-worker-isolated:
     when:
       and:
-        - << pipeline.parameters.run-isolated-five >>
+        - << pipeline.parameters.run-isolated-worker >>
         - equal: [api, << pipeline.event.name >>]
     jobs:
-      - five-localdb-review:
+      - worker-localdb-review:
           filters:
             branches:
-              only: draft/kafe2-phase13-circleci-93f5fdb0c943
+              only: draft/kafe2-phase13-worker-93f5fdb0c943
             tags:
               ignore: /.*/
